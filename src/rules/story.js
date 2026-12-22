@@ -64,10 +64,17 @@ export const nudges = {
 };
 export function nudgeLine(state, now) { const n = nudge(state, now), t = n && nudges[n.goal]; return t ? { who: t[0], text: n.strength === 'plain' ? t[2] : t[1] } : null; }
 
-// How Dolores opens a conversation, by where the story is. Drafts until Pine rewrites them.
-export function opening(npc, s) {
+// How a conversation opens, by where the story is. Dolores's are Pine's; pass what has been said and it avoids repeats.
+const OPENINGS = {
+  start: ['We\'re closed, hon. Door\'s chained till morning.'],
+  corridor: ['Lights are on, so you\'ve been busy. Whatever you\'re doing, keep your voices down.', 'Hm. The hallway\'s lit again. I didn\'t do that.'],
+  evidence: ['You\'ve been reading things that aren\'t yours. Go on, then. Ask.', 'Careful, hon. Paper has a way of coming back on whoever carries it.'],
+  wardrobe: ['...You went into Eleven. Sit down. Not there. Here, where I can see you.', 'Nobody was meant to find that. Say what you think you know.'],
+  owner: ['Headlights. You hear that? Whatever you decide, decide it now.', 'He\'s home early. Tell me what you want to be true by morning.'],
+};
+export function opening(npc, s, said = []) {
   if (npc === 'voss') return s.ledger ? 'You have it. Good. Do not put it down.' : 'Talk quickly.';
-  if (s.ownerHere) return 'That is his car. Go. Go out the back.'; if (s.ledger) return 'I know what that is. Give it here.'; if (s.doors.wardrobe) return 'You have met him, then.'; if (s.doors.room13) return 'Wet feet?'; if (s.doors['office-corridor']) return 'I said mind your step, not take the tour.'; return 'We\'re closed, hon. Door\'s chained till morning.';
+  const stage = s.ownerHere ? 'owner' : s.doors.wardrobe ? 'wardrobe' : s.items.key13 ? 'evidence' : s.doors['office-corridor'] ? 'corridor' : 'start'; return pick(OPENINGS[stage], said);
 }
 // The [E] prompt for a spot, or null while showing it would give the game away.
 export function spotLabel(id, s) {
