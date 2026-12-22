@@ -41,11 +41,11 @@ export const cards = {
 
 export const endings = {
   voss_held: ['Voss gets in. The ledger rides on your lap, every number in it.', 'Behind you a light goes on in the office. Dolores does not wave. By Friday the state has the book, and her name is on every page.'],
-  voss_burned: ['Voss gets in and says nothing for eleven miles.', 'Three weeks behind a wardrobe, and not a page left to prove it. Back at the desk, Dolores sweeps up the ash.'],
+  voss_burned: ['Voss gets in and says nothing for forty miles.', 'Three weeks behind a wardrobe, and not a page left to prove it. Back at the desk, Dolores sweeps up the ash.'],
   dolores_held: ['Dolores gets in with her handbag and her coat, as if she had been packed for years.', 'You put the ledger in her hands. She opens it at the first page and starts to read her own name aloud.'],
   dolores_burned: ['Dolores gets in. She smells of smoke.', 'Nobody will ever count it again. In thirteen, a man who was right turns off his lamp.'],
   nobody_held: ['You drive off with an empty seat and a full ledger.', 'In the mirror, two people stand under one umbrella. You could still turn round.'],
-  nobody_burned: ['An empty seat. No book. Rain.', 'By morning it is a motel again, and none of this happened.'],
+  nobody_burned: ['An empty seat. No book. Rain.', 'By morning it is a motel again. Thirteen has a guest, and nobody knows to look.'],
   owner: ['Headlights sweep the lot. The owner doesn\'t say a word. He just looks at the open door, and then at you.', 'Thirteen has a new guest.'],
 };
 
@@ -63,6 +63,18 @@ export const nudges = {
   'Who gets the seat': ['room', 'The engine is running.', 'Say it out loud, then all choose the same.'],
 };
 export function nudgeLine(state, now) { const n = nudge(state, now), t = n && nudges[n.goal]; return t ? { who: t[0], text: n.strength === 'plain' ? t[2] : t[1] } : null; }
+
+// How Dolores opens a conversation, by where the story is. Drafts until Pine rewrites them.
+export function opening(npc, s) {
+  if (npc === 'voss') return s.ledger ? 'You have it. Good. Do not put it down.' : 'Talk quickly.';
+  if (s.ownerHere) return 'That is his car. Go. Go out the back.'; if (s.ledger) return 'I know what that is. Give it here.'; if (s.doors.wardrobe) return 'You have met him, then.'; if (s.doors.room13) return 'Wet feet?'; if (s.doors['office-corridor']) return 'I said mind your step, not take the tour.'; return 'We\'re closed, hon. Door\'s chained till morning.';
+}
+// The [E] prompt for a spot, or null while showing it would give the game away.
+export function spotLabel(id, s) {
+  if (id === 'catchLeft' || id === 'catchRight') return s.clues.short && !s.doors.wardrobe ? 'Hold: a catch, stiff with paint' : null;
+  if (id === 'count') return s.doors.room11 && s.doors.room13 && !s.clues.short ? 'Pace out the room' : null;
+  return undefined; // no opinion: use your own label
+}
 
 const pick = (list, said = []) => list.find((l) => !said.includes(l)) || list[list.length - 1];
 // Scripted line: for a slow or broken model, and for the moment a lie dies.

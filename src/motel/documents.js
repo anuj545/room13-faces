@@ -9,6 +9,9 @@ export const documents = {
   },
 };
 
+// The register before the wardrobe opens. The empty box is the evidence: paid to the 30th, never checked out.
+export const registerThirteen = { title: 'REGISTER, ROOM 13', cols: [44, 290, 420, 590], rows: [['Guest', 'In', 'Paid to', 'Out'], ['M. Voss', '2nd', '30th', '']], foot: 'nothing written under Out. D.M.' };
+
 // Step 8. pages come from the server's 'document' event. The wall has what was banked, the register what was written down.
 // Each gap is a single digit, in thousands, and the three gaps in date order open the safe.
 const money = (n) => '$' + n.toLocaleString('en-US'), nth = (d) => d + (d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th');

@@ -98,3 +98,10 @@ This is a blockout for judging space, light and flow. It has no puzzles or netwo
 - `src/rules/story.js`: every line the rules can call for, keyed to the ids they send, plus role cards, endings, nudges and stall lines. `npm test` fails if one is missing.
 - `promptFor(npc, state, { player, said })` builds the system prompt from only what that character may know now. `scripted(npc, state, { said, justDied })` gives a written line when a lie dies or the model is slow. `nudgeLine(state, now)` gives the hint and who says it.
 - The owner: `state.ownerHere` starts it in the area module. Play the `ownerArrives` sound at the same moment. The light needs the office front window to be a real opening, and blinds in it. `media/owner-arrives.mp4` shows it.
+
+### Moves for the live players
+
+- `public/characters/moves.glb` (0.7 MB): crouch, knock, listen and try-the-handle, animation only. They fit any Rocketbox body, and were tested on the live game's `rocketbox-v0.glb`.
+- `src/motel/moves.js`: `loadMoves()` once, then `addMoves(mixer, extra, walkClip)` for each character gives `crouch`, `crouchWalk`, `knock`, `listen` and `tryDoor`. Crouched head height is 0.91 m, and the crawlspace is 1.25 m.
+- `story.js` also has `opening(npc, state)` and `spotLabel(id, state)`, which returns null while a prompt would spoil something.
+- `registerThirteen` in `documents.js` is the register page before the wardrobe opens, with the checked-out box blank.
