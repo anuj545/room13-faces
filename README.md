@@ -71,3 +71,12 @@ This is a blockout for judging space, light and flow. It has no puzzles or netwo
 - `interactables` have ids like `door:room11`. Feed the server's answer back as `state.doors = { room11: true }`.
 - Call `setViewer(x, z)` each frame. Seven real lights follow the player, however big the motel gets.
 - `areaAt(x, z)` names the area, for ambience and captions.
+
+### Voss, the reveal and sound
+
+- `public/characters/voss.glb`: Rocketbox Male Adult 03, same 32 face shapes as Dolores, clips for idle, nervous, listen, talk and sit.
+- `src/motel/actors.js`: `loadActor('voss')` places Voss in the hidden half of 13. `setState('nervous' | 'listen' | 'talk' | 'idle' | 'sit')`. Pass `actor.root` to `createLipSync` for the mouth.
+- `revealShot` and `sampleShot(shot, t, camera)` in the same file: the 5.2 second camera move when the wardrobe opens. Run it for every player at once, then hand control back. `media/voss-reveal.mp4` shows it.
+- These use motel coordinates. Inside the area module, put the actor in `ctx.root`. For the camera, convert with `toHost(x, z)`.
+- `src/motel/sound.js`: `createSound(audioContext)`, then `setArea(id)`, `setPower(on)`, `update(dt)`, `footstep(run)` and `play(name)`. Ten atmospheres and fourteen effects, all synthesised, no files. `play('knock', { muffled: true })` is a knock heard through a wall. Pass `out: pannerNode` to place a sound in the room.
+- `src/motel/documents.js`: the housekeeping log as text, for a readable close-up.

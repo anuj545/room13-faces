@@ -18,10 +18,10 @@ const POOL = 7;
 export function dressMotel(scene, { office = true, forecourt = true, sky = true } = {}) {
   const g = new THREE.Group(); g.name = 'dressing'; scene.add(g);
   const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-  const colliders = []; // solid furniture, so nobody walks through a bed
+  const occluders = [], colliders = []; // solid furniture, so nobody walks through a bed
   const B = (w, h, d, mat, x, y, z, ry = 0) => {
     if (h > 0.31 && y - h / 2 < 0.6) { const c = Math.abs(Math.cos(ry)), q = Math.abs(Math.sin(ry)), hx = (w * c + d * q) / 2, hz = (w * q + d * c) / 2; colliders.push({ x1: x - hx, x2: x + hx, z1: z - hz, z2: z + hz, y1: y - h / 2, y2: y + h / 2 }); }
-    return add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, ry);
+    const m = add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, ry); if (h > 1.5) occluders.push(m); return m; // tall furniture also stops the camera
   };
   const wood = std(0x5a3d28, 0.55), dark = std(0x17181c, 0.5, 0.3), steel = std(0x9aa0a3, 0.35, 0.85), cream = std(0xe6dcc6, 0.8), linen = std(0x9c8f7c, 1), red = std(0x7b2430, 1);
 
@@ -83,6 +83,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   L(0xff3b6b, 60, 24, 14.5, 7.3, -11.5, true, 2.4); L(0xffd9a0, 12, 9, 3, 2.7, -2, true, 0.3); L(0xffd2a0, 45, 20, 20, 5.5, 22, false);
   L(0xffc27a, 16, 7, 22.7, 1.6, 10.6, false); L(0x7fb2d8, 2.5, 4.5, 25.2, 1.5, 8.62, false); L(0xffd9a0, 26, 16, 26, 2.6, 15.2, true, 2.2); L(0xff3b6b, 30, 20, 12.0, 6.6, -9.0, true, 2.4);
   L(0xffd9a0, 5, 3.5, 18.4, 2.2, 3.9, true, 1.2); L(0xbfd0c8, 11, 7, 24.7, 2.3, 6.8, true, 1.9);
+  L(0xffd2a0, 7, 3.6, 23.6, 1.95, 10.3, false);
   const head = new THREE.SpotLight(0xfff5e0, 26, 34, 0.42, 0.7, 1.4); head.position.set(-1.6, 0.8, -6.2); head.target.position.set(1.5, 0.9, 2); if (forecourt) g.add(head, head.target);
   const shades = (office ? [[6.4, 5.0], [2.2, 5.6]] : []).map(([x, z]) => { add(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6), dark, x, 2.5, z); return add(new THREE.SphereGeometry(0.09, 16, 12), glow(0xffc98a, 2.2), x, 2.2, z); });
   const tubes = [0, 1, 2, 3].map((i) => B(1.0, 0.05, 0.14, glow(0xffc98a, 1.5), 13 + i * 5.7, 2.67, 4.2));
@@ -94,7 +95,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
 
   let on = false, since = 0, flash = 0, nextFlash = 5;
   return {
-    colliders, isOn: () => on, power(v) { on = v; since = 0; },
+    colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; },
     // at: where the viewer is, in motel coordinates
     update(dt, t, at = { x: 0, z: 0 }) {
       since += dt;

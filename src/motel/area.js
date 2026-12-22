@@ -12,6 +12,8 @@ export const toMotel = (x, z) => ({ x: OFFSET.x - x, z: OFFSET.z - z }); // a ha
 const LABEL = { 'office-corridor': 'Corridor door', room10: 'Room 10', room11: 'Room 11', room12: 'Room 12', room13: 'Room 13', laundry: 'Laundry', wardrobe: 'Wardrobe', hatch13: 'Low hatch', hatchLaundry: 'Low hatch', grate: 'Grate', 'fire-exit': 'Fire exit' };
 
 export { documents } from './documents.js';
+export { loadActor, revealShot, sampleShot } from './actors.js'; // add actor.root to ctx.root: actors stand in motel coordinates
+export { createSound } from './sound.js';
 
 export default {
   id: 'motel',
@@ -23,6 +25,7 @@ export default {
     const flip = (c) => ({ minX: OFFSET.x - c.x2, maxX: OFFSET.x - c.x1, minZ: OFFSET.z - c.z2, maxZ: OFFSET.z - c.z1, minY: c.y1, maxY: c.y2, door: c.door });
     let power = null, view = { x: 0, z: 0 };
     return {
+      occluders: motel.occluders.concat(dress.occluders), // meshes the camera must not pass through
       colliders: motel.colliders.map(flip), // door colliders carry .door = id; skip them while that door is open
       interactables: Object.values(motel.doors).filter((d) => d.id !== 'front').map((d) => ({ id: 'door:' + d.id, label: LABEL[d.id] || d.id, ...toHost(d.x, d.z), r: 1.3 }))
         .concat([{ id: 'read:housekeeping', label: 'Read the housekeeping log', ...toHost(18.4, 4.1), r: 0.9 }]),
