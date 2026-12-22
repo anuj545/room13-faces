@@ -48,7 +48,7 @@ assets/tools/Blender.app/Contents/MacOS/Blender -b -P tools/rocketbox_to_glb.py 
 ```
 
 Licences: Microsoft Rocketbox avatars and animations are MIT (github.com/microsoft/Microsoft-Rocketbox).
-Everything here is MIT.
+Code here is MIT. Furniture models are Poly Haven, CC0.
 
 ## The motel (new)
 
@@ -105,3 +105,9 @@ This is a blockout for judging space, light and flow. It has no puzzles or netwo
 - `src/motel/moves.js`: `loadMoves()` once, then `addMoves(mixer, extra, walkClip)` for each character gives `crouch`, `crouchWalk`, `knock`, `listen` and `tryDoor`. Crouched head height is 0.91 m, and the crawlspace is 1.25 m.
 - `story.js` also has `opening(npc, state)` and `spotLabel(id, state)`, which returns null while a prompt would spoil something.
 - `registerThirteen` in `documents.js` is the register page before the wardrobe opens, with the checked-out box blank.
+
+### Furniture
+
+- `public/props.glb` (3.5 MB, one file) and `src/motel/furniture.js`. In the area module, call `area.furnish()` once after `build`. Do not await it: the plain stand-ins show until it has loaded, then hide.
+- Models are from Poly Haven (polyhaven.com), CC0. `tools/pack_props.py` rebuilds the file from their glTF downloads. The beds and bedside lamps are made in code.
+- `vossCloseUp` in `actors.js` frames Voss for a conversation.

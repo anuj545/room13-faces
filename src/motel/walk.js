@@ -10,6 +10,7 @@ import { dressMotel } from './dress.js';
 import { spawn } from './layout.js';
 import { loadActor, revealShot, sampleShot } from './actors.js';
 import { createSound } from './sound.js';
+import { furnish } from './furniture.js';
 
 const $ = (id) => document.getElementById(id);
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
@@ -34,6 +35,7 @@ const ready = new GLTFLoader().loadAsync('/characters/player.glb').then((g) => {
 });
 function play(n) { const a = acts[n]; if (!a || a === cur) return; a.reset().fadeIn(0.2).play(); cur?.fadeOut(0.2); cur = a; }
 
+const furnished = furnish(dress);
 let voss; const cast = loadActor('voss').then((v) => { voss = v; scene.add(v.root); });
 let snd, stride = 0; const wake = () => { if (!snd) { const c = new AudioContext(); snd = createSound(c); } };
 addEventListener('pointerdown', wake); addEventListener('keydown', wake);
@@ -97,6 +99,6 @@ async function film(prefix = 'walk', fps = 24, from = 0) {
   }
   auto = true; return (window.__film = { frames: n, lost });
 }
-window.__motel = { reveal, film, act, cast, get voss() { return voss; }, ready, motel, dress, keys, player, step, render, canvas: renderer.domElement, info: renderer.info, manual(v = true) { auto = !v; },
+window.__motel = { furnished, reveal, film, act, cast, get voss() { return voss; }, ready, motel, dress, keys, player, step, render, canvas: renderer.domElement, info: renderer.info, manual(v = true) { auto = !v; },
   save(name) { return new Promise((r) => renderer.domElement.toBlob((b) => fetch('/__capture?name=' + name, { method: 'POST', body: b }).then(r), 'image/jpeg', 0.9)); },
   shot(x, z, h, p = 0.12) { auto = false; player.position.set(x, 0, z); player.rotation.y = yaw = h; pitch = p; for (let i = 0; i < 30; i++) step(1 / 30, true); render(); } , look(h, p) { yaw = h; if (p !== undefined) pitch = p; } };

@@ -18,7 +18,7 @@ const POOL = 7;
 export function dressMotel(scene, { office = true, forecourt = true, sky = true } = {}) {
   const g = new THREE.Group(); g.name = 'dressing'; scene.add(g);
   const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
-  const occluders = [], colliders = []; // solid furniture, so nobody walks through a bed
+  const occluders = [], colliders = [], swap = [], P = (...m) => { swap.push(...m); return m[0]; }; // swap: plain stand-ins that furniture.js replaces // solid furniture, so nobody walks through a bed
   const B = (w, h, d, mat, x, y, z, ry = 0) => {
     if (h > 0.31 && y - h / 2 < 0.6) { const c = Math.abs(Math.cos(ry)), q = Math.abs(Math.sin(ry)), hx = (w * c + d * q) / 2, hz = (w * q + d * c) / 2; colliders.push({ x1: x - hx, x2: x + hx, z1: z - hz, z2: z + hz, y1: y - h / 2, y2: y + h / 2 }); }
     const m = add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, ry); if (h > 1.5) occluders.push(m); return m; // tall furniture also stops the camera
@@ -34,24 +34,24 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   for (const z of [1.6, 2.5]) { B(0.7, 0.42, 0.7, red, 9.4, 0.28, z - 0.4); B(0.14, 0.6, 0.7, red, 9.75, 0.65, z - 0.4); }
   }
   // Corridor: housekeeping cart, wall lights, skirting
-  B(1.1, 0.9, 0.55, cream, 18.6, 0.6, 3.5); B(1.0, 0.25, 0.45, linen, 18.6, 1.18, 3.5); B(0.4, 0.7, 0.4, red, 19.4, 0.5, 3.5);
+  P(B(1.1, 0.9, 0.55, cream, 18.6, 0.6, 3.5)); B(1.0, 0.25, 0.45, linen, 18.6, 1.18, 3.5); P(B(0.4, 0.7, 0.4, red, 19.4, 0.5, 3.5));
   B(0.34, 0.015, 0.46, dark, 18.35, 1.33, 3.6); const log = paper(documents.housekeeping, 0.31, 0.42); log.position.set(18.35, 1.345, 3.6); log.rotation.set(-Math.PI / 2, 0, 0); g.add(log); // clipboard on the cart, read from the corridor side
   // Ice room: ice machine and a vending machine
   B(1.2, 1.9, 0.8, steel, 12.9, 0.95, 0.55); B(1.0, 1.9, 0.8, std(0x7b1f2a, 0.4), 15.2, 0.95, 0.55); const vend = add(new THREE.PlaneGeometry(0.75, 1.2), glow(0x9fd8ff, 0.9), 15.2, 1.15, 0.96);
   // Guest rooms, mirrored: bed, headboard, nightstand, TV, wardrobe
   for (const [x0, s, n] of [[15, 1, 11], [28, -1, 13]]) {
-    const X = (v) => x0 + s * v; B(2.05, 0.35, 1.7, wood, X(1.15), 0.18, 9.6); B(2.0, 0.25, 1.6, n === 13 ? linen : cream, X(1.15), 0.47, 9.6); B(1.2, 0.08, 1.64, red, X(1.6), 0.61, 9.6);
-    for (const z of [9.2, 10.0]) B(0.4, 0.14, 0.6, cream, X(0.4), 0.66, z); B(0.08, 1.1, 1.9, wood, X(0.12), 0.75, 9.6); B(0.5, 0.55, 0.45, wood, X(0.35), 0.28, n === 13 ? 11.0 : 8.3);
-    if (n === 11) { B(0.5, 0.7, 1.5, wood, 21.1, 0.35, 11.3); B(0.06, 0.6, 1.0, dark, 21.1, 1.05, 11.3); for (const z of [8.5, 9.5]) B(0.62, 2.1, 0.05, wood, 21.12, 1.05, z); B(0.66, 0.06, 1.1, wood, 21.12, 2.12, 9.0); B(0.03, 0.03, 0.96, steel, 21.1, 1.85, 9.0); for (const z of [8.62, 8.72, 9.4]) B(0.42, 0.95, 0.05, z > 9 ? red : linen, 21.1, 1.35, z); }
+    const X = (v) => x0 + s * v; B(2.05, 0.35, 1.7, wood, X(1.15), 0.18, 9.6); P(B(2.0, 0.25, 1.6, n === 13 ? linen : cream, X(1.15), 0.47, 9.6), B(1.2, 0.08, 1.64, red, X(1.6), 0.61, 9.6));
+    for (const z of [9.2, 10.0]) P(B(0.4, 0.14, 0.6, cream, X(0.4), 0.66, z)); B(0.08, 1.1, 1.9, wood, X(0.12), 0.75, 9.6); P(B(0.5, 0.55, 0.45, wood, X(0.35), 0.28, n === 13 ? 11.0 : 8.3));
+    if (n === 11) { B(0.5, 0.7, 1.5, wood, 21.1, 0.35, 11.3); P(B(0.06, 0.6, 1.0, dark, 21.1, 1.05, 11.3)); for (const z of [8.5, 9.5]) B(0.62, 2.1, 0.05, wood, 21.12, 1.05, z); B(0.66, 0.06, 1.1, wood, 21.12, 2.12, 9.0); B(0.03, 0.03, 0.96, steel, 21.1, 1.85, 9.0); for (const z of [8.62, 8.72, 9.4]) B(0.42, 0.95, 0.05, z > 9 ? red : linen, 21.1, 1.35, z); }
   }
   // Room 13 is lived in: map wall, papers and string towards room 11's side
   for (let i = 0; i < 26; i++) { const p = add(new THREE.PlaneGeometry(0.2 + (i % 3) * 0.06, 0.26), cream, 21.585, 1.15 + ((i * 7) % 10) * 0.11, 9.75 + ((i * 13) % 24) * 0.1, Math.PI / 2); p.rotation.x = 0; p.rotation.z = Math.sin(i * 9) * 0.12; }
   const pins = []; for (let i = 0; i < 14; i++) pins.push(new THREE.Vector3(21.6, 1.2 + ((i * 7) % 10) * 0.11, 9.75 + ((i * 13) % 24) * 0.1));
   g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pins), new THREE.LineBasicMaterial({ color: 0xc02a2a })));
-  B(1.5, 0.74, 0.7, wood, 22.1, 0.37, 11.1, Math.PI / 2); B(0.36, 0.05, 0.26, std(0x2f5a3a, 0.6), 22.1, 0.77, 11.0, 0.2); B(0.3, 0.2, 0.22, cream, 22.0, 0.84, 11.55); add(new THREE.ConeGeometry(0.13, 0.18, 20, 1, true), dark, 21.95, 1.3, 10.8); B(0.02, 0.5, 0.02, dark, 21.85, 1.0, 10.7);
+  P(B(1.5, 0.74, 0.7, wood, 22.1, 0.37, 11.1, Math.PI / 2), B(0.36, 0.05, 0.26, std(0x2f5a3a, 0.6), 22.1, 0.77, 11.0, 0.2), B(0.3, 0.2, 0.22, cream, 22.0, 0.84, 11.55), add(new THREE.ConeGeometry(0.13, 0.18, 20, 1, true), dark, 21.95, 1.3, 10.8), B(0.02, 0.5, 0.02, dark, 21.85, 1.0, 10.7));
   const tv = add(new THREE.PlaneGeometry(0.9, 0.52), glow(0x7fb2d8, 0.5), 25.2, 1.1, 8.5);
   // The decoy: stacked chairs, paint tins, a stripped mattress, standing water
-  B(0.25, 1.9, 1.5, linen, 27.7, 0.95, 6.9); for (let i = 0; i < 4; i++) B(0.5, 0.06, 0.5, red, 22.3, 0.45 + i * 0.14, 7.7, i * 0.06); for (const [x, z] of [[24.2, 8.1], [24.55, 8.0], [24.35, 7.7]]) add(new THREE.CylinderGeometry(0.13, 0.13, 0.3, 18), steel, x, 0.15, z);
+  B(0.25, 1.9, 1.5, linen, 27.7, 0.95, 6.9); for (let i = 0; i < 4; i++) P(B(0.5, 0.06, 0.5, red, 22.3, 0.45 + i * 0.14, 7.7, i * 0.06)); for (const [x, z] of [[24.2, 8.1], [24.55, 8.0], [24.35, 7.7]]) add(new THREE.CylinderGeometry(0.13, 0.13, 0.3, 18), steel, x, 0.15, z);
   // Laundry: machines and a folding table
   for (let i = 0; i < 4; i++) { B(0.75, 0.95, 0.7, i < 2 ? cream : steel, 33.55, 0.48, 6.2 + i * 0.85, 0); const d = add(new THREE.TorusGeometry(0.22, 0.035, 10, 28), steel, 33.16, 0.52, 6.2 + i * 0.85, Math.PI / 2); } B(1.8, 0.85, 0.8, wood, 30.2, 0.43, 9.4); B(0.6, 0.3, 0.4, linen, 30, 1.0, 9.4);
   // Outside: canopy, cars, road sign, lamp posts, wheel stops, fence
@@ -71,7 +71,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
 
   B(0.16, 6, 0.16, steel, 20, 3, 22); B(1.2, 0.12, 0.3, dark, 20.4, 6, 22); add(new THREE.PlaneGeometry(0.9, 0.22), glow(0xffd2a0, 3), 20.4, 5.93, 22).rotation.set(Math.PI / 2, 0, 0);
   B(9, 0.3, 0.4, cream, 34, 0.15, 19); B(9, 0.3, 0.4, cream, 34, 0.15, 25); B(0.4, 0.3, 6, cream, 29.7, 0.15, 22); B(0.4, 0.3, 6, cream, 38.3, 0.15, 22); add(new THREE.PlaneGeometry(8.4, 5.6), std(0x3f6f78, 0.35), 34, 0.02, 22).rotation.x = -Math.PI / 2;
-  B(2.6, 1.3, 1.5, std(0x2c4a38, 0.6, 0.4), 11.5, 0.65, 16); B(2.7, 0.08, 1.6, dark, 11.5, 1.34, 16, 0.02); car(15.5, 24.5, 0.5, 0x6a5a3a); for (const x of [16.6, 18.1]) { B(0.5, 0.06, 0.5, cream, x, 0.42, 14.5); B(0.5, 0.5, 0.05, cream, x, 0.68, 14.28); }
+  B(2.6, 1.3, 1.5, std(0x2c4a38, 0.6, 0.4), 11.5, 0.65, 16); B(2.7, 0.08, 1.6, dark, 11.5, 1.34, 16, 0.02); P(car(15.5, 24.5, 0.5, 0x6a5a3a)); for (const x of [16.6, 18.1]) P(B(0.5, 0.06, 0.5, cream, x, 0.42, 14.5), B(0.5, 0.5, 0.05, cream, x, 0.68, 14.28));
   for (let i = 0; i < 46; i++) { const a = i * 2.39, r = 60 + (i % 7) * 4; const q = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), new THREE.MeshBasicMaterial({ color: i % 5 ? 0xffc27a : 0xcfe0ff, fog: false })); q.position.set(14 + Math.cos(a) * r, 0.8 + (i % 4) * 0.7, 8 + Math.sin(a) * r); g.add(q); }
   // Step 11: a hand crank at each end of the pool, and the gate they open
   const wheels = [29.2, 38.8].map((x) => { B(0.16, 1.0, 0.16, steel, x, 0.5, 22); const w = add(new THREE.TorusGeometry(0.3, 0.03, 10, 32), std(0xb5342b, 0.45, 0.4), x, 1.08, 22); w.rotation.x = Math.PI / 2; for (const r of [0, Math.PI / 2]) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.6, 8), steel); s.rotation.z = Math.PI / 2; s.rotation.y = r; const h = new THREE.Group(); h.rotation.x = Math.PI / 2; h.rotation.y = r; h.add(s); s.rotation.y = 0; w.add(h); } return w; });
@@ -85,8 +85,8 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   for (let i = 0; i < 4; i++) L(0xffb56b, 7, 7, 13 + i * 5.7, 2.3, 4.2, true, 0.9 + i * 0.35);
   L(0x9fd8ff, 7, 6, 15, 1.4, 1.5, true, 0.8); L(0xffa860, 7, 7, 15.6, 1.2, 8.3, true, 1.6); L(0xff7a45, 6, 7, 27.4, 1.1, 11.0, false); L(0xcfe6e0, 12, 8, 31, 2.4, 8.6, true, 2.0); L(0xc98a48, 5, 6, 27, 0.9, 13.0, false);
   L(0xff3b6b, 60, 24, 14.5, 7.3, -11.5, true, 2.4); L(0xffd9a0, 12, 9, 3, 2.7, -2, true, 0.3); L(0xffd2a0, 45, 20, 20, 5.5, 22, false);
-  L(0xffc27a, 16, 7, 22.7, 1.6, 10.6, false); L(0x7fb2d8, 2.5, 4.5, 25.2, 1.5, 8.62, false); L(0xffd9a0, 26, 16, 26, 2.6, 15.2, true, 2.2); L(0xff3b6b, 30, 20, 12.0, 6.6, -9.0, true, 2.4);
-  L(0xffd9a0, 5, 3.5, 18.4, 2.2, 3.9, true, 1.2); L(0xbfd0c8, 11, 7, 24.7, 2.3, 6.8, true, 1.9);
+  L(0xffc27a, 16, 7, 22.7, 1.6, 10.6, false); L(0x7fb2d8, 4, 4.5, 25.2, 0.95, 9.35, false); L(0xffd9a0, 26, 16, 26, 2.6, 15.2, true, 2.2); L(0xff3b6b, 30, 20, 12.0, 6.6, -9.0, true, 2.4);
+  L(0xffd9a0, 5, 3.5, 18.4, 2.2, 3.9, true, 1.2); L(0xbfd0c8, 26, 8, 24.7, 2.3, 6.8, true, 1.9);
   L(0xffd2a0, 7, 3.6, 23.6, 1.95, 10.3, false);
   L(0xff8a5a, 15, 9, 29.2, 2.3, 22.6, false); L(0xff8a5a, 15, 9, 38.8, 2.3, 22.6, false); L(0xffd2a0, 34, 15, 24, 4.2, 31, false); L(0x4fb0c4, 14, 12, 34, 0.8, 22, false); // cranks, gate, pool
   const head = new THREE.SpotLight(0xfff5e0, 26, 6.6, 0.42, 0.7, 1.4); head.position.set(-1.6, 0.8, -6.2); head.target.position.set(1.5, 0.9, 2); if (forecourt) g.add(head, head.target);
@@ -113,7 +113,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   return {
     ownerArrives() { if (ownerT < 0) ownerT = 0; }, // cue the 'ownerArrives' sound at the same moment
     setGate(v) { gateOpen = v; }, setCranking(v) { turning = v ? 1 : 0; }, // wheels turn while both are held
-    colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; },
+    group: g, swap, tv, colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; },
     // at: where the viewer is, in motel coordinates
     update(dt, t, at = { x: 0, z: 0 }) {
       ownerStep(dt); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of wheels) w.rotation.z += turning * dt * 2.4;

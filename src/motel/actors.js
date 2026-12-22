@@ -31,3 +31,6 @@ export function sampleShot(shot, t, cam) {
   cam.position.set(...L(a.pos, b.pos)); cam.fov = a.fov + (b.fov - a.fov) * u; cam.updateProjectionMatrix(); cam.lookAt(...L(a.look, b.look));
   return t < shot.seconds;
 }
+
+// Framing for a conversation with Voss, motel coordinates, same idea as the Dolores close-up. Hide the players while it is up.
+export const vossCloseUp = { pos: [23.3, 1.6, 9.2], look: [24.7, 1.53, 9.55], fov: 30 };

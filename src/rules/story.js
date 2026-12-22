@@ -67,14 +67,16 @@ export function nudgeLine(state, now) { const n = nudge(state, now), t = n && nu
 // How a conversation opens, by where the story is. Dolores's are Pine's; pass what has been said and it avoids repeats.
 const OPENINGS = {
   start: ['We\'re closed, hon. Door\'s chained till morning.'],
-  corridor: ['Lights are on, so you\'ve been busy. Whatever you\'re doing, keep your voices down.', 'Hm. The hallway\'s lit again. I didn\'t do that.'],
+  corridor: ['Lights are on, so you\'ve been busy. Mind your step, and keep your voices down.', 'Hm. The hallway\'s lit again. I didn\'t do that.'],
   evidence: ['You\'ve been reading things that aren\'t yours. Go on, then. Ask.', 'Careful, hon. Paper has a way of coming back on whoever carries it.'],
-  wardrobe: ['...You went into Eleven. Sit down. Not there. Here, where I can see you.', 'Nobody was meant to find that. Say what you think you know.'],
-  owner: ['Headlights. You hear that? Whatever you decide, decide it now.', 'He\'s home early. Tell me what you want to be true by morning.'],
+  room13: ['Wet feet? Good. Now you know why I said storage.'],
+  wardrobe: ['...You went into Eleven. Sit down, hon. No. Don\'t. Tell me what he looks like.', 'Nobody was meant to find that. Say what you think you know.'],
+  ledger: ['I know what that is. Give it here. Please.'],
+  owner: ['That is his car. Go. Out the back, hon, and do not stop.', 'He\'s home early. Tell me what you want to be true by morning.'],
 };
 export function opening(npc, s, said = []) {
   if (npc === 'voss') return s.ledger ? 'You have it. Good. Do not put it down.' : 'Talk quickly.';
-  const stage = s.ownerHere ? 'owner' : s.doors.wardrobe ? 'wardrobe' : s.items.key13 ? 'evidence' : s.doors['office-corridor'] ? 'corridor' : 'start'; return pick(OPENINGS[stage], said);
+  const stage = s.ownerHere ? 'owner' : s.ledger ? 'ledger' : s.doors.wardrobe ? 'wardrobe' : s.doors.room13 ? 'room13' : s.items.key13 ? 'evidence' : s.doors['office-corridor'] ? 'corridor' : 'start'; return pick(OPENINGS[stage], said);
 }
 // The [E] prompt for a spot, or null while showing it would give the game away.
 export function spotLabel(id, s) {
