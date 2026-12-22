@@ -131,3 +131,13 @@ It relies on `setViewer(x, z)` being called each frame. Give anything of yours t
 `src/motel/sweep.js`: `createOwnerSweep(group, { front, back })` needs no window and no blinds in the model, the light carries them. `front` and `back` are the z of the front and back walls. Call `start()` on `ownerArrives` and multiply the office lights by what `update(dt)` returns. The player has to cast shadows. `media/owner-arrives.mp4` shows it.
 
 `area.needsCrouch(x, z)` says when to crouch a player automatically: in the crawlspace and at an open hatch.
+
+### The opening
+
+`src/motel/arrival.js`: `createArrival(scene, { front: 4.5 })`, then `play({ caption, cue })`, and `update(dt, camera)` each frame while `playing`. It runs 14 seconds: the road sign, the car park, in at the door, and the lights die. It brings its own sign, car and kerbs, in host coordinates.
+
+- Play it for everybody when the host locks the door, and start the clock when it ends. Any key can call `skip()`, which still shows the lights go.
+- Keep the office lights on until the `dark` cue. Hide players and the HUD. `cue` names match `sound.js`: `thunder`, `door`, `chain`. For `dark` play `powerDown`.
+- Captions are in `captions`. `media/arrival.mp4` shows the shot without them.
+
+`src/motel/cars.js` has a proper sedan, used everywhere the boxes were.

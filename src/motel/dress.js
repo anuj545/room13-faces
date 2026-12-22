@@ -1,5 +1,6 @@
 // Dressing, light, weather and the power state for the motel.
 import * as THREE from 'three';
+import { makeCar } from './cars.js';
 import { documents, iceNote, paper } from './documents.js';
 
 const std = (color, roughness = 0.7, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
@@ -57,9 +58,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   for (let i = 0; i < 4; i++) { B(0.75, 0.95, 0.7, i < 2 ? cream : steel, 33.55, 0.48, 6.2 + i * 0.85, 0); const d = add(new THREE.TorusGeometry(0.22, 0.035, 10, 28), steel, 33.16, 0.52, 6.2 + i * 0.85, Math.PI / 2); } B(1.8, 0.85, 0.8, wood, 30.2, 0.43, 9.4); B(0.6, 0.3, 0.4, linen, 30, 1.0, 9.4);
   // Outside: canopy, cars, road sign, lamp posts, wheel stops, fence
   if (forecourt) {  B(6, 0.18, 3.4, dark, 3, 3.0, -1.9); for (const x of [0.4, 5.6]) B(0.14, 3, 0.14, steel, x, 1.5, -3.4); B(34.6, 0.25, 0.4, dark, 17, 2.95, -0.12); }
-  const car = (x, z, ry, col) => { const c = new THREE.Group(), m = std(col, 0.22, 0.6), gl = std(0x0b0e14, 0.05, 0.2); const p = (w, h, d, mt, a, b, e) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mt); q.position.set(a, b, e); q.castShadow = true; c.add(q); return q; };
-    p(1.8, 0.55, 4.4, m, 0, 0.62, 0); { const q = p(1.6, 0.5, 2.4, gl, 0, 1.12, -0.2), v = q.geometry.attributes.position; for (let i = 0; i < v.count; i++) if (v.getY(i) > 0) { v.setX(i, v.getX(i) * 0.82); v.setZ(i, v.getZ(i) * 0.72); } q.geometry.computeVertexNormals(); } p(1.3, 0.05, 1.7, m, 0, 1.39, -0.2); p(1.84, 0.1, 4.44, dark, 0, 0.42, 0); for (const a of [-0.85, 0.85]) for (const e of [-1.4, 1.4]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.22, 20), dark); w.rotation.z = Math.PI / 2; w.position.set(a, 0.33, e); c.add(w); }
-    for (const a of [-0.62, 0.62]) { p(0.32, 0.14, 0.04, glow(0xfff1d0, 1.4), a, 0.7, 2.21); p(0.3, 0.12, 0.04, glow(0xff2a1a, 0.8), a, 0.72, -2.21); } c.position.set(x, 0, z); c.rotation.y = ry; g.add(c); const k = Math.abs(Math.cos(ry)), q = Math.abs(Math.sin(ry)); colliders.push({ x1: x - (1.8 * k + 4.4 * q) / 2, x2: x + (1.8 * k + 4.4 * q) / 2, z1: z - (1.8 * q + 4.4 * k) / 2, z2: z + (1.8 * q + 4.4 * k) / 2, y1: 0, y2: 1.4 }); return c; };
+  const car = (x, z, ry, col) => { const c = makeCar(col, { lights: 0.8 }); c.position.set(x, 0, z); c.rotation.y = ry; g.add(c); const k = Math.abs(Math.cos(ry)), q = Math.abs(Math.sin(ry)); colliders.push({ x1: x - (1.8 * k + 4.4 * q) / 2, x2: x + (1.8 * k + 4.4 * q) / 2, z1: z - (1.8 * q + 4.4 * k) / 2, z2: z + (1.8 * q + 4.4 * k) / 2, y1: 0, y2: 1.4 }); return c; };
   if (forecourt) { car(-1.6, -8.2, 0.12, 0x31424f); car(9.5, -8.6, 0, 0x5c2a22); } car(24, 25, -1.2, 0x23262b);
   const front = new THREE.Group(); front.visible = forecourt; g.add(front); // road sign and kerbs
   if (forecourt) for (let x = -4; x < 18; x += 3.2) B(1.8, 0.14, 0.2, cream, x + 1, 0.07, -5.2);

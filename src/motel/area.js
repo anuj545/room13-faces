@@ -14,6 +14,7 @@ const LABEL = { 'office-corridor': 'Corridor door', room10: 'Room 10', room11: '
 
 export { documents, iceNote, registerThirteen, booksDoc, paper } from './documents.js';
 export { loadActor, revealShot, sampleShot, vossCloseUp, atTheCar } from './actors.js'; // add actor.root to ctx.root: actors stand in motel coordinates
+export { createArrival, captions } from './arrival.js';
 export { createOwnerSweep } from './sweep.js';
 export { loadMoves, addMoves } from './moves.js';
 export { createSound } from './sound.js';
