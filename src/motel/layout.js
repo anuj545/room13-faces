@@ -20,29 +20,30 @@ export const areas = [
 const door = (id, at, o = {}) => ({ id, at, w: 1.0, h: 2.1, sill: 0, kind: 'door', ...o });
 const win = (at, w = 2.2, o = {}) => ({ at, w, h: 1.3, sill: 0.9, kind: 'window', ...o });
 
-// Walls: [x1, z1, x2, z2, openings, material]
+// Walls: [x1, z1, x2, z2, openings, material, outside]
+// outside: which side faces the weather (+1 is +z or +x), over which stretches, and from what height
 export const walls = [
   // office shell
-  [0, 0, 10, 0, [door('front', 2.0, { w: 1.2 }), win(6.4, 3.6)], 'plaster'],
-  [0, 0, 0, 8, [], 'plaster'],
-  [0, 8, 10, 8, [], 'plaster'],
-  [10, 0, 10, 8, [door('office-corridor', 4.2)], 'plaster'],
+  [0, 0, 10, 0, [door('front', 2.0, { w: 1.2 }), win(6.4, 3.6)], 'plaster', { side: -1 }],
+  [0, 0, 0, 8, [], 'plaster', { side: -1 }],
+  [0, 8, 10, 8, [], 'plaster', { side: 1 }],
+  [10, 0, 10, 8, [door('office-corridor', 4.2)], 'plaster', { side: 1, ranges: [[0, 3], [5.4, 8]] }],
   // corridor north side, with the ice room and two dressed, dead doors
-  [10, 3, 34, 3, [{ at: 4, w: 1.4, h: 2.2, sill: 0, kind: 'gap' }, door('room10', 11, { dead: true }), door('room12', 17, { dead: true })], 'corridor'],
-  [12, 0, 12, 3, [], 'tile'], [16, 0, 16, 3, [], 'tile'], [12, 0, 16, 0, [win(2, 1.0, { sill: 1.4, h: 0.6 })], 'tile'],
+  [10, 3, 34, 3, [{ at: 4, w: 1.4, h: 2.2, sill: 0, kind: 'gap' }, door('room10', 11, { dead: true }), door('room12', 17, { dead: true })], 'corridor', { side: -1, ranges: [[0, 2], [6, 24]] }],
+  [12, 0, 12, 3, [], 'tile', { side: -1 }], [16, 0, 16, 3, [], 'tile', { side: 1 }], [12, 0, 16, 0, [win(2, 1.0, { sill: 1.4, h: 0.6 })], 'tile', { side: -1 }],
   // corridor south side
-  [10, 5.4, 34, 5.4, [door('room11', 7), door('room13', 15.5), door('laundry', 21)], 'corridor'],
-  [34, 3, 34, 5.4, [door('fire-exit', 1.2, { dead: true })], 'corridor'],
+  [10, 5.4, 34, 5.4, [door('room11', 7), door('room13', 15.5), door('laundry', 21)], 'corridor', { side: 1, ranges: [[0, 5]] }],
+  [34, 3, 34, 5.4, [door('fire-exit', 1.2, { dead: true })], 'corridor', { side: 1 }],
   // rooms
-  [15, 5.4, 15, 12.4, [], 'room'],
+  [15, 5.4, 15, 12.4, [], 'room', { side: -1 }],
   [21.5, 5.4, 21.5, 12.4, [door('wardrobe', 3.6, { w: 0.9, h: 1.95 }), { id: 'spyhole', at: 5.0, w: 0.12, h: 0.12, sill: 1.5, kind: 'window' }], 'room'],
   [21.5, 8.4, 28, 8.4, [], 'room'], // the false wall: Room 13 is four metres shorter than Room 11, and players can pace it out
   [28, 5.4, 28, 12.4, [], 'room'],
-  [34, 5.4, 34, 12.4, [win(3.5, 1.6)], 'tile'],
-  [15, 12.4, 21.5, 12.4, [win(3.2)], 'room'],
+  [34, 5.4, 34, 12.4, [win(3.5, 1.6)], 'tile', { side: 1 }],
+  [15, 12.4, 21.5, 12.4, [win(3.2)], 'room', { side: 1 }],
   // backs of 13 and the laundry open on to the crawlspace through low hatches
-  [21.5, 12.4, 28, 12.4, [{ id: 'hatch13', at: 1.6, w: 0.9, h: 0.95, sill: 0, kind: 'hatch' }], 'room'],
-  [28, 12.4, 34, 12.4, [{ id: 'hatchLaundry', at: 4.6, w: 0.9, h: 0.95, sill: 0, kind: 'hatch' }], 'tile'],
+  [21.5, 12.4, 28, 12.4, [{ id: 'hatch13', at: 1.6, w: 0.9, h: 0.95, sill: 0, kind: 'hatch' }], 'room', { side: 1, from: 1.36 }],
+  [28, 12.4, 34, 12.4, [{ id: 'hatchLaundry', at: 4.6, w: 0.9, h: 0.95, sill: 0, kind: 'hatch' }], 'tile', { side: 1, from: 1.36 }],
   // crawlspace outer wall, with the way out to the lot at the west end
   [21.5, 13.6, 34, 13.6, [{ id: 'grate', at: 0.9, w: 0.9, h: 0.95, sill: 0, kind: 'hatch' }], 'block'],
   [21.5, 12.4, 21.5, 13.6, [], 'block'], [34, 12.4, 34, 13.6, [], 'block'],

@@ -59,7 +59,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   // Outside: canopy, cars, road sign, lamp posts, wheel stops, fence
   if (forecourt) {  B(6, 0.18, 3.4, dark, 3, 3.0, -1.9); for (const x of [0.4, 5.6]) B(0.14, 3, 0.14, steel, x, 1.5, -3.4); B(34.6, 0.25, 0.4, dark, 17, 2.95, -0.12); }
   const car = (x, z, ry, col) => { const c = makeCar(col, { lights: 0.8 }); c.position.set(x, 0, z); c.rotation.y = ry; g.add(c); const k = Math.abs(Math.cos(ry)), q = Math.abs(Math.sin(ry)); colliders.push({ x1: x - (1.8 * k + 4.4 * q) / 2, x2: x + (1.8 * k + 4.4 * q) / 2, z1: z - (1.8 * q + 4.4 * k) / 2, z2: z + (1.8 * q + 4.4 * k) / 2, y1: 0, y2: 1.4 }); return c; };
-  if (forecourt) { car(-1.6, -8.2, 0.12, 0x31424f); car(9.5, -8.6, 0, 0x5c2a22); } car(24, 25, -1.2, 0x23262b);
+  if (forecourt) { car(-1.6, -8.2, 0.12, 0x31424f); car(9.5, -8.6, 0, 0x5c2a22); } car(24, 25, -1.2, 0x5b6b73);
   const front = new THREE.Group(); front.visible = forecourt; g.add(front); // road sign and kerbs
   if (forecourt) for (let x = -4; x < 18; x += 3.2) B(1.8, 0.14, 0.2, cream, x + 1, 0.07, -5.2);
   if (forecourt) { B(0.3, 7, 0.3, steel, 14.5, 3.5, -13); B(5.2, 2.6, 0.35, dark, 14.5, 7.2, -13); }
@@ -88,7 +88,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   L(0xffc27a, 16, 7, 22.7, 1.6, 10.6, false); L(0x7fb2d8, 4, 4.5, 25.2, 0.95, 9.35, false); L(0xffd9a0, 26, 16, 26, 2.6, 15.2, true, 2.2); L(0xff3b6b, 30, 20, 12.0, 6.6, -9.0, true, 2.4);
   L(0xffd9a0, 5, 3.5, 18.4, 2.2, 3.9, true, 1.2); L(0xbfd0c8, 26, 8, 24.7, 2.3, 6.8, true, 1.9);
   L(0xffd2a0, 7, 3.6, 23.6, 1.95, 10.3, false);
-  L(0xff8a5a, 15, 9, 29.2, 2.3, 22.6, false); L(0xff8a5a, 15, 9, 38.8, 2.3, 22.6, false); L(0xffd2a0, 34, 15, 24, 4.2, 31, false); L(0x4fb0c4, 14, 12, 34, 0.8, 22, false); // cranks, gate, pool
+  L(0xff8a5a, 15, 9, 29.2, 2.3, 22.6, false); L(0xff8a5a, 15, 9, 38.8, 2.3, 22.6, false); L(0xffd2a0, 40, 15, 24, 4.2, 31, false); L(0xffdcb0, 46, 11, 23.8, 3.9, 20.4, false); L(0x4fb0c4, 14, 12, 34, 0.8, 22, false); // cranks, gate, pool
   const head = new THREE.SpotLight(0xfff5e0, 26, 6.6, 0.42, 0.7, 1.4); head.position.set(-1.6, 0.8, -6.2); head.target.position.set(1.5, 0.9, 2); if (forecourt) g.add(head, head.target);
   const shades = (office ? [[6.4, 5.0], [2.2, 5.6]] : []).map(([x, z]) => { add(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6), dark, x, 2.5, z); return add(new THREE.SphereGeometry(0.09, 16, 12), glow(0xffc98a, 2.2), x, 2.2, z); });
   const tubes = [0, 1, 2, 3].map((i) => B(1.0, 0.05, 0.14, glow(0xffc98a, 1.5), 13 + i * 5.7, 2.67, 4.2));

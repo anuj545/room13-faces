@@ -45,6 +45,7 @@ export function buildMotel({ office = true, ground = true } = {}) {
   const asphalt = std({ map: noiseTexture(0x23252a, 0.12, { repeat: 0.25 }), roughness: 0.32, metalness: 0.05 });
   const ceilMat = std({ map: noiseTexture(0xa8a294, 0.05, { lines: grid(2, 0.2) }), roughness: 1 });
   const doorMat = std({ color: 0x2f4a4d, roughness: 0.55 }), frameMat = std({ color: 0x15161a, roughness: 0.6, metalness: 0.3 });
+  const stuccoMat = std({ map: noiseTexture(0xa8987e, 0.09), roughness: 0.97 }), tealMat = std({ map: noiseTexture(0x2c5254, 0.12), roughness: 0.85 });
   const trimMat = std({ color: 0x2a1d15, roughness: 0.6 });
   const dadoMat = { plaster: std({ map: noiseTexture(0x4a3626, 0.08, { lines: stripes(12, 0.25) }), roughness: 0.7 }), corridor: std({ map: noiseTexture(0x3d2a22, 0.08, { lines: stripes(12, 0.25) }), roughness: 0.75 }), room: std({ map: noiseTexture(0x33403d, 0.08, { lines: stripes(12, 0.2) }), roughness: 0.8 }) };
   const glass = new THREE.MeshPhysicalMaterial({ color: 0x9fb4c4, roughness: 0.08, transparent: true, opacity: 0.18, depthWrite: false });
@@ -63,7 +64,7 @@ export function buildMotel({ office = true, ground = true } = {}) {
   const isShell = (w) => w[0] <= 10 && w[2] <= 10 && w[1] <= 8 && w[3] <= 8;
   for (const wall of walls) {
     if (!office && isShell(wall) && !wall[4].some((o) => o.id === 'office-corridor')) continue;
-    const [x1, z1, x2, z2, all, matName] = wall; const hostWall = !office && isShell(wall); // the host cuts this wall; we only hang the door
+    const [x1, z1, x2, z2, all, matName, outside] = wall; const hostWall = !office && isShell(wall); // the host cuts this wall; we only hang the door
     const openings = all;
     const alongX = z1 === z2; const len = Math.abs(alongX ? x2 - x1 : z2 - z1);
     const h = matName === 'block' ? 1.3 : H + 0.06; const mat = wallMat[matName];
@@ -71,6 +72,12 @@ export function buildMotel({ office = true, ground = true } = {}) {
       if (hostWall && m !== frameMat) return null; if (b - a < 0.01 || y2 - y1 < 0.01) return null; const c = (a + b) / 2;
       return alongX ? box(b - a, y2 - y1, t, m, x1 + c, (y1 + y2) / 2, z1) : box(t, y2 - y1, b - a, m, x1, (y1 + y2) / 2, z1 + c);
     };
+    // Painted stucco on the weather side, so nobody in the car park sees bedroom wallpaper
+    if (outside && !hostWall) {
+      const off = outside.side * (T / 2 + 0.035), clad = (a, b, y1, y2, m) => { if (b - a < 0.02 || y2 - y1 < 0.02) return; const c = (a + b) / 2, k = alongX ? box(b - a, y2 - y1, 0.02, m, x1 + c, (y1 + y2) / 2, z1 + off) : box(0.02, y2 - y1, b - a, m, x1 + off, (y1 + y2) / 2, z1 + c); k.castShadow = false; };
+      const strip = (a, b, y1, y2) => { const f = Math.max(y1, outside.from || 0); clad(a, b, f, Math.min(y2, 0.95), tealMat); clad(a, b, Math.max(f, 0.95), y2, stuccoMat); };
+      for (const [r1, r2] of outside.ranges || [[0, len]]) { let at = r1; for (const o of [...openings].sort((p, q) => p.at - q.at)) { const a = o.at - o.w / 2, b = o.at + o.w / 2; if (b < r1 || a > r2) continue; strip(at, a, 0, h); strip(a, b, 0, o.sill); strip(a, b, Math.min(h, o.sill + o.h), h); at = b; } strip(at, r2, 0, h); }
+    }
     const collide = (a, b, y1, y2, doorId) => {
       if (hostWall && !doorId) return;
       const c = alongX ? { x1: x1 + a, x2: x1 + b, z1: z1 - T / 2, z2: z1 + T / 2 } : { x1: x1 - T / 2, x2: x1 + T / 2, z1: z1 + a, z2: z1 + b };
