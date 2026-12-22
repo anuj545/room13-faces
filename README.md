@@ -60,4 +60,4 @@ Everything here is MIT.
 - `src/motel/dress.js`: furniture, lights, weather and the power state.
 - `media/motel-walkthrough-1.mp4`: a walk from the car to the back lot.
 
-This is a blockout for judging space, light and flow. It has no puzzles or networking, and there is no crawl animation yet.
+This is a blockout for judging space, light and flow. It has no puzzles or networking, and crouched movement slides rather than steps.

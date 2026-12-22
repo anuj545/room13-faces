@@ -28,16 +28,16 @@ let mixer, acts = {}, cur;
 function inPlace(clip) { for (const t of clip.tracks) if (/Pelvis\.position$/.test(t.name)) { const v = t.values, n = v.length / 3; for (let k = 0; k < 3; k++) { const d = v[(n - 1) * 3 + k] - v[k]; for (let i = 0; i < n; i++) v[i * 3 + k] -= (d * i) / (n - 1); } } return clip; }
 const ready = new GLTFLoader().loadAsync('/characters/player.glb').then((g) => {
   g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.material.metalness = 0; o.material.roughnessMap = null; o.material.roughness = 0.72; } }); player.add(g.scene);
-  mixer = new THREE.AnimationMixer(g.scene); for (const c of g.animations) acts[c.name.split('_')[1]] = mixer.clipAction(inPlace(c)); play('idle');
+  mixer = new THREE.AnimationMixer(g.scene); for (const c of g.animations) acts[c.name.replace(/^[mf]_|_neutral_01$|_01$/g, '')] = mixer.clipAction(inPlace(c)); play('idle');
 });
 function play(n) { const a = acts[n]; if (!a || a === cur) return; a.reset().fadeIn(0.2).play(); cur?.fadeOut(0.2); cur = a; }
 
 const keys = new Set(); let yaw = spawn.h, pitch = 0.12, camDist = 2.8;
-addEventListener('keydown', (e) => { if (e.repeat) return; keys.add(e.code); if (e.code === 'KeyE') useDoor(); if (e.code === 'KeyP') dress.power(!dress.isOn()); });
+addEventListener('keydown', (e) => { if (e.repeat) return; keys.add(e.code); if (e.code === 'KeyE') useDoor(); if (e.code === 'KeyK') act('knock_door', 6); if (e.code === 'KeyL') act('listen_door', 7); if (e.code === 'KeyP') dress.power(!dress.isOn()); });
 addEventListener('keyup', (e) => keys.delete(e.code)); renderer.domElement.addEventListener('click', () => renderer.domElement.requestPointerLock?.());
 addEventListener('mousemove', (e) => { if (document.pointerLockElement) { yaw -= e.movementX * 0.0024; pitch = Math.max(-0.5, Math.min(0.9, pitch + e.movementY * 0.002)); } });
 const nearDoor = () => Object.values(motel.doors).map((d) => [d, Math.hypot(d.x - player.position.x, d.z - player.position.z)]).filter((x) => x[1] < 1.6).sort((a, b) => a[1] - b[1])[0]?.[0];
-function useDoor() { const d = nearDoor(); if (d) motel.setDoor(d.id, !d.open); }
+function useDoor() { const d = nearDoor(); if (!d) return; if (d.dead) act('try_door_inwards', 5); else motel.setDoor(d.id, !d.open); }
 
 const ray = new THREE.Raycaster(), head = new THREE.Vector3(), dir = new THREE.Vector3();
 function placeCamera(snap, dt) {
@@ -50,7 +50,8 @@ function placeCamera(snap, dt) {
   const want = Math.max(0.5, Math.min(low ? 1.4 : 2.8, hit ? hit.distance - 0.25 : 9)); camDist = snap || want < camDist ? want : camDist + (want - camDist) * Math.min(1, dt * 4);
   camera.position.copy(head).addScaledVector(dir, camDist); camera.lookAt(head);
 }
-let time = 0, body = 0;
+let time = 0, busy = 0, once = '';
+function act(n, secs) { once = n; busy = secs; }
 // Crouch in the crawlspace and at any hatch, or a standing body cannot pass under it.
 const crouched = (x = player.position.x, z = player.position.z) => motel.areaAt(x, z)?.id === 'crawl' || Object.values(motel.doors).some((d) => d.kind === 'hatch' && d.open && Math.hypot(d.x - x, d.z - z) < 0.8);
 function step(dt, snap) {
@@ -60,8 +61,8 @@ function step(dt, snap) {
     const h = yaw + Math.atan2(-r, f), sp = crouched() ? 0.8 : run ? 3.6 : 1.6; let dh = h - player.rotation.y; dh = Math.atan2(Math.sin(dh), Math.cos(dh)); player.rotation.y += dh * Math.min(1, dt * 10);
     const p = motel.collide({ x: player.position.x + Math.sin(h) * sp * dt, z: player.position.z + Math.cos(h) * sp * dt }, 0.28, crouched() ? 0.9 : 1.7); player.position.x = p.x; player.position.z = p.z;
   }
-  const cr = crouched() ? 1 : 0; body += (cr - body) * Math.min(1, dt * 5); if (player.children[0]) { player.children[0].rotation.x = body * 1.25; player.children[0].position.set(0, body * 0.32, -body * 0.75); }
-  play(moving ? (run ? 'run' : 'walk') : 'idle'); mixer?.update(dt); motel.update(dt); dress.update(dt, time, player.position); placeCamera(snap, dt);
+  if (busy > 0) busy = moving ? 0 : busy - dt; // knock, listen and try play once and stop when you walk off
+  play(busy > 0 ? once : crouched() ? 'crouch_idle' : moving ? (run ? 'run' : 'walk') : 'idle'); mixer?.update(dt); motel.update(dt); dress.update(dt, time, player.position); placeCamera(snap, dt);
   $('area').textContent = here?.name || ''; const d = nearDoor(); $('use').hidden = !d; if (d) $('use').textContent = d.dead ? 'Locked' : (d.open ? 'E close' : 'E open');
 }
 const render = () => composer.render();
@@ -81,13 +82,13 @@ async function film(prefix = 'walk', fps = 24, from = 0) {
       if (guard++ > fps * 14) { lost.push([x, z]); break; }
       let d = Math.atan2(x - player.position.x, z - player.position.z) - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw += d * Math.min(1, 4 / fps); player.rotation.y = yaw + d;
       for (const q of Object.values(motel.doors)) if (!q.dead && Math.hypot(q.x - player.position.x, q.z - player.position.z) < 1.5) motel.setDoor(q.id, true);
-      const want = Math.atan2(x - player.position.x, z - player.position.z); keys.delete('KeyW'); step(1 / fps); const sp = motel.areaAt(player.position.x, player.position.z)?.id === 'crawl' ? 1.1 : 1.9; const c = motel.collide({ x: player.position.x + Math.sin(want) * sp / fps, z: player.position.z + Math.cos(want) * sp / fps }, 0.28, crouched() ? 0.9 : 1.7); player.position.x = c.x; player.position.z = c.z; play('walk'); await shoot();
+      const want = Math.atan2(x - player.position.x, z - player.position.z); keys.delete('KeyW'); step(1 / fps); const sp = motel.areaAt(player.position.x, player.position.z)?.id === 'crawl' ? 1.1 : 1.9; const c = motel.collide({ x: player.position.x + Math.sin(want) * sp / fps, z: player.position.z + Math.cos(want) * sp / fps }, 0.28, crouched() ? 0.9 : 1.7); player.position.x = c.x; player.position.z = c.z; play(crouched() ? 'crouch_idle' : 'walk'); await shoot();
     }
     if (cue === 'power') { dress.power(true); } const hold = { power: 2.4, look: 2.2, end: 2 }[cue] || 0;
     for (let i = 0; i < hold * fps; i++) { if (cue === 'look') yaw -= 0.03; if (cue === 'end') yaw += 0.012; step(1 / fps); await shoot(); }
   }
   auto = true; return (window.__film = { frames: n, lost });
 }
-window.__motel = { film, ready, motel, dress, keys, player, step, render, canvas: renderer.domElement, info: renderer.info, manual(v = true) { auto = !v; },
+window.__motel = { film, act, ready, motel, dress, keys, player, step, render, canvas: renderer.domElement, info: renderer.info, manual(v = true) { auto = !v; },
   save(name) { return new Promise((r) => renderer.domElement.toBlob((b) => fetch('/__capture?name=' + name, { method: 'POST', body: b }).then(r), 'image/jpeg', 0.9)); },
   shot(x, z, h, p = 0.12) { auto = false; player.position.set(x, 0, z); player.rotation.y = yaw = h; pitch = p; for (let i = 0; i < 30; i++) step(1 / 30, true); render(); } , look(h, p) { yaw = h; if (p !== undefined) pitch = p; } };

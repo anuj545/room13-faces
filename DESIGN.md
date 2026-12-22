@@ -59,4 +59,5 @@ Failure: the owner reaches the office first. Show the group what they had found,
 
 - Two players: one of them has to do both the camera and the breaker in step 3. Needs a test.
 - Does the owner ever appear, or only headlights, a door and a voice?
-- Crawl and crouch animations. The blockout folds the walking body for now.
+- Crouch-walk: there is a crouch pose, held while moving through the crawlspace, but no crouched steps yet.
+- Knock, listen and try-the-handle animations are in `player.glb` (K, L and E in the test page). Steps 5 to 7 should use them.
