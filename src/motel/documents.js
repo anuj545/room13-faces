@@ -9,6 +9,9 @@ export const documents = {
   },
 };
 
+// Taped to the ice machine. The words match story.js iceLabel. Without it, nobody can work out how to thaw the key.
+export const iceNote = { title: 'OUT OF ORDER', cols: [44, 44], rows: [['Runs off the CORRIDOR circuit.', ''], ['Somebody has to HOLD', ''], ['the ICE switch at the', ''], ['office breaker.', ''], ['Corridor goes dark.', '']], foot: 'let go and it freezes again. D.M.' };
+
 // The register before the wardrobe opens. The empty box is the evidence: paid to the 30th, never checked out.
 export const registerThirteen = { title: 'REGISTER, ROOM 13', cols: [44, 290, 420, 590], rows: [['Guest', 'In', 'Paid to', 'Out'], ['M. Voss', '2nd', '30th', '']], foot: 'nothing written under Out. D.M.' };
 

@@ -1,6 +1,6 @@
 // Dressing, light, weather and the power state for the motel.
 import * as THREE from 'three';
-import { documents, paper } from './documents.js';
+import { documents, iceNote, paper } from './documents.js';
 
 const std = (color, roughness = 0.7, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
 const glow = (color, k = 2) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) });
@@ -38,6 +38,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   B(0.34, 0.015, 0.46, dark, 18.35, 1.33, 3.6); const log = paper(documents.housekeeping, 0.31, 0.42); log.position.set(18.35, 1.345, 3.6); log.rotation.set(-Math.PI / 2, 0, 0); g.add(log); // clipboard on the cart, read from the corridor side
   // Ice room: ice machine and a vending machine
   B(1.2, 1.9, 0.8, steel, 12.9, 0.95, 0.55); B(1.0, 1.9, 0.8, std(0x7b1f2a, 0.4), 15.2, 0.95, 0.55); const vend = add(new THREE.PlaneGeometry(0.75, 1.2), glow(0x9fd8ff, 0.9), 15.2, 1.15, 0.96);
+  const note = paper(iceNote, 0.3, 0.4); note.position.set(12.9, 1.42, 0.965); note.rotation.z = 0.05; g.add(note);
   // Guest rooms, mirrored: bed, headboard, nightstand, TV, wardrobe
   for (const [x0, s, n] of [[15, 1, 11], [28, -1, 13]]) {
     const X = (v) => x0 + s * v; B(2.05, 0.35, 1.7, wood, X(1.15), 0.18, 9.6); P(B(2.0, 0.25, 1.6, n === 13 ? linen : cream, X(1.15), 0.47, 9.6), B(1.2, 0.08, 1.64, red, X(1.6), 0.61, 9.6));

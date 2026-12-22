@@ -5,7 +5,7 @@ import { npcBrief, goal, nudge } from './rules.js';
 export const lies = {
   dolores: {
     left_tuesday: { lie: ['Voss checked out Tuesday.', 'Thirteen? Empty since Tuesday, hon.', 'Tuesday. Paid cash, left early. People do.'], dead: ['Then he left the key. People do. Help me with that corridor and mind your step.', 'All right. So he is not on the road. That is all you get.', 'You read other people\'s books, do you. Fine. Door\'s open.'] },
-    pipes_in_the_ice_room: { lie: ['Ice room\'s shut since the flood. Pipes.', 'Those towels are for the leak.', 'Nobody down that end but the plumbing.'], dead: ['I take a guest food. He can\'t pay. That\'s all you get.', 'Two towels a night. You try leaving a man without a towel.', 'Take the key, then. Look for yourself.'] },
+    pipes_in_the_ice_room: { lie: ['Ice room\'s shut since the flood. Pipes.', 'Those towels are for the leak.', 'Nobody down that end but the plumbing.'], dead: ['I take a guest food. He can\'t pay. And he\'s not in thirteen, thirteen\'s a store room. Here. Look for yourself.', 'Two towels a night. You try leaving a man without a towel. Take the key, it\'s only storage.'] },
     thirteen_is_storage: { lie: ['I told you it was storage. Nobody ever believes the boring answer until they\'ve got wet feet.', 'Chairs and paint. That is thirteen.', 'It flooded. We never fixed it. There is your mystery.'], dead: ['So you found the rest of it.'] },
     no_second_books: { lie: ['No second books. The safe holds takings.', 'He counts, I sign. That is a motel.', 'There is one register and you have had your nose in it.'], dead: ['I signed what I was handed, for years. He\'d take it to the state. Burn it. He\'s my brother.', 'That is my name on every page. You think I don\'t know what it says.', 'Burn it and we all just worked here.'] },
   },
@@ -25,19 +25,31 @@ const WHO = {
   voss: 'You are Voss. Clipped, exhausted, precise. You have not spoken to a stranger in weeks. The owner is driving back and frightens you.',
 };
 
+// The answering machine, word for word. It has to say who is calling, whose motel it is, and when he is back.
+export const tape = ['Dolores. It\'s my motel, and I can count.', 'Voss never checked out of thirteen. Three weeks, Dolores.', 'I\'m driving back tonight. I want that safe shut and that room empty.'];
+// On the ice machine. Without this nobody can work out how to thaw the key: a blind tester spent 114 tries.
+export const iceLabel = 'OUT OF ORDER. Runs off the corridor circuit. Somebody has to HOLD the switch marked ICE at the office breaker. Corridor lights go off while it runs.';
+
 export const lines = { // sent by the rules as { type: 'line', text: id }
   dolores_guards_register: ['That book is not for guests. Put it down.', 'Hands off. I have kept that register for nineteen years, and you have not earned a page.', 'I said put it down. Don\'t make me say who I\'ll call.'],
   one_is_not_enough: ['That\'s one thing. Anyone can find one thing in a motel.', 'A key, a page, a photo. Alone, each one is just a scrap. Bring me the rest.', 'Hm. Interesting. Not enough. Try again.'],
+  seen_that: ['You showed me that already, hon.', 'I can read it the same way twice.'],
+  means_nothing: ['And what is that to me.', 'I don\'t know what you want me to say to that.'],
+  wrong_wall: ['Wrong wall.'], // Voss, muffled, from behind the false wall
+  part_they_let_you_see: ['Thirteen\'s short. You\'re standing in the part they let you see.'],
 };
 export const firstSight = ['Both catches. Somebody finally trusted somebody.', 'Shut that behind you. No. Leave it. I have had enough of shut.', 'You are not him. Good. How long have we got?']; // on the reveal shot, first at 3.4 s
 export const stalls = { dolores: ['Hm.', 'Well now.', 'Let me think, hon.'], voss: ['Wait.', 'Quiet. Listen.', 'Say that again.'] }; // play one if the reply takes over 1.5 s
 
 export const cards = {
-  auditor: 'Breaker order starts 3, then 1. A wrong switch trips it. The numbers you trust are the ones two people wrote down.',
+  auditor: 'Breaker order starts 3, then 1. A wrong switch trips it. You have checked this owner\'s accounts before: what he writes down and what he banks are never the same number.',
   regular: 'Forty nights here. The last two switches are 4, then 2. Dolores\'s daughter June just got into nursing school. Be gentle about it.',
-  witness: 'At check-in you heard the owner on the phone: "Thirteen. Three weeks. Put them in the one with the short room." You never heard "checked out".',
+  witness: 'You have stayed here before, in eleven. Big room, a good seven metres deep. Tonight, at check-in, a man was shouting down the phone at Dolores: "Nobody stays three weeks in thirteen."',
   handyman: 'The breaker lid is spring-loaded: one holds, one throws. The ice machine only thaws while somebody holds its switch, and it takes the corridor lights with it.',
 };
+
+// With fewer than four players, everybody still gets every card. No pair here holds a whole answer.
+export function deal(players) { const c = { 2: [['auditor', 'handyman'], ['regular', 'witness']], 3: [['auditor'], ['regular'], ['handyman', 'witness']] }[players.length] || [['auditor'], ['regular'], ['witness'], ['handyman']]; return Object.fromEntries(players.map((p, i) => [p, c[i] || []])); }
 
 export const endings = {
   voss_held: ['Voss gets in. The ledger rides on your lap, every number in it.', 'Behind you a light goes on in the office. Dolores does not wave. By Friday the state has the book, and her name is on every page.'],
@@ -52,8 +64,10 @@ export const endings = {
 // Nudges for a stuck team, by goal. gentle after four quiet minutes, plain after seven. who says it: dolores, voss or the room itself.
 export const nudges = {
   'Get the lights back': ['room', 'The breaker lid ticks against its spring.', 'One of you holds the lid. Two of your cards have the order between them.'],
+  'Somebody left a message': ['room', 'A red light blinks on the desk.', 'Play the answering machine.'],
+  'Find a way into Room 11': ['room', 'Two hooks on the key rack are empty.', 'Look at the ice machine, and read what is stuck to it.'],
   'Prove to Dolores that Voss never left': ['dolores', 'Stop looking at my register.', 'The tape, the register, the key rack. Show Dolores two of them.'],
-  'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'Somebody holds the ice switch at the breaker. Somebody else waits by the machine.'],
+  'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'One of you holds the ICE switch at the breaker. The other waits by the machine.'],
   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
   'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the squares, wall to wall.'],
@@ -69,7 +83,7 @@ const OPENINGS = {
   start: ['We\'re closed, hon. Door\'s chained till morning.'],
   corridor: ['Lights are on, so you\'ve been busy. Mind your step, and keep your voices down.', 'Hm. The hallway\'s lit again. I didn\'t do that.'],
   evidence: ['You\'ve been reading things that aren\'t yours. Go on, then. Ask.', 'Careful, hon. Paper has a way of coming back on whoever carries it.'],
-  room13: ['Wet feet? Good. Now you know why I said storage.'],
+  room13: ['Wet feet? Good. Now you know why I said storage.'] /* the line on the housekeeping log says storage first */,
   wardrobe: ['...You went into Eleven. Sit down, hon. No. Don\'t. Tell me what he looks like.', 'Nobody was meant to find that. Say what you think you know.'],
   ledger: ['I know what that is. Give it here. Please.'],
   owner: ['That is his car. Go. Out the back, hon, and do not stop.', 'He\'s home early. Tell me what you want to be true by morning.'],

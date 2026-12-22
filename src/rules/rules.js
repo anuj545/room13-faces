@@ -72,17 +72,20 @@ export function act(s, me, a, { now, pos = {} }) {
     case 'talk': { if (!near(a.npc)) return no('too far'); if (a.npc === 'voss' && !s.doors.wardrobe) return no('only a voice'); s.talking[me] = a.npc; ev('talk', { npc: a.npc, by: me }); return done(); }
     case 'endTalk': { delete s.talking[me]; return done(); }
     case 'read': {
-      const need = { register: 'register', keyrack: 'keyrack', housekeeping: 'housekeeping', wall: 'wall' }[a.id]; if (!need) return no('nothing to read'); if (!near(need)) return no('too far');
+      const need = { register: 'register', keyrack: 'keyrack', housekeeping: 'housekeeping', wall: 'wall', iceLabel: 'key11' }[a.id]; if (!need) return no('nothing to read'); if (!near(need)) return no('too far');
       if (a.id === 'register' && !Object.entries(s.talking).some(([q, n]) => n === 'dolores' && q !== me)) { ev('line', { npc: 'dolores', text: 'dolores_guards_register' }); return no('Dolores is watching the book'); }
       if (a.id === 'wall' && !s.doors.wardrobe) return no('cannot see it');
-      clue(a.id === 'housekeeping' ? 'log' : a.id); ev('document', { id: a.id, to: me, pages: a.id === 'register' && has(s, 'voss') ? s.secret.books.map(({ day, written }) => ({ day, written })) : a.id === 'wall' ? s.secret.books.map(({ day, banked }) => ({ day, banked })) : undefined }); return done();
+      clue(a.id === 'housekeeping' ? 'log' : a.id === 'iceLabel' ? 'ice' : a.id); ev('document', { id: a.id, to: me, pages: a.id === 'register' && has(s, 'voss') ? s.secret.books.map(({ day, written }) => ({ day, written })) : a.id === 'wall' ? s.secret.books.map(({ day, banked }) => ({ day, banked })) : undefined }); return done();
     }
     // Show a clue to a character. This, not chat, is what moves the story, so the model can never give a door away.
     case 'show': {
       if (!near(a.npc)) return no('too far'); if (!has(s, a.clue)) return no('you do not have that');
       if (a.npc === 'dolores') {
-        if (['tape', 'register', 'keyrack'].includes(a.clue)) { (s.shown ||= {})[a.clue] = true; if (Object.keys(s.shown).filter((k) => k !== 'log').length >= 2 && !s.doors['office-corridor']) { ev('lieDead', { npc: 'dolores', id: 'left_tuesday' }); open('office-corridor'); } else ev('line', { npc: 'dolores', text: 'one_is_not_enough' }); }
-        else if (a.clue === 'log') { if (!s.items.key13) { ev('lieDead', { npc: 'dolores', id: 'pipes_in_the_ice_room' }); s.items.key13 = me; s.lastProgress = now; ev('item', { id: 'key13', by: me }); } }
+        const old = ['tape', 'register', 'keyrack'].includes(a.clue) ? s.doors['office-corridor'] || s.shown?.[a.clue] : a.clue === 'log' ? s.items.key13 : false;
+        if (old) ev('line', { npc: 'dolores', text: 'seen_that' });
+        else if (['tape', 'register', 'keyrack'].includes(a.clue)) { (s.shown ||= {})[a.clue] = true; if (Object.keys(s.shown).filter((k) => k !== 'log').length >= 2 && !s.doors['office-corridor']) { ev('lieDead', { npc: 'dolores', id: 'left_tuesday' }); open('office-corridor'); } else ev('line', { npc: 'dolores', text: 'one_is_not_enough' }); }
+        else if (a.clue === 'log') { if (s.doors['office-corridor']) { ev('lieDead', { npc: 'dolores', id: 'pipes_in_the_ice_room' }); s.items.key13 = me; s.lastProgress = now; ev('item', { id: 'key13', by: me }); } }
+        else ev('line', { npc: 'dolores', text: 'means_nothing' });
       }
       return done();
     }
@@ -90,8 +93,8 @@ export function act(s, me, a, { now, pos = {} }) {
     case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no('still frozen'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
     case 'useDoor': {
       const d = a.id; if (!(d in s.doors)) return no('no such door'); if (s.doors[d] && d !== 'grate') return no('open');
-      if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); return done(); }
-      if (d === 'room13') { if (!s.items.key13) return no('locked'); open(d); clue('empty13'); return done(); }
+      if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); if (s.doors.room13) ev('line', { npc: 'voss', text: 'part_they_let_you_see', muffled: true }); return done(); }
+      if (d === 'room13') { if (!s.items.key13) return no('locked'); open(d); clue('empty13'); ev('line', { npc: 'voss', text: 'wrong_wall', muffled: true }); if (s.doors.room11) ev('line', { npc: 'voss', text: 'part_they_let_you_see', muffled: true }); return done(); }
       if (['laundry', 'hatch13', 'hatchLaundry'].includes(d)) { if (!s.ownerHere) return no('locked'); open(d); return done(); }
       return no({ 'office-corridor': 'Dolores has the buzzer', front: s.ownerHere ? 'the owner is out there' : 'chained', wardrobe: 'the back is solid', grate: 'it needs holding', gate: 'two cranks' }[d] || 'locked');
     }
@@ -132,7 +135,7 @@ export function rejoin(s, me) { if (!s.players.includes(me)) s.players.push(me);
 
 // One line for the screen. Never the whole list.
 export function goal(s) {
-  if (s.over) return ''; if (!s.power) return 'Get the lights back'; if (!s.doors['office-corridor']) return 'Prove to Dolores that Voss never left'; if (!s.items.key11) return 'Get the key out of the ice'; if (!s.items.key13) return 'Find out who has been in 13';
+  if (s.over) return ''; if (!s.power) return 'Get the lights back'; if (!s.clues.tape) return 'Somebody left a message'; if (!s.doors['office-corridor']) return 'Prove to Dolores that Voss never left'; if (!s.items.key11) return s.clues.ice ? 'Get the key out of the ice' : 'Find a way into Room 11'; if (!s.items.key13) return 'Find out who has been in 13';
   if (!s.doors.room13) return 'Open Room 13'; if (!s.clues.short) return 'Rooms 11 and 13 should be twins. Are they?'; if (!s.doors.wardrobe) return 'Two catches, one moment'; if (!s.ledger) return 'What he wrote down against what he banked'; if (!s.ownerHere) return 'Decide about the ledger'; if (!s.doors.gate) return 'Get out the back'; return 'Who gets the seat';
 }
 // After four quiet minutes, a nudge a character or the room can deliver. Null while the team is moving.
