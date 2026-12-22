@@ -49,3 +49,15 @@ assets/tools/Blender.app/Contents/MacOS/Blender -b -P tools/rocketbox_to_glb.py 
 
 Licences: Microsoft Rocketbox avatars and animations are MIT (github.com/microsoft/Microsoft-Rocketbox).
 Everything here is MIT.
+
+## The motel (new)
+
+`npx vite`, then open `/motel.html`: nine connected areas you can walk, with doors, storm, staged power and furniture you cannot walk through.
+
+- `DESIGN.md`: the space, the puzzles and the minute by minute plan.
+- `src/motel/layout.js`: every wall, door and dimension as data. Change numbers here.
+- `src/motel/build.js`: turns the layout into meshes, colliders and doors. `setDoor(id, open)` is the only call a game server needs.
+- `src/motel/dress.js`: furniture, lights, weather and the power state.
+- `media/motel-walkthrough-1.mp4`: a walk from the car to the back lot.
+
+This is a blockout for judging space, light and flow. It has no puzzles or networking, and there is no crawl animation yet.
