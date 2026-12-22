@@ -9,12 +9,21 @@ export const documents = {
   },
 };
 
+// Step 8. pages come from the server's 'document' event. The wall has what was banked, the register what was written down.
+// Each gap is a single digit, in thousands, and the three gaps in date order open the safe.
+const money = (n) => '$' + n.toLocaleString('en-US'), nth = (d) => d + (d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th');
+export function booksDoc(id, pages) {
+  return id === 'wall'
+    ? { title: 'BANK SLIPS, circled in red', cols: [44, 380], rows: [['Paid in', 'Amount'], ...pages.map((p) => [nth(p.day), money(p.banked)])], foot: 'he writes one number and banks another' }
+    : { title: 'REGISTER, NIGHT TAKINGS', cols: [44, 380], rows: [['Night of', 'Taken'], ...pages.map((p) => [nth(p.day), money(p.written)])], foot: 'in thousands, always. D.M.' };
+}
+
 export function paper(doc, w = 0.3, h = 0.4) {
   const c = document.createElement('canvas'); c.width = 768; c.height = 1024; const g = c.getContext('2d');
   g.fillStyle = '#efe6d0'; g.fillRect(0, 0, 768, 1024); g.fillStyle = '#2a2522'; g.font = 'bold 40px Georgia'; g.fillText(doc.title, 44, 84);
-  g.strokeStyle = '#a99c82'; g.lineWidth = 2; const x = [44, 150, 320, 480];
-  doc.rows.forEach((r, i) => { const y = 170 + i * 82; g.beginPath(); g.moveTo(40, y + 24); g.lineTo(728, y + 24); g.stroke(); r.forEach((t, k) => { g.fillStyle = i && k === 3 ? '#1d2f63' : '#2a2522'; g.font = i ? 'italic 32px Georgia' : 'bold 30px Georgia'; g.fillText(t, x[k], y); }); });
-  g.fillStyle = '#1d2f63'; g.font = 'italic 36px Georgia'; g.fillText(doc.foot, 300, 960);
+  g.strokeStyle = '#a99c82'; g.lineWidth = 2; const x = doc.cols || [44, 150, 320, 480], big = doc.cols ? 1.9 : 1, gap = doc.cols ? 170 : 82;
+  doc.rows.forEach((r, i) => { const y = 170 + i * gap; g.beginPath(); g.moveTo(40, y + 24); g.lineTo(728, y + 24); g.stroke(); r.forEach((t, k) => { g.fillStyle = i && k === 3 ? '#1d2f63' : '#2a2522'; g.font = i ? `italic ${32 * big}px Georgia` : `bold ${30 * big * 0.8}px Georgia`; g.fillText(t, x[k], y); }); });
+  g.fillStyle = '#1d2f63'; g.font = 'italic 36px Georgia'; g.fillText(doc.foot, doc.cols ? 44 : 300, 960);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.9 }));
 }

@@ -57,7 +57,8 @@ Failure: the owner reaches the office first. Show the group what they had found,
 
 ## Still open
 
-- Two players: one of them has to do both the camera and the breaker in step 3. Needs a test.
+- Two players can finish every step in the rules test. How it feels with two real people still needs a playtest.
+- Step 8 as built: the wall in 13 shows what was banked, the register shows what was written down. The three gaps, in thousands and in date order, are the safe code. It changes every game.
 - Does the owner ever appear, or only headlights, a door and a voice?
 - Crouch-walk: there is a crouch pose, held while moving through the crawlspace, but no crouched steps yet.
 - Knock, listen and try-the-handle animations are in `player.glb` (K, L and E in the test page). Steps 5 to 7 should use them.

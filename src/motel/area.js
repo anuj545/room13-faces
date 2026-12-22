@@ -11,7 +11,7 @@ export const toMotel = (x, z) => ({ x: OFFSET.x - x, z: OFFSET.z - z }); // a ha
 
 const LABEL = { 'office-corridor': 'Corridor door', room10: 'Room 10', room11: 'Room 11', room12: 'Room 12', room13: 'Room 13', laundry: 'Laundry', wardrobe: 'Wardrobe', hatch13: 'Low hatch', hatchLaundry: 'Low hatch', grate: 'Grate', 'fire-exit': 'Fire exit' };
 
-export { documents } from './documents.js';
+export { documents, booksDoc, paper } from './documents.js';
 export { loadActor, revealShot, sampleShot } from './actors.js'; // add actor.root to ctx.root: actors stand in motel coordinates
 export { createSound } from './sound.js';
 
@@ -33,7 +33,7 @@ export default {
       areaAt: (x, z) => { const p = toMotel(x, z); return motel.areaAt(p.x, p.z); },
       update(dt, elapsed, state = {}) {
         const on = !!state.power; if (on !== power) { power = on; dress.power(on); }
-        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open);
+        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA') && held.includes('crankB'));
         motel.update(dt); dress.update(dt, elapsed, view);
       },
     };

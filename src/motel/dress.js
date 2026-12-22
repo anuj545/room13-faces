@@ -72,6 +72,9 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   B(9, 0.3, 0.4, cream, 34, 0.15, 19); B(9, 0.3, 0.4, cream, 34, 0.15, 25); B(0.4, 0.3, 6, cream, 29.7, 0.15, 22); B(0.4, 0.3, 6, cream, 38.3, 0.15, 22); add(new THREE.PlaneGeometry(8.4, 5.6), std(0x3f6f78, 0.35), 34, 0.02, 22).rotation.x = -Math.PI / 2;
   B(2.6, 1.3, 1.5, std(0x2c4a38, 0.6, 0.4), 11.5, 0.65, 16); B(2.7, 0.08, 1.6, dark, 11.5, 1.34, 16, 0.02); car(15.5, 24.5, 0.5, 0x6a5a3a); for (const x of [16.6, 18.1]) { B(0.5, 0.06, 0.5, cream, x, 0.42, 14.5); B(0.5, 0.5, 0.05, cream, x, 0.68, 14.28); }
   for (let i = 0; i < 46; i++) { const a = i * 2.39, r = 60 + (i % 7) * 4; const q = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), new THREE.MeshBasicMaterial({ color: i % 5 ? 0xffc27a : 0xcfe0ff, fog: false })); q.position.set(14 + Math.cos(a) * r, 0.8 + (i % 4) * 0.7, 8 + Math.sin(a) * r); g.add(q); }
+  // Step 11: a hand crank at each end of the pool, and the gate they open
+  const wheels = [29.2, 38.8].map((x) => { B(0.16, 1.0, 0.16, steel, x, 0.5, 22); const w = add(new THREE.TorusGeometry(0.3, 0.03, 10, 32), std(0xb5342b, 0.45, 0.4), x, 1.08, 22); w.rotation.x = Math.PI / 2; for (const r of [0, Math.PI / 2]) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.6, 8), steel); s.rotation.z = Math.PI / 2; s.rotation.y = r; const h = new THREE.Group(); h.rotation.x = Math.PI / 2; h.rotation.y = r; h.add(s); s.rotation.y = 0; w.add(h); } return w; });
+  const gate = new THREE.Group(); for (let i = 0; i < 15; i++) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.05, 2.2, 0.05), steel); b.position.set(i * 0.4, 1.15, 0); b.castShadow = true; gate.add(b); } for (const y of [0.15, 2.2]) { const b = new THREE.Mesh(new THREE.BoxGeometry(5.7, 0.08, 0.08), steel); b.position.set(2.8, y, 0); gate.add(b); } gate.position.set(21, 0, 33.4); g.add(gate); let gateOpen = false, gateT = 0, turning = 0;
   // Lights. mains lights obey the power state; the rest are always on. The count never changes, so shaders never recompile.
   const lights = []; const L = (color, i, dist, x, y, z, mains, delay = 0) => { i *= 0.38; lights.push({ color: new THREE.Color(color), i, dist, x, y, z, mains, delay, on: 0, use: 0 }); };
   const pool = Array.from({ length: POOL }, () => { const l = new THREE.PointLight(0xffffff, 0, 8, 1.7); g.add(l); return { l, k: null }; });
@@ -84,6 +87,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   L(0xffc27a, 16, 7, 22.7, 1.6, 10.6, false); L(0x7fb2d8, 2.5, 4.5, 25.2, 1.5, 8.62, false); L(0xffd9a0, 26, 16, 26, 2.6, 15.2, true, 2.2); L(0xff3b6b, 30, 20, 12.0, 6.6, -9.0, true, 2.4);
   L(0xffd9a0, 5, 3.5, 18.4, 2.2, 3.9, true, 1.2); L(0xbfd0c8, 11, 7, 24.7, 2.3, 6.8, true, 1.9);
   L(0xffd2a0, 7, 3.6, 23.6, 1.95, 10.3, false);
+  L(0xff8a5a, 15, 9, 29.2, 2.3, 22.6, false); L(0xff8a5a, 15, 9, 38.8, 2.3, 22.6, false); L(0xffd2a0, 34, 15, 24, 4.2, 31, false); L(0x4fb0c4, 14, 12, 34, 0.8, 22, false); // cranks, gate, pool
   const head = new THREE.SpotLight(0xfff5e0, 26, 34, 0.42, 0.7, 1.4); head.position.set(-1.6, 0.8, -6.2); head.target.position.set(1.5, 0.9, 2); if (forecourt) g.add(head, head.target);
   const shades = (office ? [[6.4, 5.0], [2.2, 5.6]] : []).map(([x, z]) => { add(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6), dark, x, 2.5, z); return add(new THREE.SphereGeometry(0.09, 16, 12), glow(0xffc98a, 2.2), x, 2.2, z); });
   const tubes = [0, 1, 2, 3].map((i) => B(1.0, 0.05, 0.14, glow(0xffc98a, 1.5), 13 + i * 5.7, 2.67, 4.2));
@@ -95,10 +99,11 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
 
   let on = false, since = 0, flash = 0, nextFlash = 5;
   return {
+    setGate(v) { gateOpen = v; }, setCranking(v) { turning = v ? 1 : 0; }, // wheels turn while both are held
     colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; },
     // at: where the viewer is, in motel coordinates
     update(dt, t, at = { x: 0, z: 0 }) {
-      since += dt;
+      since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of wheels) w.rotation.z += turning * dt * 2.4;
       for (const k of lights) { const lit = !k.mains || (on && since > k.delay); let v = lit ? 1 : 0; if (k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.on = v; }
       const near = lights.filter((k) => (office || !(k.x < 10 && k.z > 0 && k.z < 8)) && (forecourt || k.z > -0.5) && k.on > 0).map((k) => [k, Math.hypot(k.x - at.x, k.z - at.z) / Math.sqrt(k.dist)]).sort((a, b) => a[1] - b[1]).slice(0, POOL).map((e) => e[0]);
       for (const p of pool) if (p.k && !near.includes(p.k)) { p.l.intensity *= Math.max(0, 1 - dt * 8); if (p.l.intensity < 0.05) { p.k = null; p.l.intensity = 0; } }

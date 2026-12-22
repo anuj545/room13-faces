@@ -1,0 +1,148 @@
+// ROOM 13 rules. Pure and server-side: no Three.js, no network, no clock of its own. The server owns one state per room.
+//   const s = createGame(['p1', 'p2'], { now, seed });
+//   const r = act(s, 'p1', { type: 'hold', id: 'lid' }, { now, pos });   // pos: { p1: { x, z }, ... } in host coordinates
+//   tick(s, now)                                                        // call about four times a second
+// Both return { ok, why?, events: [...] }. Broadcast the events, send publicState(s) to clients.
+// Rule for every step: the server checks that DIFFERENT players do the two halves, from where they really stand.
+
+export const MINUTES = 45;
+const H = (x, z) => ({ x: +(4 - x).toFixed(2), z: +(7.4 - z).toFixed(2) }); // motel to host coordinates, see motel/area.js
+
+// Where each thing is used from. The first block sits in the existing office: move those to match it.
+export const SPOTS = {
+  lid: { x: -5.0, z: -2.4, r: 1.9 }, switches: { x: -5.0, z: -3.0, r: 1.9 }, thaw: { x: -5.0, z: -3.0, r: 1.9 }, tape: { x: -1.8, z: -3, r: 1.6 }, register: { x: 3.0, z: -1.6, r: 1.6 }, keyrack: { x: 4.6, z: -2.0, r: 2.0 }, dolores: { x: 4.2, z: -1, r: 2.2 }, safe: { x: 0, z: -3, r: 1.6 },
+  key11: { ...H(12.9, 1.5), r: 1.4 }, housekeeping: { ...H(18.4, 4.1), r: 1.4 }, voss: { ...H(23.6, 9.6), r: 2.2 }, wall: { ...H(22.6, 10.6), r: 1.8 },
+  catchLeft: { ...H(20.6, 9.0), r: 1.4 }, catchRight: { ...H(22.6, 7.6), r: 1.4 }, grate: { ...H(22.4, 13.6), r: 1.5 }, crankA: { ...H(29.2, 22), r: 1.6 }, crankB: { ...H(38.8, 22), r: 1.6 }, car: { ...H(24, 23), r: 3.5 },
+};
+const inRoom = { room11: [15, 5.4, 21.5, 12.4], decoy13: [21.5, 5.4, 28, 8.4], real13: [21.5, 8.4, 28, 12.4] };
+const within = (p, [x1, z1, x2, z2]) => { const x = 4 - p.x, z = 7.4 - p.z; return x >= x1 && x <= x2 && z >= z1 && z <= z2; };
+
+const ORDER = [3, 1, 4, 2], SQUARES = { room11: 14, decoy13: 6 };
+export const TUNE = { tapeSeconds: 14, thawSeconds: 20, refreeze: 0.5, catchWindow: 1.2, crankSeconds: 6, ownerDelay: 25 };
+
+function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+
+export function createGame(players, { now = 0, seed = Math.floor(Math.random() * 1e9) } = {}) {
+  const r = rng(seed), digit = () => 2 + Math.floor(r() * 7), code = [digit(), digit(), digit()];
+  // Step 8: the wall in 13 has what was banked, the office register has what was written down. Each gap is one digit, in thousands.
+  const days = [3 + Math.floor(r() * 4), 10 + Math.floor(r() * 4), 17 + Math.floor(r() * 4)];
+  const books = days.map((day, i) => { const banked = (1 + Math.floor(r() * 8)) * 1000 + Math.floor(r() * 10) * 100; return { day, banked, written: banked + code[i] * 1000 }; });
+  return { players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, counts: {}, catches: {}, crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
+    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books } };
+}
+
+const holder = (s, id) => Object.keys(s.holds).filter((p) => s.holds[p] === id);
+const other = (s, id, me) => holder(s, id).some((p) => p !== me);
+const has = (s, c) => !!s.clues[c];
+
+export function act(s, me, a, { now, pos = {} }) {
+  const events = [], ev = (type, d = {}) => events.push({ type, ...d }), no = (why) => ({ ok: false, why, events });
+  if (s.over) return no('over'); if (!s.players.includes(me)) return no('not a player');
+  const p = pos[me]; const near = (id) => p && Math.hypot(p.x - SPOTS[id].x, p.z - SPOTS[id].z) <= SPOTS[id].r;
+  const clue = (id) => { if (!s.clues[id]) { s.clues[id] = { by: me, at: now }; s.lastProgress = now; ev('clue', { id, by: me }); } };
+  const open = (id) => { if (!s.doors[id]) { s.doors[id] = true; s.lastProgress = now; ev('door', { id, open: true }); } };
+  const done = () => ({ ok: true, events });
+
+  switch (a.type) {
+    // Hold a thing with both hands: lid, thaw, catchLeft, catchRight, grate, crankA, crankB. One each. The client pins the player until release.
+    case 'hold': {
+      if (!['lid', 'thaw', 'catchLeft', 'catchRight', 'grate', 'crankA', 'crankB'].includes(a.id)) return no('cannot hold that');
+      if (!near(a.id)) return no('too far'); if (other(s, a.id, me)) return no('someone has it');
+      if (a.id === 'thaw' && !s.power) return no('no power'); if (a.id === 'grate' && !s.ownerHere) return no('rusted shut');
+      s.holds[me] = a.id; ev('hold', { id: a.id, by: me });
+      if (a.id === 'thaw') ev('corridorDark', { dark: true });
+      if (a.id === 'grate') { s.doors.grate = true; ev('door', { id: 'grate', open: true }); }
+      if (a.id.startsWith('catch')) {
+        if (!has(s, 'short')) { ev('line', { text: 'Something gives, then springs back.' }); return done(); }
+        s.catches[a.id] = { by: me, at: now }; const l = s.catches.catchLeft, q = s.catches.catchRight;
+        if (l && q && l.by !== q.by && holder(s, 'catchLeft').length && holder(s, 'catchRight').length && Math.abs(l.at - q.at) <= TUNE.catchWindow) { if (!s.doors.wardrobe) { open('wardrobe'); clue('voss'); ev('reveal'); } } else ev('line', { text: 'It moves. It wants the other one at the same moment.' });
+      }
+      return done();
+    }
+    case 'release': { const id = s.holds[me]; if (!id) return no('holding nothing'); delete s.holds[me]; ev('release', { id, by: me }); if (id === 'thaw') ev('corridorDark', { dark: false }); if (id === 'lid' && !s.power) { s.seq = []; } if (id === 'grate' && !holder(s, 'grate').length) { s.doors.grate = false; ev('door', { id: 'grate', open: false }); } return done(); }
+
+    // Step 1: one holds the lid, another throws 3, 1, 4, 2.
+    case 'switch': {
+      if (s.power) return no('already on'); if (!near('switches')) return no('too far'); if (!other(s, 'lid', me)) return no('the lid snaps shut unless someone holds it');
+      s.seq.push(a.n); if (ORDER[s.seq.length - 1] !== a.n) { s.seq = []; ev('trip'); return done(); }
+      ev('switch', { n: a.n }); if (s.seq.length === ORDER.length) { s.power = true; s.lastProgress = now; ev('power', { on: true }); } return done();
+    }
+    // Step 2: tape, register, key rack. The register is behind the counter: somebody else has to keep Dolores talking.
+    case 'playTape': { if (!s.power) return no('dead'); if (!near('tape')) return no('too far'); s.tapeAt = now; ev('tape', { seconds: TUNE.tapeSeconds }); return done(); }
+    case 'talk': { if (!near(a.npc)) return no('too far'); if (a.npc === 'voss' && !s.doors.wardrobe) return no('only a voice'); s.talking[me] = a.npc; ev('talk', { npc: a.npc, by: me }); return done(); }
+    case 'endTalk': { delete s.talking[me]; return done(); }
+    case 'read': {
+      const need = { register: 'register', keyrack: 'keyrack', housekeeping: 'housekeeping', wall: 'wall' }[a.id]; if (!need) return no('nothing to read'); if (!near(need)) return no('too far');
+      if (a.id === 'register' && !Object.entries(s.talking).some(([q, n]) => n === 'dolores' && q !== me)) { ev('line', { npc: 'dolores', text: 'dolores_guards_register' }); return no('Dolores is watching the book'); }
+      if (a.id === 'wall' && !s.doors.wardrobe) return no('cannot see it');
+      clue(a.id === 'housekeeping' ? 'log' : a.id); ev('document', { id: a.id, to: me, pages: a.id === 'register' && has(s, 'voss') ? s.secret.books.map(({ day, written }) => ({ day, written })) : a.id === 'wall' ? s.secret.books.map(({ day, banked }) => ({ day, banked })) : undefined }); return done();
+    }
+    // Show a clue to a character. This, not chat, is what moves the story, so the model can never give a door away.
+    case 'show': {
+      if (!near(a.npc)) return no('too far'); if (!has(s, a.clue)) return no('you do not have that');
+      if (a.npc === 'dolores') {
+        if (['tape', 'register', 'keyrack'].includes(a.clue)) { (s.shown ||= {})[a.clue] = true; if (Object.keys(s.shown).filter((k) => k !== 'log').length >= 2 && !s.doors['office-corridor']) { ev('lieDead', { npc: 'dolores', id: 'left_tuesday' }); open('office-corridor'); } else ev('line', { npc: 'dolores', text: 'one_is_not_enough' }); }
+        else if (a.clue === 'log') { if (!s.items.key13) { ev('lieDead', { npc: 'dolores', id: 'empty_room' }); s.items.key13 = me; s.lastProgress = now; ev('item', { id: 'key13', by: me }); } }
+      }
+      return done();
+    }
+    // Step 3: the key is in the ice. Thawing takes the corridor's power for as long as somebody holds the switch.
+    case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no('still frozen'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
+    case 'useDoor': {
+      const d = a.id; if (!(d in s.doors)) return no('no such door'); if (s.doors[d] && d !== 'grate') return no('open');
+      if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); return done(); }
+      if (d === 'room13') { if (!s.items.key13) return no('locked'); open(d); clue('empty13'); return done(); }
+      if (['laundry', 'hatch13', 'hatchLaundry'].includes(d)) { if (!s.ownerHere) return no('locked'); open(d); return done(); }
+      return no({ 'office-corridor': 'Dolores has the buzzer', front: s.ownerHere ? 'the owner is out there' : 'chained', wardrobe: 'the back is solid', grate: 'it needs holding', gate: 'two cranks' }[d] || 'locked');
+    }
+    // Step 6: count the carpet, one person in each room.
+    case 'count': {
+      if (!p || !inRoom[a.room] || !within(p, inRoom[a.room])) return no('not in that room'); s.counts[a.room] = { by: me, n: a.n }; ev('count', { room: a.room, n: a.n, by: me }); const x = s.counts.room11, y = s.counts.decoy13;
+      if (x && y && x.by !== y.by && x.n === SQUARES.room11 && y.n === SQUARES.decoy13) clue('short'); return done();
+    }
+    // Steps 8 and 9
+    case 'safe': {
+      if (!near('safe')) return no('too far'); if (s.ledger) return no('open'); if (String(a.code) !== s.secret.code.join('')) { ev('safeWrong', { by: me }); return done(); }
+      if (!has(s, 'wall') || !has(s, 'register')) { ev('safeWrong', { by: me }); return done(); } // no lucky guesses past the story
+      s.ledger = 'held'; s.items.ledger = me; s.ownerAt = now + TUNE.ownerDelay; s.lastProgress = now; ev('safeOpen', { by: me }); ev('item', { id: 'ledger', by: me }); return done();
+    }
+    case 'burnLedger': { if (s.items.ledger !== me || !near('dolores')) return no('not here'); s.ledger = 'burned'; delete s.items.ledger; ev('ledgerBurned', { by: me }); return done(); }
+    // Step 12: the car. Everyone still in the game has to say the same thing.
+    case 'vote': {
+      if (!s.doors.gate || !near('car')) return no('not yet'); if (!['voss', 'dolores', 'nobody'].includes(a.seat)) return no('who?'); s.votes[me] = a.seat; ev('vote', { by: me, seat: a.seat });
+      const v = s.players.map((q) => s.votes[q]); if (v.every((x) => x && x === v[0])) { s.over = { won: true, seat: v[0], ledger: s.ledger, ending: `${v[0]}_${s.ledger}`, seconds: Math.round(now - s.t0) }; ev('end', s.over); } return done();
+    }
+    default: return no('unknown action');
+  }
+}
+
+export function tick(s, now) {
+  const events = [], ev = (type, d = {}) => events.push({ type, ...d }), dt = Math.max(0, now - s.last); s.last = now; if (s.over) return { ok: true, events };
+  if (s.tapeAt !== null && now - s.tapeAt >= TUNE.tapeSeconds) { s.tapeAt = null; if (!s.clues.tape) { s.clues.tape = { by: null, at: now }; s.lastProgress = now; ev('clue', { id: 'tape' }); } } // heard when it ends, not when it starts
+  if (!s.items.key11) { const before = s.thaw; s.thaw = Math.min(1, Math.max(0, s.thaw + (holder(s, 'thaw').length ? dt / TUNE.thawSeconds : -dt * TUNE.refreeze / TUNE.thawSeconds))); if (before < 1 && s.thaw >= 1) ev('thawed'); }
+  if (s.ownerAt !== null && !s.ownerHere && now >= s.ownerAt) { s.ownerHere = true; s.lastProgress = now; ev('ownerArrives'); }
+  if (!s.doors.gate && s.ownerHere) { const a = holder(s, 'crankA')[0], b = holder(s, 'crankB')[0]; s.crank = a && b && a !== b ? s.crank + dt : Math.max(0, s.crank - dt * 2); if (s.crank >= TUNE.crankSeconds) { s.doors.gate = true; s.lastProgress = now; ev('door', { id: 'gate', open: true }); } }
+  if (now - s.t0 >= MINUTES * 60) { s.over = { won: false, ending: 'owner', found: Object.keys(s.clues), seconds: MINUTES * 60 }; ev('end', s.over); }
+  return { ok: true, events };
+}
+
+// If somebody disconnects their hands come off everything, and votes only wait for the people still here.
+export function leave(s, me) { delete s.holds[me]; delete s.talking[me]; delete s.votes[me]; for (const k of ['key11', 'key13', 'ledger']) if (s.items[k] === me) s.items[k] = s.players.find((q) => q !== me) || null; s.players = s.players.filter((q) => q !== me); if (!holder(s, 'grate').length) s.doors.grate = false; }
+export function rejoin(s, me) { if (!s.players.includes(me)) s.players.push(me); }
+
+// One line for the screen. Never the whole list.
+export function goal(s) {
+  if (s.over) return ''; if (!s.power) return 'Get the lights back'; if (!s.doors['office-corridor']) return 'Prove to Dolores that Voss never left'; if (!s.items.key11) return 'Get the key out of the ice'; if (!s.items.key13) return 'Find out who has been in 13';
+  if (!s.doors.room13) return 'Open Room 13'; if (!s.clues.short) return 'Rooms 11 and 13 should be twins. Are they?'; if (!s.doors.wardrobe) return 'Two catches, one moment'; if (!s.ledger) return 'What he wrote down against what he banked'; if (!s.ownerHere) return 'Decide about the ledger'; if (!s.doors.gate) return 'Get out the back'; return 'Who gets the seat';
+}
+// After four quiet minutes, a nudge a character or the room can deliver. Null while the team is moving.
+export function nudge(s, now) { const q = now - s.lastProgress; if (s.over || q < 240) return null; return { goal: goal(s), strength: q > 420 ? 'plain' : 'gentle' }; }
+
+// What each character may say right now. Give the model only this. A dead lie never comes back.
+export function npcBrief(s) {
+  const shown = Object.keys(s.shown || {}).filter((k) => k !== 'log').length;
+  const d = !s.doors['office-corridor'] ? { lie: 'left_tuesday', admits: [] } : !s.items.key13 ? { lie: 'pipes_in_the_ice_room', admits: ['someone_is_here'] } : !s.doors.wardrobe ? { lie: 'thirteen_is_storage', admits: ['someone_is_here', 'takes_food'] } : !s.ledger ? { lie: 'no_second_books', admits: ['someone_is_here', 'takes_food', 'brother'] } : { lie: null, admits: ['someone_is_here', 'takes_food', 'brother', 'signed_the_books', 'wants_it_burned'] };
+  const v = !s.doors['office-corridor'] ? null : !s.clues.short ? { voiceOnly: true, lie: 'held_by_the_owner', admits: [] } : !s.doors.wardrobe ? { voiceOnly: true, lie: null, admits: ['auditor', 'two_catches'] } : { voiceOnly: false, lie: s.ledger ? null : 'dolores_sold_me_out', admits: ['auditor', 'brother', 'the_wall', ...(s.ledger ? ['dolores_protected_me'] : [])] };
+  return { dolores: { ...d, evidenceShown: shown }, voss: v };
+}
+export function publicState(s) { const { secret, ...rest } = s; return { ...rest, goal: goal(s) }; } // the code and the books never leave the server

@@ -80,3 +80,15 @@ This is a blockout for judging space, light and flow. It has no puzzles or netwo
 - These use motel coordinates. Inside the area module, put the actor in `ctx.root`. For the camera, convert with `toHost(x, z)`.
 - `src/motel/sound.js`: `createSound(audioContext)`, then `setArea(id)`, `setPower(on)`, `update(dt)`, `footstep(run)` and `play(name)`. Ten atmospheres and fourteen effects, all synthesised, no files. `play('knock', { muffled: true })` is a knock heard through a wall. Pass `out: pannerNode` to place a sound in the room.
 - `src/motel/documents.js`: the housekeeping log as text, for a readable close-up.
+
+### The rules (server side)
+
+`src/rules/rules.js` is the whole puzzle chain as one pure module: no Three.js, no network. `npm test` plays it with 2, 3 and 4 bots and tries to cheat.
+
+- `createGame(playerIds, { now, seed })` makes the state. `act(state, player, action, { now, pos })` handles one action. Call `tick(state, now)` about four times a second. Times are in seconds.
+- Each returns `events` to broadcast: `power`, `door`, `clue`, `document`, `reveal`, `ownerArrives`, `end` and others. Send clients `publicState(state)`, which leaves out the safe code.
+- Actions: `hold`, `release`, `switch`, `playTape`, `talk`, `endTalk`, `read`, `show`, `take`, `useDoor`, `count`, `safe`, `burnLedger`, `vote`.
+- `SPOTS` says where each thing is used from, in host coordinates. The first block is the existing office and is my estimate: check those against the real furniture.
+- Doors open because a clue was shown, never because of what the model said. `npcBrief(state)` gives the one lie each character is on and the facts they may admit. Give the model only that.
+- `goal(state)` is the single line for the screen. `nudge(state, now)` returns a hint level after four quiet minutes.
+- The safe code changes every game. `booksDoc('wall' | 'register', pages)` in `documents.js` draws the two pages players compare.
