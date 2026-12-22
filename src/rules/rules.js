@@ -75,7 +75,7 @@ export function act(s, me, a, { now, pos = {} }) {
       const need = { register: 'register', keyrack: 'keyrack', housekeeping: 'housekeeping', wall: 'wall', iceLabel: 'key11' }[a.id]; if (!need) return no('nothing to read'); if (!near(need)) return no('too far');
       if (a.id === 'register' && !Object.entries(s.talking).some(([q, n]) => n === 'dolores' && q !== me)) { ev('line', { npc: 'dolores', text: 'dolores_guards_register' }); return no('Dolores is watching the book'); }
       if (a.id === 'wall' && !s.doors.wardrobe) return no('cannot see it');
-      clue(a.id === 'housekeeping' ? 'log' : a.id === 'iceLabel' ? 'ice' : a.id); ev('document', { id: a.id, to: me, pages: a.id === 'register' && has(s, 'voss') ? s.secret.books.map(({ day, written }) => ({ day, written })) : a.id === 'wall' ? s.secret.books.map(({ day, banked }) => ({ day, banked })) : undefined }); return done();
+      const first = a.id === 'wall' && !s.clues.wall; clue(a.id === 'housekeeping' ? 'log' : a.id === 'iceLabel' ? 'ice' : a.id); ev('document', { id: a.id, to: me, pages: a.id === 'register' && has(s, 'voss') ? s.secret.books.map(({ day, written }) => ({ day, written })) : a.id === 'wall' ? s.secret.books.map(({ day, banked }) => ({ day, banked })) : undefined }); if (first) ev('line', { npc: 'voss', text: 'where_he_wrote_it' }); return done();
     }
     // Show a clue to a character. This, not chat, is what moves the story, so the model can never give a door away.
     case 'show': {
@@ -85,23 +85,23 @@ export function act(s, me, a, { now, pos = {} }) {
         if (old) ev('line', { npc: 'dolores', text: 'seen_that' });
         else if (['tape', 'register', 'keyrack'].includes(a.clue)) { (s.shown ||= {})[a.clue] = true; if (Object.keys(s.shown).filter((k) => k !== 'log').length >= 2 && !s.doors['office-corridor']) { ev('lieDead', { npc: 'dolores', id: 'left_tuesday' }); open('office-corridor'); } else ev('line', { npc: 'dolores', text: 'one_is_not_enough' }); }
         else if (a.clue === 'log') { if (s.doors['office-corridor']) { ev('lieDead', { npc: 'dolores', id: 'pipes_in_the_ice_room' }); s.items.key13 = me; s.lastProgress = now; ev('item', { id: 'key13', by: me }); } }
-        else ev('line', { npc: 'dolores', text: 'means_nothing' });
-      }
+        else ev('line', { npc: 'dolores', text: { voss: 'on_voss', wall: 'on_slips', empty13: 'on_empty13', short: 'on_short' }[a.clue] || 'means_nothing' });
+      } else ev('line', { npc: 'voss', text: { wall: 'voss_on_slips', register: 'voss_on_register', log: 'voss_on_log', tape: 'voss_on_tape' }[a.clue] || 'voss_shrug' });
       return done();
     }
     // Step 3: the key is in the ice. Thawing takes the corridor's power for as long as somebody holds the switch.
     case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no('still frozen'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
     case 'useDoor': {
       const d = a.id; if (!(d in s.doors)) return no('no such door'); if (s.doors[d] && d !== 'grate') return no('open');
-      if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); if (s.doors.room13) ev('line', { npc: 'voss', text: 'part_they_let_you_see', muffled: true }); return done(); }
-      if (d === 'room13') { if (!s.items.key13) return no('locked'); open(d); clue('empty13'); ev('line', { npc: 'voss', text: 'wrong_wall', muffled: true }); if (s.doors.room11) ev('line', { npc: 'voss', text: 'part_they_let_you_see', muffled: true }); return done(); }
+      if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); return done(); }
+      if (d === 'room13') { if (!s.items.key13) return no('locked'); open(d); clue('empty13'); ev('line', { npc: 'voss', text: 'wrong_wall', muffled: true }); return done(); }
       if (['laundry', 'hatch13', 'hatchLaundry'].includes(d)) { if (!s.ownerHere) return no('locked'); open(d); return done(); }
       return no({ 'office-corridor': 'Dolores has the buzzer', front: s.ownerHere ? 'the owner is out there' : 'chained', wardrobe: 'the back is solid', grate: 'it needs holding', gate: 'two cranks' }[d] || 'locked');
     }
     // Step 6: count the carpet, one person in each room.
     case 'count': {
       if (!p || !inRoom[a.room] || !within(p, inRoom[a.room])) return no('not in that room'); s.counts[a.room] = { by: me, n: a.n }; ev('count', { room: a.room, n: a.n, by: me }); const x = s.counts.room11, y = s.counts.decoy13;
-      if (x && y && x.by !== y.by && x.n === SQUARES.room11 && y.n === SQUARES.decoy13) clue('short'); return done();
+      if (x && y && x.by !== y.by && x.n === SQUARES.room11 && y.n === SQUARES.decoy13 && !s.clues.short) { clue('short'); ev('line', { npc: 'voss', text: 'part_they_let_you_see', muffled: true }); } return done(); // confirms it, never gives it away
     }
     // Steps 8 and 9
     case 'safe': {

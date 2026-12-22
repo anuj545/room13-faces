@@ -13,15 +13,15 @@ export const documents = {
 export const iceNote = { title: 'OUT OF ORDER', cols: [44, 44], rows: [['Runs off the CORRIDOR circuit.', ''], ['Somebody has to HOLD', ''], ['the ICE switch at the', ''], ['office breaker.', ''], ['Corridor goes dark.', '']], foot: 'let go and it freezes again. D.M.' };
 
 // The register before the wardrobe opens. The empty box is the evidence: paid to the 30th, never checked out.
-export const registerThirteen = { title: 'REGISTER, ROOM 13', cols: [44, 290, 420, 590], rows: [['Guest', 'In', 'Paid to', 'Out'], ['M. Voss', '2nd', '30th', '']], foot: 'nothing written under Out. D.M.' };
+export const registerThirteen = { title: 'REGISTER, ROOM 13', cols: [44, 290, 420, 590], rows: [['Guest', 'In', 'Paid to', 'Out'], ['M. Voss', '2nd', '30th', '']], foot: 'nothing written under Out. D. Marsh' };
 
 // Step 8. pages come from the server's 'document' event. The wall has what was banked, the register what was written down.
 // Each gap is a single digit, in thousands, and the three gaps in date order open the safe.
 const money = (n) => '$' + n.toLocaleString('en-US'), nth = (d) => d + (d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th');
 export function booksDoc(id, pages) {
   return id === 'wall'
-    ? { title: 'BANK SLIPS, circled in red', cols: [44, 380], rows: [['Paid in', 'Amount'], ...pages.map((p) => [nth(p.day), money(p.banked)])], foot: 'he writes one number and banks another' }
-    : { title: 'REGISTER, NIGHT TAKINGS', cols: [44, 380], rows: [['Night of', 'Taken'], ...pages.map((p) => [nth(p.day), money(p.written)])], foot: 'in thousands, always. D.M.' };
+    ? { title: 'BANK SLIPS, circled in red', cols: [44, 380], rows: [['Paid in', 'Amount'], ...pages.map((p) => [nth(p.day), money(p.banked)])], foot: 'what he BANKED. what he wrote: her register' }
+    : { title: 'REGISTER, NIGHT TAKINGS', cols: [44, 380], rows: [['Night of', 'Taken'], ...pages.map((p) => [nth(p.day), money(p.written)])], foot: 'the gap is always whole thousands' };
 }
 
 export function paper(doc, w = 0.3, h = 0.4) {

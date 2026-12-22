@@ -4,7 +4,7 @@ import { npcBrief, goal, nudge } from './rules.js';
 // lie: what they say while they can still get away with it. dead: what they say the moment the evidence lands.
 export const lies = {
   dolores: {
-    left_tuesday: { lie: ['Voss checked out Tuesday.', 'Thirteen? Empty since Tuesday, hon.', 'Tuesday. Paid cash, left early. People do.'], dead: ['Then he left the key. People do. Help me with that corridor and mind your step.', 'All right. So he is not on the road. That is all you get.', 'You read other people\'s books, do you. Fine. Door\'s open.'] },
+    left_tuesday: { lie: ['Voss checked out Tuesday.', 'Thirteen? Empty since Tuesday, hon.', 'Tuesday. Paid cash, left early. People do.'], dead: ['Then he walked off with the key. People do. Go on through, then, and keep your voices down.', 'All right. So he is not on the road. That is all you get.', 'You read other people\'s books, do you. Fine. Door\'s open.'] },
     pipes_in_the_ice_room: { lie: ['Ice room\'s shut since the flood. Pipes.', 'Those towels are for the leak.', 'Nobody down that end but the plumbing.'], dead: ['I take a guest food. He can\'t pay. And he\'s not in thirteen, thirteen\'s a store room. Here. Look for yourself.', 'Two towels a night. You try leaving a man without a towel. Take the key, it\'s only storage.'] },
     thirteen_is_storage: { lie: ['I told you it was storage. Nobody ever believes the boring answer until they\'ve got wet feet.', 'Chairs and paint. That is thirteen.', 'It flooded. We never fixed it. There is your mystery.'], dead: ['So you found the rest of it.'] },
     no_second_books: { lie: ['No second books. The safe holds takings.', 'He counts, I sign. That is a motel.', 'There is one register and you have had your nose in it.'], dead: ['I signed what I was handed, for years. He\'d take it to the state. Burn it. He\'s my brother.', 'That is my name on every page. You think I don\'t know what it says.', 'Burn it and we all just worked here.'] },
@@ -26,7 +26,7 @@ const WHO = {
 };
 
 // The answering machine, word for word. It has to say who is calling, whose motel it is, and when he is back.
-export const tape = ['Dolores. It\'s my motel, and I can count.', 'Voss never checked out of thirteen. Three weeks, Dolores.', 'I\'m driving back tonight. I want that safe shut and that room empty.'];
+export const tape = ['Dolores Marsh. It\'s my motel, and I can count.', 'Voss never checked out of thirteen. Three weeks, Dolores.', 'I\'m driving back tonight. I want that safe shut and that room empty.'];
 // On the ice machine. Without this nobody can work out how to thaw the key: a blind tester spent 114 tries.
 export const iceLabel = 'OUT OF ORDER. Runs off the corridor circuit. Somebody has to HOLD the switch marked ICE at the office breaker. Corridor lights go off while it runs.';
 
@@ -35,6 +35,16 @@ export const lines = { // sent by the rules as { type: 'line', text: id }
   one_is_not_enough: ['That\'s one thing. Anyone can find one thing in a motel.', 'A key, a page, a photo. Alone, each one is just a scrap. Bring me the rest.', 'Hm. Interesting. Not enough. Try again.'],
   seen_that: ['You showed me that already, hon.', 'I can read it the same way twice.'],
   means_nothing: ['And what is that to me.', 'I don\'t know what you want me to say to that.'],
+  on_voss: ['You leave him be. He\'s my brother.', 'Three weeks I\'ve kept him fed. Don\'t you undo it.'],
+  on_slips: ['My name\'s on half of what doesn\'t match those. Did he tell you that part.'],
+  on_empty13: ['Told you. Storage.'],
+  on_short: ['Old building. Nothing in it is square.'],
+  where_he_wrote_it: ['That is what he banked. What he wrote down is in her register, out front. The night takings. Take one from the other.'], // Voss, the first time somebody reads the wall
+  voss_on_slips: ['What he banked. Now find what he wrote. Her register, night takings.'],
+  voss_on_register: ['That is his version. Hold it up against my wall.'],
+  voss_on_log: ['Every night. She never once asked me to stop.'],
+  voss_on_tape: ['Tonight. Then we have less time than I thought.'],
+  voss_shrug: ['That is not the part that matters.'],
   wrong_wall: ['Wrong wall.'], // Voss, muffled, from behind the false wall
   part_they_let_you_see: ['Thirteen\'s short. You\'re standing in the part they let you see.'],
 };
