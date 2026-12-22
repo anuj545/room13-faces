@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Dolores test scene</title>
+<style>
+  html,body{margin:0;height:100%;background:#0b0d14;color:#d8d2c6;font:13px/1.4 system-ui,sans-serif}
+  canvas{display:block}
+  #ui{position:fixed;left:12px;top:12px;display:flex;flex-direction:column;gap:6px;background:rgba(11,13,20,.7);padding:10px;border-radius:6px}
+  button{background:#15161a;color:#d8d2c6;border:1px solid #333;padding:6px 10px;border-radius:4px;cursor:pointer}
+  button.on{border-color:#3fd1e8;color:#3fd1e8}
+  #stat{font-variant-numeric:tabular-nums;opacity:.8}
+</style>
+</head>
+<body>
+<div id="ui">
+  <div id="clips"></div>
+  <button id="talk">Talk (synthetic voice)</button>
+  <button id="sus">Suspicious</button>
+  <button id="smile">Smile</button>
+  <div id="stat">loading…</div>
+</div>
+<script type="module" src="/src/viewer.js"></script>
+</body>
+</html>

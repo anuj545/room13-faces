@@ -1,0 +1,51 @@
+# Room 13 faces: Rocketbox facial avatars + lip-sync for Three.js
+
+What is here
+
+- `public/characters/dolores.glb` (7.1 MB): Microsoft Rocketbox Female Adult 09, facial rig, 9k triangles,
+  1k JPEG textures (colour, normal, specular-derived roughness), 32 morph targets
+  (15 Oculus visemes `AA_VI_00_Sil` … `AA_VI_14_U`, plus ARKit `AK_25_JawOpen`, `AK_09/10_EyeBlink*`,
+  `AK_01/02_BrowDown*`, `AK_03_BrowInnerUp`, `AK_19/20_EyeSquint*`, `AK_21/22_EyeWide*`, `AK_27_MouthClose`,
+  `AK_30/31_MouthFrown*`, `AK_32_MouthFunnel`, `AK_38_MouthPucker`, `AK_44/45_MouthSmile*`),
+  clips `f_idle_neutral_01`, `f_gestic_talk_neutral_01`, `f_gestic_listen_neutral_01`, `f_idle_nervous_01`,
+  `f_sit_chair_idle_neutral_01`.
+- `public/characters/owner.glb` (7.1 MB): Business Male 01, same rig and target set, clips `m_idle_neutral_01`,
+  `m_gestic_talk_neutral_01`, `m_gestic_listen_neutral_01`, `m_idle_nervous_01`, `m_cell_phone_talk_01`.
+  Meant for the failure ending (the owner comes home) or a third voice; Voss stays a grille by design.
+- `src/lipsync.js`: amplitude-and-band lip-sync. No model, no network. Reads the NPC's audio through an
+  AnalyserNode and drives jaw, wide and round shapes, with blinks.
+- `tools/rocketbox_to_glb.py`: the Blender 5.3 conversion (hipoly only, textures rebuilt from the Textures
+  folder, shape keys trimmed, animation FBX retargeted by baking world rotations through constraints,
+  one GLB with skin, morphs and all clips). Any other Rocketbox avatar converts the same way.
+- `viewer.html` + `src/viewer.js`: test scene in the Room 13 palette with clip buttons and a synthetic voice.
+
+Use in the game
+
+```js
+import { createLipSync } from './lipsync.js';
+const gltf = await new GLTFLoader().loadAsync('/characters/dolores.glb');
+scene.add(gltf.scene);                             // already 1 unit = 1 m, Y up, feet at y = 0
+const mixer = new THREE.AnimationMixer(gltf.scene);
+const clips = Object.fromEntries(gltf.animations.map((c) => [c.name, mixer.clipAction(c)]));
+clips.f_idle_neutral_01.play();
+
+const lips = createLipSync(gltf.scene, audioContext);
+lips.attach(ttsAudioElement);                      // or a MediaStream from the realtime voice API
+// per frame
+mixer.update(dt); lips.update(dt);
+```
+
+State to animation: listening = `f_gestic_listen_neutral_01`, speaking = `f_gestic_talk_neutral_01`,
+suspicion above 60 = `f_idle_nervous_01`, otherwise `f_idle_neutral_01`; crossfade 0.35 s.
+Expressions on top of the lip-sync: suspicious = BrowDown 0.7 + EyeSquint 0.5; pleased = MouthSmile 0.6;
+alarmed = EyeWide 0.8 + BrowInnerUp 0.6. Set them by morph target name, additive, every frame.
+
+Rebuild a character
+
+```
+assets/tools/Blender.app/Contents/MacOS/Blender -b -P tools/rocketbox_to_glb.py -- \
+  <avatar>_facial.fbx public/characters/<name>.glb <anim1>.max.fbx <anim2>.max.fbx ...
+```
+
+Licences: Microsoft Rocketbox avatars and animations are MIT (github.com/microsoft/Microsoft-Rocketbox).
+Everything here is MIT.
