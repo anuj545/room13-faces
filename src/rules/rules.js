@@ -72,6 +72,7 @@ export function act(s, me, a, { now, pos = {} }) {
     case 'talk': { if (!near(a.npc)) return no('too far'); if (a.npc === 'voss' && !s.doors.wardrobe) return no('only a voice'); s.talking[me] = a.npc; ev('talk', { npc: a.npc, by: me }); return done(); }
     case 'endTalk': { delete s.talking[me]; return done(); }
     case 'read': {
+      if (a.id === 'ledger') { if (s.items.ledger !== me) return no('you are not carrying it'); ev('document', { id: 'ledger', to: me }); return done(); } // the prize can be read, anywhere
       const need = { register: 'register', keyrack: 'keyrack', housekeeping: 'housekeeping', wall: 'wall', iceLabel: 'key11' }[a.id]; if (!need) return no('nothing to read'); if (!near(need)) return no('too far');
       if (a.id === 'register' && !Object.entries(s.talking).some(([q, n]) => n === 'dolores' && q !== me)) { ev('line', { npc: 'dolores', text: 'dolores_guards_register' }); return no('Dolores is watching the book'); }
       if (a.id === 'wall' && !s.doors.wardrobe) return no('cannot see it');
@@ -85,7 +86,7 @@ export function act(s, me, a, { now, pos = {} }) {
         if (old) ev('line', { npc: 'dolores', text: 'seen_that' });
         else if (['tape', 'register', 'keyrack'].includes(a.clue)) { (s.shown ||= {})[a.clue] = true; if (Object.keys(s.shown).filter((k) => k !== 'log').length >= 2 && !s.doors['office-corridor']) { ev('lieDead', { npc: 'dolores', id: 'left_tuesday' }); open('office-corridor'); } else ev('line', { npc: 'dolores', text: 'one_is_not_enough' }); }
         else if (a.clue === 'log') { if (s.doors['office-corridor']) { ev('lieDead', { npc: 'dolores', id: 'pipes_in_the_ice_room' }); s.items.key13 = me; s.lastProgress = now; ev('item', { id: 'key13', by: me }); } }
-        else ev('line', { npc: 'dolores', text: { voss: 'on_voss', wall: 'on_slips', empty13: 'on_empty13', short: 'on_short' }[a.clue] || 'means_nothing' });
+        else ev('line', { npc: 'dolores', text: { voss: 'on_voss', wall: 'on_slips', empty13: 'on_empty13', short: 'on_short', ice: 'on_ice' }[a.clue] || 'means_nothing' });
       } else ev('line', { npc: 'voss', text: { wall: 'voss_on_slips', register: 'voss_on_register', log: 'voss_on_log', tape: 'voss_on_tape' }[a.clue] || 'voss_shrug' });
       return done();
     }
@@ -96,20 +97,20 @@ export function act(s, me, a, { now, pos = {} }) {
       if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); return done(); }
       if (d === 'room13') { if (!s.items.key13) return no('locked'); open(d); clue('empty13'); ev('line', { npc: 'voss', text: 'wrong_wall', muffled: true }); return done(); }
       if (['laundry', 'hatch13', 'hatchLaundry'].includes(d)) { if (!s.ownerHere) return no('locked'); open(d); return done(); }
-      return no({ 'office-corridor': 'Dolores has the buzzer', front: s.ownerHere ? 'the owner is out there' : 'chained', wardrobe: 'the back is solid', grate: 'it needs holding', gate: 'two cranks' }[d] || 'locked');
+      return no({ 'office-corridor': 'Dolores has the buzzer', front: s.ownerHere ? 'the owner is out there' : 'chained', wardrobe: 'the back panel gives a little, then stops', grate: 'it needs holding', gate: 'two cranks' }[d] || 'locked');
     }
     // Step 6: count the carpet, one person in each room.
     case 'count': {
-      if (!p || !inRoom[a.room] || !within(p, inRoom[a.room])) return no('not in that room'); s.counts[a.room] = { by: me, n: a.n }; ev('count', { room: a.room, n: a.n, by: me }); const x = s.counts.room11, y = s.counts.decoy13;
+      if (!p || !inRoom[a.room] || !within(p, inRoom[a.room])) return no('not in that room'); s.counts[a.room] = { by: me, n: a.n }; ev('count', { room: a.room, n: a.n, by: me }); if (a.n === SQUARES.room11 - SQUARES.decoy13) ev('line', { text: 'That is the difference. Note this room, wall to wall.' }); const x = s.counts.room11, y = s.counts.decoy13;
       if (x && y && x.by !== y.by && x.n === SQUARES.room11 && y.n === SQUARES.decoy13 && !s.clues.short) { clue('short'); ev('line', { npc: 'voss', text: 'part_they_let_you_see', muffled: true }); } return done(); // confirms it, never gives it away
     }
     // Steps 8 and 9
     case 'safe': {
       if (!near('safe')) return no('too far'); if (s.ledger) return no('open'); if (String(a.code) !== s.secret.code.join('')) { ev('safeWrong', { by: me }); return done(); }
       if (!has(s, 'wall') || !has(s, 'register')) { ev('safeWrong', { by: me }); return done(); } // no lucky guesses past the story
-      s.ledger = 'held'; s.items.ledger = me; s.ownerAt = now + TUNE.ownerDelay; s.lastProgress = now; ev('safeOpen', { by: me }); ev('item', { id: 'ledger', by: me }); return done();
+      s.ledger = 'held'; s.items.ledger = me; s.ownerAt = now + TUNE.ownerDelay; s.lastProgress = now; ev('safeOpen', { by: me }); ev('item', { id: 'ledger', by: me }); ev('line', { npc: 'dolores', text: 'ledger_out' }); return done();
     }
-    case 'burnLedger': { if (s.items.ledger !== me || !near('dolores')) return no('not here'); s.ledger = 'burned'; delete s.items.ledger; ev('ledgerBurned', { by: me }); return done(); }
+    case 'burnLedger': { if (s.items.ledger !== me || !(near('dolores') || (s.doors.gate && near('car')))) return no('not here'); s.ledger = 'burned'; delete s.items.ledger; ev('ledgerBurned', { by: me }); return done(); }
     // Step 12: the car. Everyone still in the game has to say the same thing.
     case 'vote': {
       if (!s.doors.gate || !near('car')) return no('not yet'); if (!['voss', 'dolores', 'nobody'].includes(a.seat)) return no('who?'); s.votes[me] = a.seat; ev('vote', { by: me, seat: a.seat });
@@ -124,7 +125,7 @@ export function tick(s, now) {
   if (s.tapeAt !== null && now - s.tapeAt >= TUNE.tapeSeconds) { s.tapeAt = null; if (!s.clues.tape) { s.clues.tape = { by: null, at: now }; s.lastProgress = now; ev('clue', { id: 'tape' }); } } // heard when it ends, not when it starts
   if (!s.items.key11) { const before = s.thaw; s.thaw = Math.min(1, Math.max(0, s.thaw + (holder(s, 'thaw').length ? dt / TUNE.thawSeconds : -dt * TUNE.refreeze / TUNE.thawSeconds))); if (before < 1 && s.thaw >= 1) ev('thawed'); }
   if (s.ownerAt !== null && !s.ownerHere && now >= s.ownerAt) { s.ownerHere = true; s.lastProgress = now; ev('ownerArrives'); }
-  if (!s.doors.gate && s.ownerHere) { const a = holder(s, 'crankA')[0], b = holder(s, 'crankB')[0]; s.crank = a && b && a !== b ? s.crank + dt : Math.max(0, s.crank - dt * 2); if (s.crank >= TUNE.crankSeconds) { s.doors.gate = true; s.lastProgress = now; ev('door', { id: 'gate', open: true }); } }
+  if (!s.doors.gate && s.ownerHere) { const a = holder(s, 'crankA')[0], b = holder(s, 'crankB')[0]; if (a && b && a !== b && !s.cranking) { s.cranking = true; ev('line', { text: 'The gate grinds along its rail. Keep turning.' }); } if (!(a && b)) s.cranking = false; s.crank = a && b && a !== b ? s.crank + dt : Math.max(0, s.crank - dt * 2); if (s.crank >= TUNE.crankSeconds) { s.doors.gate = true; s.lastProgress = now; ev('door', { id: 'gate', open: true }); ev('atTheCar'); ev('line', { npc: 'voss', text: 'voss_at_car' }); ev('line', { npc: 'dolores', text: 'dolores_at_car' }); } }
   if (now - s.t0 >= MINUTES * 60) { s.over = { won: false, ending: 'owner', found: Object.keys(s.clues), seconds: MINUTES * 60 }; ev('end', s.over); }
   return { ok: true, events };
 }

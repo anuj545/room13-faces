@@ -27,6 +27,8 @@ const WHO = {
 
 // The answering machine, word for word. It has to say who is calling, whose motel it is, and when he is back.
 export const tape = ['Dolores Marsh. It\'s my motel, and I can count.', 'Voss never checked out of thirteen. Three weeks, Dolores.', 'I\'m driving back tonight. I want that safe shut and that room empty.'];
+// The second set of books, when somebody opens it.
+export const ledgerText = ['Two columns, written and banked, going back nine years.', 'Half the pages are signed D. Marsh. The hand gets smaller every year.', 'Tucked in the back, a card: M. VOSS, COUNTY AUDIT. On it, in pencil: "sorry, Lola."'];
 // On the ice machine. Without this nobody can work out how to thaw the key: a blind tester spent 114 tries.
 export const iceLabel = 'OUT OF ORDER. Runs off the corridor circuit. Somebody has to HOLD the switch marked ICE at the office breaker. Corridor lights go off while it runs.';
 
@@ -39,7 +41,12 @@ export const lines = { // sent by the rules as { type: 'line', text: id }
   on_slips: ['My name\'s on half of what doesn\'t match those. Did he tell you that part.'],
   on_empty13: ['Told you. Storage.'],
   on_short: ['Old building. Nothing in it is square.'],
-  where_he_wrote_it: ['That is what he banked. What he wrote down is in her register, out front. The night takings. Take one from the other.'], // Voss, the first time somebody reads the wall
+  on_ice: ['I put that key in there myself. I don\'t want anybody sleeping next door to him. To it.'],
+  ledger_out: ['That has my name in it. I signed what I was handed, for years. He\'d take it to the state, and he\'s my own brother. There\'s matches on the counter, hon.'], // when the safe opens: nobody can miss who they are to each other, or that burning is possible
+  // At the car, each argues for the other. The rules send atTheCar first: bring both of them out into the rain.
+  voss_at_car: ['Take the book. If there is one seat, it is hers. She only ever signed because I was at school and it paid for it.'],
+  dolores_at_car: ['Don\'t you listen to him. He can\'t go back in that wall. Take him, and burn that thing before he talks you out of it.'],
+  where_he_wrote_it: ['That is what he banked. What he wrote down is in her register, out front. The night takings. Take one from the other, oldest first.'], // Voss, the first time somebody reads the wall
   voss_on_slips: ['What he banked. Now find what he wrote. Her register, night takings.'],
   voss_on_register: ['That is his version. Hold it up against my wall.'],
   voss_on_log: ['Every night. She never once asked me to stop.'],
@@ -62,7 +69,7 @@ export const cards = {
 export function deal(players) { const c = { 2: [['auditor', 'handyman'], ['regular', 'witness']], 3: [['auditor'], ['regular'], ['handyman', 'witness']] }[players.length] || [['auditor'], ['regular'], ['witness'], ['handyman']]; return Object.fromEntries(players.map((p, i) => [p, c[i] || []])); }
 
 export const endings = {
-  voss_held: ['Voss gets in. The ledger rides on your lap, every number in it.', 'Behind you a light goes on in the office. Dolores does not wave. By Friday the state has the book, and her name is on every page.'],
+  voss_held: ['Voss gets in. The ledger rides on your lap, every number in it.', 'Behind you a light goes on in the office. Dolores does not wave. By Friday the state has the book, and her name is on half of it.'],
   voss_burned: ['Voss gets in and says nothing for forty miles.', 'Three weeks behind a wardrobe, and not a page left to prove it. Back at the desk, Dolores sweeps up the ash.'],
   dolores_held: ['Dolores gets in with her handbag and her coat, as if she had been packed for years.', 'You put the ledger in her hands. She opens it at the first page and starts to read her own name aloud.'],
   dolores_burned: ['Dolores gets in. She smells of smoke.', 'Nobody will ever count it again. In thirteen, a man who was right turns off his lamp.'],

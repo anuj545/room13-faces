@@ -13,7 +13,7 @@ export const toMotel = (x, z) => ({ x: OFFSET.x - x, z: OFFSET.z - z }); // a ha
 const LABEL = { 'office-corridor': 'Corridor door', room10: 'Room 10', room11: 'Room 11', room12: 'Room 12', room13: 'Room 13', laundry: 'Laundry', wardrobe: 'Wardrobe', hatch13: 'Low hatch', hatchLaundry: 'Low hatch', grate: 'Grate', 'fire-exit': 'Fire exit' };
 
 export { documents, iceNote, registerThirteen, booksDoc, paper } from './documents.js';
-export { loadActor, revealShot, sampleShot, vossCloseUp } from './actors.js'; // add actor.root to ctx.root: actors stand in motel coordinates
+export { loadActor, revealShot, sampleShot, vossCloseUp, atTheCar } from './actors.js'; // add actor.root to ctx.root: actors stand in motel coordinates
 export { loadMoves, addMoves } from './moves.js';
 export { createSound } from './sound.js';
 

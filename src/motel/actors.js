@@ -34,3 +34,6 @@ export function sampleShot(shot, t, cam) {
 
 // Framing for a conversation with Voss, motel coordinates, same idea as the Dolores close-up. Hide the players while it is up.
 export const vossCloseUp = { pos: [23.3, 1.6, 9.2], look: [24.7, 1.53, 9.55], fov: 30 };
+
+// Where they stand once the gate opens (rules event atTheCar), either side of the car, facing the players. Motel coordinates.
+export const atTheCar = { voss: { x: 21.4, z: 23.6, face: [24, 21] }, dolores: { x: 26.4, z: 22.6, face: [24, 20.5] } };
