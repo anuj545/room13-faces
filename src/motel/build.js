@@ -22,7 +22,8 @@ function noiseTexture(base, spread, { size = 256, lines = null, repeat = 1 } = {
 const grid = (n, a = 0.35) => (g, s) => { g.strokeStyle = `rgba(0,0,0,${a})`; g.lineWidth = 2; for (let i = 0; i <= n; i++) { const p = (i * s) / n; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, s); g.moveTo(0, p); g.lineTo(s, p); g.stroke(); } };
 const stripes = (n, a = 0.12) => (g, s) => { g.fillStyle = `rgba(0,0,0,${a})`; for (let i = 0; i < n; i += 2) g.fillRect((i * s) / n, 0, s / n, s); };
 
-export function buildMotel() {
+// office: false leaves out the office shell, for hosts that already have one (Room 13 does).
+export function buildMotel({ office = true, ground = true } = {}) {
   const root = new THREE.Group(); root.name = 'motel';
   const std = (o) => new THREE.MeshStandardMaterial(o);
   const wallMat = {
@@ -57,14 +58,19 @@ export function buildMotel() {
     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; root.add(m); return m;
   };
 
-  for (const [x1, z1, x2, z2, openings, matName] of walls) {
+  const isShell = (w) => w[0] <= 10 && w[2] <= 10 && w[1] <= 8 && w[3] <= 8;
+  for (const wall of walls) {
+    if (!office && isShell(wall) && !wall[4].some((o) => o.id === 'office-corridor')) continue;
+    const [x1, z1, x2, z2, all, matName] = wall; const hostWall = !office && isShell(wall); // the host cuts this wall; we only hang the door
+    const openings = all;
     const alongX = z1 === z2; const len = Math.abs(alongX ? x2 - x1 : z2 - z1);
     const h = matName === 'block' ? 1.3 : H + 0.06; const mat = wallMat[matName];
     const piece = (a, b, y1, y2, m = mat, t = T) => {
-      if (b - a < 0.01 || y2 - y1 < 0.01) return null; const c = (a + b) / 2;
+      if (hostWall && m !== frameMat) return null; if (b - a < 0.01 || y2 - y1 < 0.01) return null; const c = (a + b) / 2;
       return alongX ? box(b - a, y2 - y1, t, m, x1 + c, (y1 + y2) / 2, z1) : box(t, y2 - y1, b - a, m, x1, (y1 + y2) / 2, z1 + c);
     };
     const collide = (a, b, y1, y2, doorId) => {
+      if (hostWall && !doorId) return;
       const c = alongX ? { x1: x1 + a, x2: x1 + b, z1: z1 - T / 2, z2: z1 + T / 2 } : { x1: x1 - T / 2, x2: x1 + T / 2, z1: z1 + a, z2: z1 + b };
       colliders.push({ ...c, y1, y2, door: doorId });
     };
@@ -92,11 +98,11 @@ export function buildMotel() {
 
   for (const a of areas) {
     const [x1, z1, x2, z2] = a.rect, w = x2 - x1, d = z2 - z1, cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
-    if (a.outdoor) continue;
+    if (a.outdoor || (!office && a.id === 'office')) continue;
     box(w, 0.1, d, floorMat[a.id], cx, -0.05, cz, false);
     occluders.push(box(w, 0.1, d, a.id === 'crawl' ? wallMat.block : ceilMat, cx, (a.height || H) + 0.05, cz)); const lip = a.id === 'crawl' ? -0.16 : 0.3, roof = box(w + lip, 0.16, d + lip, frameMat, cx, (a.height || H) + 0.17, cz); roof.material = frameMat;
   }
-  box(140, 0.1, 120, asphalt, 14, -0.12, 8, false);
+  if (ground) box(140, 0.1, 120, asphalt, 14, -0.12, 8, false);
 
   return {
     root, colliders, doors, occluders: occluders.filter(Boolean),

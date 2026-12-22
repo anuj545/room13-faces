@@ -61,3 +61,13 @@ Everything here is MIT.
 - `media/motel-walkthrough-1.mp4`: a walk from the car to the back lot.
 
 This is a blockout for judging space, light and flow. It has no puzzles or networking, and crouched movement slides rather than steps.
+
+### Plugging the motel into Room 13
+
+`src/motel/area.js` is an area module in the `src/areas` shape: `{ id, build(ctx) }`. It leaves out the office, forecourt, sky and moon, because the game already has them.
+
+- It joins the office's west wall. Cut one opening there: centre z = 3.2, 1.0 m wide, 2.1 m high. The module hangs the door.
+- `colliders` are `{ minX, maxX, minZ, maxZ, minY, maxY, door }`. Skip those with a `door` id while that door is open. Compare `minY` with the player's height: 1.7 standing, 0.9 crouched. Hatches need a crouch.
+- `interactables` have ids like `door:room11`. Feed the server's answer back as `state.doors = { room11: true }`.
+- Call `setViewer(x, z)` each frame. Seven real lights follow the player, however big the motel gets.
+- `areaAt(x, z)` names the area, for ambience and captions.

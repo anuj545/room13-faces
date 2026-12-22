@@ -11,7 +11,10 @@ function sign(text, color, w, h, font = 'bold 150px Georgia') {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
 }
 
-export function dressMotel(scene) {
+// office and forecourt: false for hosts that dress their own; sky: false leaves out ambient light, moon and lightning.
+// Real lights are a pool of POOL that moves to the nearest lamps, so the cost stays flat however big the motel gets.
+const POOL = 7;
+export function dressMotel(scene, { office = true, forecourt = true, sky = true } = {}) {
   const g = new THREE.Group(); g.name = 'dressing'; scene.add(g);
   const add = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; m.castShadow = m.receiveShadow = true; g.add(m); return m; };
   const colliders = []; // solid furniture, so nobody walks through a bed
@@ -21,11 +24,13 @@ export function dressMotel(scene) {
   };
   const wood = std(0x5a3d28, 0.55), dark = std(0x17181c, 0.5, 0.3), steel = std(0x9aa0a3, 0.35, 0.85), cream = std(0xe6dcc6, 0.8), linen = std(0x9c8f7c, 1), red = std(0x7b2430, 1);
 
+  if (office) {
   // Office: counter, key board, desk, waiting chairs, breaker, plant
   B(4.2, 1.08, 0.7, wood, 6.6, 0.54, 4.6); B(4.4, 0.05, 0.85, std(0xd9d2c4, 0.25), 6.6, 1.1, 4.6); B(0.7, 1.08, 2.6, wood, 8.6, 0.54, 6.2 - 0.3);
   B(2.4, 1.1, 0.05, dark, 6.4, 1.75, 7.9); for (let i = 0; i < 16; i++) B(0.06, 0.12, 0.02, std(0xc9a86a, 0.3, 0.9), 5.4 + (i % 8) * 0.29, 1.95 - Math.floor(i / 8) * 0.45, 7.86);
   B(1.7, 0.75, 0.75, wood, 1.2, 0.375, 7.3); B(0.5, 0.32, 0.03, dark, 1.2, 0.98, 7.45); B(0.45, 0.7, 0.18, std(0x59646a, 0.5, 0.6), 0.2, 1.5, 4.6, Math.PI / 2);
   for (const z of [1.6, 2.5]) { B(0.7, 0.42, 0.7, red, 9.4, 0.28, z - 0.4); B(0.14, 0.6, 0.7, red, 9.75, 0.65, z - 0.4); }
+  }
   // Corridor: housekeeping cart, wall lights, skirting
   B(1.1, 0.9, 0.55, cream, 18.6, 0.6, 3.5); B(1.0, 0.25, 0.45, linen, 18.6, 1.18, 3.5); B(0.4, 0.7, 0.4, red, 19.4, 0.5, 3.5);
   // Ice room: ice machine and a vending machine
@@ -47,16 +52,17 @@ export function dressMotel(scene) {
   // Laundry: machines and a folding table
   for (let i = 0; i < 4; i++) { B(0.75, 0.95, 0.7, i < 2 ? cream : steel, 33.55, 0.48, 6.2 + i * 0.85, 0); const d = add(new THREE.TorusGeometry(0.22, 0.035, 10, 28), steel, 33.16, 0.52, 6.2 + i * 0.85, Math.PI / 2); } B(1.8, 0.85, 0.8, wood, 30.2, 0.43, 9.4); B(0.6, 0.3, 0.4, linen, 30, 1.0, 9.4);
   // Outside: canopy, cars, road sign, lamp posts, wheel stops, fence
-  B(6, 0.18, 3.4, dark, 3, 3.0, -1.9); for (const x of [0.4, 5.6]) B(0.14, 3, 0.14, steel, x, 1.5, -3.4); B(34.6, 0.25, 0.4, dark, 17, 2.95, -0.12);
+  if (forecourt) {  B(6, 0.18, 3.4, dark, 3, 3.0, -1.9); for (const x of [0.4, 5.6]) B(0.14, 3, 0.14, steel, x, 1.5, -3.4); B(34.6, 0.25, 0.4, dark, 17, 2.95, -0.12); }
   const car = (x, z, ry, col) => { const c = new THREE.Group(), m = std(col, 0.22, 0.6), gl = std(0x0b0e14, 0.05, 0.2); const p = (w, h, d, mt, a, b, e) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mt); q.position.set(a, b, e); q.castShadow = true; c.add(q); return q; };
     p(1.8, 0.55, 4.4, m, 0, 0.62, 0); { const q = p(1.6, 0.5, 2.4, gl, 0, 1.12, -0.2), v = q.geometry.attributes.position; for (let i = 0; i < v.count; i++) if (v.getY(i) > 0) { v.setX(i, v.getX(i) * 0.82); v.setZ(i, v.getZ(i) * 0.72); } q.geometry.computeVertexNormals(); } p(1.3, 0.05, 1.7, m, 0, 1.39, -0.2); p(1.84, 0.1, 4.44, dark, 0, 0.42, 0); for (const a of [-0.85, 0.85]) for (const e of [-1.4, 1.4]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.22, 20), dark); w.rotation.z = Math.PI / 2; w.position.set(a, 0.33, e); c.add(w); }
     for (const a of [-0.62, 0.62]) { p(0.32, 0.14, 0.04, glow(0xfff1d0, 1.4), a, 0.7, 2.21); p(0.3, 0.12, 0.04, glow(0xff2a1a, 0.8), a, 0.72, -2.21); } c.position.set(x, 0, z); c.rotation.y = ry; g.add(c); const k = Math.abs(Math.cos(ry)), q = Math.abs(Math.sin(ry)); colliders.push({ x1: x - (1.8 * k + 4.4 * q) / 2, x2: x + (1.8 * k + 4.4 * q) / 2, z1: z - (1.8 * q + 4.4 * k) / 2, z2: z + (1.8 * q + 4.4 * k) / 2, y1: 0, y2: 1.4 }); return c; };
-  car(-1.6, -8.2, 0.12, 0x31424f); car(9.5, -8.6, 0, 0x5c2a22); car(24, 25, -1.2, 0x23262b);
-  for (let x = -4; x < 18; x += 3.2) B(1.8, 0.14, 0.2, cream, x + 1, 0.07, -5.2);
-  B(0.3, 7, 0.3, steel, 14.5, 3.5, -13); B(5.2, 2.6, 0.35, dark, 14.5, 7.2, -13);
-  const motelSign = sign('ROOM 13', '#ff3b6b', 4.8, 1.3); motelSign.position.set(14.5, 7.6, -12.8); g.add(motelSign); const back = motelSign.clone(); back.position.z = -13.2; back.rotation.y = Math.PI; g.add(back);
-  const vacancy = sign('VACANCY', '#4cff8a', 3.0, 0.7, 'bold 130px Georgia'); vacancy.position.set(14.5, 6.45, -12.8); g.add(vacancy);
-  const office = sign('OFFICE', '#ffc98a', 1.6, 0.4, 'bold 140px Georgia'); office.position.set(2, 2.55, -0.12); office.rotation.y = Math.PI; g.add(office);
+  if (forecourt) { car(-1.6, -8.2, 0.12, 0x31424f); car(9.5, -8.6, 0, 0x5c2a22); } car(24, 25, -1.2, 0x23262b);
+  const front = new THREE.Group(); front.visible = forecourt; g.add(front); // road sign and kerbs
+  if (forecourt) for (let x = -4; x < 18; x += 3.2) B(1.8, 0.14, 0.2, cream, x + 1, 0.07, -5.2);
+  if (forecourt) { B(0.3, 7, 0.3, steel, 14.5, 3.5, -13); B(5.2, 2.6, 0.35, dark, 14.5, 7.2, -13); }
+  const motelSign = sign('ROOM 13', '#ff3b6b', 4.8, 1.3); motelSign.position.set(14.5, 7.6, -12.8); front.add(motelSign); const back = motelSign.clone(); back.position.z = -13.2; back.rotation.y = Math.PI; front.add(back);
+  const vacancy = sign('VACANCY', '#4cff8a', 3.0, 0.7, 'bold 130px Georgia'); vacancy.position.set(14.5, 6.45, -12.8); front.add(vacancy);
+  const officeSign = sign('OFFICE', '#ffc98a', 1.6, 0.4, 'bold 140px Georgia'); officeSign.position.set(2, 2.55, -0.12); officeSign.rotation.y = Math.PI; front.add(officeSign);
   for (const [t, x] of [['11', 17], ['13', 25.5], ['10', 21], ['12', 27]]) { const n = sign(t, '#c9a86a', 0.3, 0.3, 'bold 620px Georgia'); const south = x === 17 || x === 25.5; n.position.set(x + 0.8, 1.65, south ? 5.31 : 3.09); n.rotation.y = south ? Math.PI : 0; g.add(n); }
   for (let x = 10; x < 44; x += 3) B(0.08, 2.4, 0.08, steel, x, 1.2, 33.5);
 
@@ -65,17 +71,18 @@ export function dressMotel(scene) {
   B(2.6, 1.3, 1.5, std(0x2c4a38, 0.6, 0.4), 11.5, 0.65, 16); B(2.7, 0.08, 1.6, dark, 11.5, 1.34, 16, 0.02); car(15.5, 24.5, 0.5, 0x6a5a3a); for (const x of [16.6, 18.1]) { B(0.5, 0.06, 0.5, cream, x, 0.42, 14.5); B(0.5, 0.5, 0.05, cream, x, 0.68, 14.28); }
   for (let i = 0; i < 46; i++) { const a = i * 2.39, r = 60 + (i % 7) * 4; const q = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), new THREE.MeshBasicMaterial({ color: i % 5 ? 0xffc27a : 0xcfe0ff, fog: false })); q.position.set(14 + Math.cos(a) * r, 0.8 + (i % 4) * 0.7, 8 + Math.sin(a) * r); g.add(q); }
   // Lights. mains lights obey the power state; the rest are always on. The count never changes, so shaders never recompile.
-  const lights = []; const L = (color, i, dist, x, y, z, mains, delay = 0) => { i *= 0.38; const l = new THREE.PointLight(color, 0, dist, 1.7); l.position.set(x, y, z); g.add(l); lights.push({ l, i, mains, delay, on: 0 }); return l; };
-  scene.add(new THREE.HemisphereLight(0x4a5c86, 0x1a1512, 0.75));
-  const moon = new THREE.DirectionalLight(0x8fa6ff, 0.9); moon.position.set(-14, 22, -16); moon.target.position.set(14, 0, 6); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 70 }); moon.shadow.bias = -0.0006; scene.add(moon, moon.target);
+  const lights = []; const L = (color, i, dist, x, y, z, mains, delay = 0) => { i *= 0.38; lights.push({ color: new THREE.Color(color), i, dist, x, y, z, mains, delay, on: 0, use: 0 }); };
+  const pool = Array.from({ length: POOL }, () => { const l = new THREE.PointLight(0xffffff, 0, 8, 1.7); g.add(l); return { l, k: null }; });
+  if (sky) scene.add(new THREE.HemisphereLight(0x4a5c86, 0x1a1512, 0.75));
+  const moon = new THREE.DirectionalLight(0x8fa6ff, 0.9); moon.position.set(-14, 22, -16); moon.target.position.set(14, 0, 6); moon.castShadow = true; moon.shadow.mapSize.set(2048, 2048); Object.assign(moon.shadow.camera, { left: -30, right: 30, top: 30, bottom: -30, near: 1, far: 70 }); moon.shadow.bias = -0.0006; if (sky) scene.add(moon, moon.target);
   L(0xffc98a, 14, 9, 6.4, 2.2, 5.0, true, 0.1); L(0xffc98a, 9, 8, 2.2, 2.2, 5.6, true, 0.5); L(0xffb070, 5, 5, 1.2, 1.3, 7.0, false);
   for (let i = 0; i < 4; i++) L(0xffb56b, 7, 7, 13 + i * 5.7, 2.3, 4.2, true, 0.9 + i * 0.35);
   L(0x9fd8ff, 7, 6, 15, 1.4, 1.5, true, 0.8); L(0xffa860, 7, 7, 15.6, 1.2, 8.3, true, 1.6); L(0xff7a45, 6, 7, 27.4, 1.1, 11.0, false); L(0xcfe6e0, 12, 8, 31, 2.4, 8.6, true, 2.0); L(0xc98a48, 5, 6, 27, 0.9, 13.0, false);
   L(0xff3b6b, 60, 24, 14.5, 7.3, -11.5, true, 2.4); L(0xffd9a0, 12, 9, 3, 2.7, -2, true, 0.3); L(0xffd2a0, 45, 20, 20, 5.5, 22, false);
   L(0xffc27a, 16, 7, 22.7, 1.6, 10.6, false); L(0x7fb2d8, 6, 5, 25.2, 1.1, 9.1, false); L(0xffd9a0, 26, 16, 26, 2.6, 15.2, true, 2.2); L(0xff3b6b, 30, 20, 12.0, 6.6, -9.0, true, 2.4);
   L(0xbfd0c8, 6, 6, 24.7, 2.3, 6.8, true, 1.9);
-  const head = new THREE.SpotLight(0xfff5e0, 26, 34, 0.42, 0.7, 1.4); head.position.set(-1.6, 0.8, -6.2); head.target.position.set(1.5, 0.9, 2); g.add(head, head.target);
-  const shades = [[6.4, 5.0], [2.2, 5.6]].map(([x, z]) => { add(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6), dark, x, 2.5, z); return add(new THREE.SphereGeometry(0.09, 16, 12), glow(0xffc98a, 2.2), x, 2.2, z); });
+  const head = new THREE.SpotLight(0xfff5e0, 26, 34, 0.42, 0.7, 1.4); head.position.set(-1.6, 0.8, -6.2); head.target.position.set(1.5, 0.9, 2); if (forecourt) g.add(head, head.target);
+  const shades = (office ? [[6.4, 5.0], [2.2, 5.6]] : []).map(([x, z]) => { add(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6), dark, x, 2.5, z); return add(new THREE.SphereGeometry(0.09, 16, 12), glow(0xffc98a, 2.2), x, 2.2, z); });
   const tubes = [0, 1, 2, 3].map((i) => B(1.0, 0.05, 0.14, glow(0xffc98a, 1.5), 13 + i * 5.7, 2.67, 4.2));
 
   // Rain: line segments that stay outdoors
@@ -86,11 +93,16 @@ export function dressMotel(scene) {
   let on = false, since = 0, flash = 0, nextFlash = 5;
   return {
     colliders, isOn: () => on, power(v) { on = v; since = 0; },
-    update(dt, t) {
+    // at: where the viewer is, in motel coordinates
+    update(dt, t, at = { x: 0, z: 0 }) {
       since += dt;
-      for (const k of lights) { const lit = !k.mains || (on && since > k.delay); let v = lit ? 1 : 0; if (k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.l.intensity = k.i * v; k.on = v; }
+      for (const k of lights) { const lit = !k.mains || (on && since > k.delay); let v = lit ? 1 : 0; if (k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.on = v; }
+      const near = lights.filter((k) => (office || !(k.x < 10 && k.z > 0 && k.z < 8)) && (forecourt || k.z > -0.5) && k.on > 0).map((k) => [k, Math.hypot(k.x - at.x, k.z - at.z) / Math.sqrt(k.dist)]).sort((a, b) => a[1] - b[1]).slice(0, POOL).map((e) => e[0]);
+      for (const p of pool) if (p.k && !near.includes(p.k)) { p.l.intensity *= Math.max(0, 1 - dt * 8); if (p.l.intensity < 0.05) { p.k = null; p.l.intensity = 0; } }
+      for (const k of near) if (!pool.some((p) => p.k === k)) { const p = pool.find((q) => !q.k); if (p) { p.k = k; p.l.color.copy(k.color); p.l.distance = k.dist; p.l.position.set(k.x, k.y, k.z); } }
+      for (const p of pool) if (p.k && near.includes(p.k)) { const want = p.k.i * p.k.on; p.l.intensity = p.k.on < 0.95 ? want : p.l.intensity + (want - p.l.intensity) * Math.min(1, dt * 9); }
       shades.forEach((s, i) => { s.material.color.setHex(0xffc98a).multiplyScalar(0.05 + 2.2 * lights[i].on); }); tubes.forEach((s, i) => s.material.color.setHex(0xffc98a).multiplyScalar(0.05 + 1.6 * lights[3 + i].on));
-      vend.material.color.setHex(0x9fd8ff).multiplyScalar(0.03 + 0.9 * lights[7].on); const neon = lights[13].on * (Math.sin(t * 31) > 0.97 ? 0.4 : 1); motelSign.material.opacity = back.material.opacity = 0.08 + 0.92 * neon; vacancy.material.opacity = 0.08 + 0.92 * neon; office.material.opacity = 0.1 + 0.9 * lights[14].on;
+      vend.material.color.setHex(0x9fd8ff).multiplyScalar(0.03 + 0.9 * lights[7].on); const neon = lights[13].on * (Math.sin(t * 31) > 0.97 ? 0.4 : 1); motelSign.material.opacity = back.material.opacity = 0.08 + 0.92 * neon; vacancy.material.opacity = 0.08 + 0.92 * neon; officeSign.material.opacity = 0.1 + 0.9 * lights[14].on;
       tv.material.color.setHex(0x7fb2d8).multiplyScalar(0.35 + Math.random() * 0.25);
       nextFlash -= dt; if (nextFlash < 0) { flash = 1; nextFlash = 9 + Math.random() * 14; } flash = Math.max(0, flash - dt * 4); moon.intensity = 0.9 + (flash > 0.75 || (flash > 0.3 && flash < 0.5) ? 5 : 0);
       for (let i = 0; i < N; i++) { const d = drops[i]; d[1] -= d[3] * dt; if (d[1] < 0) d[1] += 11; pos.set([d[0], d[1], d[2], d[0] + 0.05, d[1] + 0.42, d[2]], i * 6); } rg.attributes.position.needsUpdate = true;

@@ -1,0 +1,35 @@
+// The motel beyond the office, as a Room 13 area module: corridor, ice room, 11, 13, laundry, crawlspace, back lot.
+// Office footprint x -6..6, z -4.5..4.5, front door (0, +4.5). The motel is turned half round and joined to the WEST wall:
+//   host x = 4 - motel x,   host z = 7.4 - motel z
+// The host must cut one opening in its west wall: centre z = 3.2, 1.0 m wide, 2.1 m high. This module hangs the door in it.
+import { buildMotel } from './build.js';
+import { dressMotel } from './dress.js';
+
+export const OFFSET = { x: 4, z: 7.4 };
+export const toHost = (x, z) => ({ x: OFFSET.x - x, z: OFFSET.z - z });
+export const toMotel = (x, z) => ({ x: OFFSET.x - x, z: OFFSET.z - z }); // a half turn is its own inverse
+
+const LABEL = { 'office-corridor': 'Corridor door', room10: 'Room 10', room11: 'Room 11', room12: 'Room 12', room13: 'Room 13', laundry: 'Laundry', wardrobe: 'Wardrobe', hatch13: 'Low hatch', hatchLaundry: 'Low hatch', grate: 'Grate', 'fire-exit': 'Fire exit' };
+
+export default {
+  id: 'motel',
+  build(ctx) {
+    const root = ctx.root; root.position.set(OFFSET.x, 0, OFFSET.z); root.rotation.y = Math.PI;
+    const motel = buildMotel({ office: false, ground: ctx.ground ?? true }); root.add(motel.root);
+    const dress = dressMotel(root, { office: false, forecourt: false, sky: false });
+    motel.colliders.push(...dress.colliders);
+    const flip = (c) => ({ minX: OFFSET.x - c.x2, maxX: OFFSET.x - c.x1, minZ: OFFSET.z - c.z2, maxZ: OFFSET.z - c.z1, minY: c.y1, maxY: c.y2, door: c.door });
+    let power = null, view = { x: 0, z: 0 };
+    return {
+      colliders: motel.colliders.map(flip), // door colliders carry .door = id; skip them while that door is open
+      interactables: Object.values(motel.doors).filter((d) => d.id !== 'front').map((d) => ({ id: 'door:' + d.id, label: LABEL[d.id] || d.id, ...toHost(d.x, d.z), r: 1.3 })),
+      setViewer(x, z) { view = toMotel(x, z); }, // call each frame with the local player's position, so the light pool follows
+      areaAt: (x, z) => { const p = toMotel(x, z); return motel.areaAt(p.x, p.z); },
+      update(dt, elapsed, state = {}) {
+        const on = !!state.power; if (on !== power) { power = on; dress.power(on); }
+        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open);
+        motel.update(dt); dress.update(dt, elapsed, view);
+      },
+    };
+  },
+};
