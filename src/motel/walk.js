@@ -38,7 +38,7 @@ let voss; const cast = loadActor('voss').then((v) => { voss = v; scene.add(v.roo
 let snd, stride = 0; const wake = () => { if (!snd) { const c = new AudioContext(); snd = createSound(c); } };
 addEventListener('pointerdown', wake); addEventListener('keydown', wake);
 const keys = new Set(); let yaw = spawn.h, pitch = 0.12, camDist = 2.8;
-addEventListener('keydown', (e) => { if (e.repeat) return; keys.add(e.code); if (e.code === 'KeyE') useDoor(); if (e.code === 'KeyK') { act('knock_door', 6); snd?.play('knock', { when: 0.9 }); } if (e.code === 'KeyL') act('listen_door', 7); if (e.code === 'KeyP') { dress.power(!dress.isOn()); snd?.play(dress.isOn() ? 'powerUp' : 'powerDown'); } });
+addEventListener('keydown', (e) => { if (e.repeat) return; keys.add(e.code); if (e.code === 'KeyE') useDoor(); if (e.code === 'KeyO') { dress.ownerArrives(); snd?.play('ownerArrives'); } if (e.code === 'KeyK') { act('knock_door', 6); snd?.play('knock', { when: 0.9 }); } if (e.code === 'KeyL') act('listen_door', 7); if (e.code === 'KeyP') { dress.power(!dress.isOn()); snd?.play(dress.isOn() ? 'powerUp' : 'powerDown'); } });
 addEventListener('keyup', (e) => keys.delete(e.code)); renderer.domElement.addEventListener('click', () => renderer.domElement.requestPointerLock?.());
 addEventListener('mousemove', (e) => { if (document.pointerLockElement) { yaw -= e.movementX * 0.0024; pitch = Math.max(-0.5, Math.min(0.9, pitch + e.movementY * 0.002)); } });
 const nearDoor = () => Object.values(motel.doors).map((d) => [d, Math.hypot(d.x - player.position.x, d.z - player.position.z)]).filter((x) => x[1] < 1.6).sort((a, b) => a[1] - b[1])[0]?.[0];

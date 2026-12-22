@@ -82,7 +82,7 @@ export function act(s, me, a, { now, pos = {} }) {
       if (!near(a.npc)) return no('too far'); if (!has(s, a.clue)) return no('you do not have that');
       if (a.npc === 'dolores') {
         if (['tape', 'register', 'keyrack'].includes(a.clue)) { (s.shown ||= {})[a.clue] = true; if (Object.keys(s.shown).filter((k) => k !== 'log').length >= 2 && !s.doors['office-corridor']) { ev('lieDead', { npc: 'dolores', id: 'left_tuesday' }); open('office-corridor'); } else ev('line', { npc: 'dolores', text: 'one_is_not_enough' }); }
-        else if (a.clue === 'log') { if (!s.items.key13) { ev('lieDead', { npc: 'dolores', id: 'empty_room' }); s.items.key13 = me; s.lastProgress = now; ev('item', { id: 'key13', by: me }); } }
+        else if (a.clue === 'log') { if (!s.items.key13) { ev('lieDead', { npc: 'dolores', id: 'pipes_in_the_ice_room' }); s.items.key13 = me; s.lastProgress = now; ev('item', { id: 'key13', by: me }); } }
       }
       return done();
     }

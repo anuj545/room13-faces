@@ -26,6 +26,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   const wood = std(0x5a3d28, 0.55), dark = std(0x17181c, 0.5, 0.3), steel = std(0x9aa0a3, 0.35, 0.85), cream = std(0xe6dcc6, 0.8), linen = std(0x9c8f7c, 1), red = std(0x7b2430, 1);
 
   if (office) {
+  for (let y = 0.96; y < 2.2; y += 0.085) { const b = add(new THREE.BoxGeometry(3.55, 0.008, 0.07), cream, 6.4, y, 0.12); b.rotation.x = 0.5; } // blinds, so passing headlights throw bars
   // Office: counter, key board, desk, waiting chairs, breaker, plant
   B(4.2, 1.08, 0.7, wood, 6.6, 0.54, 4.6); B(4.4, 0.05, 0.85, std(0xd9d2c4, 0.25), 6.6, 1.1, 4.6); B(0.7, 1.08, 2.6, wood, 8.6, 0.54, 6.2 - 0.3);
   B(2.4, 1.1, 0.05, dark, 6.4, 1.75, 7.9); for (let i = 0; i < 16; i++) B(0.06, 0.12, 0.02, std(0xc9a86a, 0.3, 0.9), 5.4 + (i % 8) * 0.29, 1.95 - Math.floor(i / 8) * 0.45, 7.86);
@@ -88,7 +89,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   L(0xffd9a0, 5, 3.5, 18.4, 2.2, 3.9, true, 1.2); L(0xbfd0c8, 11, 7, 24.7, 2.3, 6.8, true, 1.9);
   L(0xffd2a0, 7, 3.6, 23.6, 1.95, 10.3, false);
   L(0xff8a5a, 15, 9, 29.2, 2.3, 22.6, false); L(0xff8a5a, 15, 9, 38.8, 2.3, 22.6, false); L(0xffd2a0, 34, 15, 24, 4.2, 31, false); L(0x4fb0c4, 14, 12, 34, 0.8, 22, false); // cranks, gate, pool
-  const head = new THREE.SpotLight(0xfff5e0, 26, 34, 0.42, 0.7, 1.4); head.position.set(-1.6, 0.8, -6.2); head.target.position.set(1.5, 0.9, 2); if (forecourt) g.add(head, head.target);
+  const head = new THREE.SpotLight(0xfff5e0, 26, 6.6, 0.42, 0.7, 1.4); head.position.set(-1.6, 0.8, -6.2); head.target.position.set(1.5, 0.9, 2); if (forecourt) g.add(head, head.target);
   const shades = (office ? [[6.4, 5.0], [2.2, 5.6]] : []).map(([x, z]) => { add(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6), dark, x, 2.5, z); return add(new THREE.SphereGeometry(0.09, 16, 12), glow(0xffc98a, 2.2), x, 2.2, z); });
   const tubes = [0, 1, 2, 3].map((i) => B(1.0, 0.05, 0.14, glow(0xffc98a, 1.5), 13 + i * 5.7, 2.67, 4.2));
 
@@ -97,13 +98,25 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   for (let i = 0; i < N; i++) { let x, z; do { x = -14 + Math.random() * 62; z = -20 + Math.random() * 58; } while (!outdoors(x, z)); drops.push([x, Math.random() * 11, z, 13 + Math.random() * 6]); }
   const rg = new THREE.BufferGeometry(); rg.setAttribute('position', new THREE.BufferAttribute(pos, 3)); const rain = new THREE.LineSegments(rg, new THREE.LineBasicMaterial({ color: 0x9fb6d8, transparent: true, opacity: 0.28 })); rain.frustumCulled = false; g.add(rain);
 
+  // The owner comes home. One car, one shadowed light: in off the road, a swing across the office windows, then it stops and faces the door.
+  const owner = car(-30, -9, Math.PI / 2, 0x0c0d10); colliders.pop(); const lamps = [-0.62, 0.62].map((a) => { const d = new THREE.Mesh(new THREE.CircleGeometry(0.17, 20), glow(0xfff1d0, 14)); d.position.set(a, 0.72, 2.26); owner.add(d); return d; }); owner.visible = false; // no collider: nobody is out front when it comes
+  const beam = new THREE.SpotLight(0xfff5e0, 0, 46, 0.55, 0.4, 1.3); beam.castShadow = true; beam.shadow.mapSize.set(1024, 1024); beam.shadow.camera.near = 2.6; beam.shadow.bias = -0.002; beam.shadow.autoUpdate = false; g.add(beam, beam.target);
+  const drive = [[0, -30, -9.4, Math.PI / 2], [2.6, -3, -9.4, Math.PI / 2], [3.7, 3.4, -8.6, 0.62], [4.5, 5.0, -7.4, 0.08], [5.0, 5.05, -7.1, 0.05]]; let ownerT = -1;
+  function ownerStep(dt) {
+    if (ownerT < 0) return; ownerT += dt; owner.visible = true; let i = 0; while (i < drive.length - 2 && ownerT > drive[i + 1][0]) i++;
+    const a = drive[i], b = drive[i + 1], u = Math.min(1, Math.max(0, (ownerT - a[0]) / (b[0] - a[0]))), m = (k) => a[k] + (b[k] - a[k]) * u, h = m(3);
+    owner.position.set(m(1), 0, m(2)); owner.rotation.y = h; const sx = Math.sin(h), cz = Math.cos(h); beam.position.set(owner.position.x + sx * 2.3, 0.78, owner.position.z + cz * 2.3); beam.target.position.set(beam.position.x + sx * 10, 1.0, beam.position.z + cz * 10);
+    const lit = ownerT < 9 ? 1 : Math.max(0, 1 - (ownerT - 9) * 3); beam.intensity = 420 * lit; for (const d of lamps) d.material.color.setHex(0xfff1d0).multiplyScalar(0.05 + 14 * lit); beam.shadow.needsUpdate = ownerT < 9.4; // lights go out a few seconds after the engine
+  }
+
   let on = false, since = 0, flash = 0, nextFlash = 5;
   return {
+    ownerArrives() { if (ownerT < 0) ownerT = 0; }, // cue the 'ownerArrives' sound at the same moment
     setGate(v) { gateOpen = v; }, setCranking(v) { turning = v ? 1 : 0; }, // wheels turn while both are held
     colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; },
     // at: where the viewer is, in motel coordinates
     update(dt, t, at = { x: 0, z: 0 }) {
-      since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of wheels) w.rotation.z += turning * dt * 2.4;
+      ownerStep(dt); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of wheels) w.rotation.z += turning * dt * 2.4;
       for (const k of lights) { const lit = !k.mains || (on && since > k.delay); let v = lit ? 1 : 0; if (k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.on = v; }
       const near = lights.filter((k) => (office || !(k.x < 10 && k.z > 0 && k.z < 8)) && (forecourt || k.z > -0.5) && k.on > 0).map((k) => [k, Math.hypot(k.x - at.x, k.z - at.z) / Math.sqrt(k.dist)]).sort((a, b) => a[1] - b[1]).slice(0, POOL).map((e) => e[0]);
       for (const p of pool) if (p.k && !near.includes(p.k)) { p.l.intensity *= Math.max(0, 1 - dt * 8); if (p.l.intensity < 0.05) { p.k = null; p.l.intensity = 0; } }

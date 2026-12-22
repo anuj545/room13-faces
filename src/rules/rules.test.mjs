@@ -1,6 +1,7 @@
 // node src/rules/rules.test.mjs
 import assert from 'node:assert/strict';
 import { createGame, act, tick, leave, goal, nudge, npcBrief, publicState, SPOTS, TUNE, MINUTES } from './rules.js';
+import * as story from './story.js';
 let passed = 0; const test = (n, f) => { f(); passed++; console.log('ok  ' + n); };
 const at = (id) => ({ x: SPOTS[id].x, z: SPOTS[id].z }), room = { room11: { x: 4 - 18, z: 7.4 - 9 }, decoy13: { x: 4 - 25, z: 7.4 - 7 } };
 
@@ -45,4 +46,15 @@ test('the vote has to be unanimous, and the endings differ', () => { const w = u
 test('burning the ledger changes the ending', () => { const w = upTo(table(2), 'safe'); w.go('p2', 'dolores'); w.ok('p2', { type: 'burnLedger' }); steps.out(w); steps.car(w); assert.equal(w.s.over.ending, 'voss_burned'); });
 test('time runs out into a real ending', () => { const w = upTo(table(2), 'power'); w.wait(MINUTES * 60); assert.equal(w.s.over.won, false); assert.equal(w.s.over.ending, 'owner'); });
 test('one goal at a time, and a nudge only when stuck', () => { const w = table(2); assert.equal(goal(w.s), 'Get the lights back'); assert.equal(nudge(w.s, 100), null); assert.equal(nudge(w.s, 300).strength, 'gentle'); assert.equal(nudge(w.s, 500).strength, 'plain'); });
+test('every id the rules can send has words, and no line is said twice while there is a choice', () => {
+  const w = table(2); w.go('p1', 'register'); w.do('p1', { type: 'read', id: 'register' }); for (const k of Object.keys(steps)) { const g = goal(w.s); if (g) assert.ok(k === 'out' || story.nudges[g], 'no nudge for: ' + g); for (const n of ['dolores', 'voss']) { const b = npcBrief(w.s)[n]; if (b?.lie) assert.ok(story.lies[n][b.lie], n + ' ' + b.lie); if (b) assert.ok(story.scripted(n, w.s)); } steps[k](w); }
+  for (const e of w.log) { if (e.type === 'lieDead') assert.ok(story.lies[e.npc][e.id], e.id); if (e.type === 'line' && e.npc) assert.ok(story.lines[e.text], e.text); }
+  for (const seat of ['voss', 'dolores', 'nobody']) for (const l of ['held', 'burned']) assert.equal(story.endings[`${seat}_${l}`].length, 2); assert.ok(story.endings.owner);
+  const s = table(2).s, said = []; for (let i = 0; i < 3; i++) said.push(story.scripted('dolores', s, { said })); assert.equal(new Set(said).size, 3);
+});
+test('prompts never carry a secret early, and never the code', () => {
+  const w = table(2); for (const k of ['power', 'dolores', 'ice', 'key13', 'count', 'reveal', 'safe']) { const d = story.promptFor('dolores', w.s), v = story.promptFor('voss', w.s); for (const t of [d, v]) if (t && !w.s.doors.wardrobe) assert.ok(!/brother|sister|second set of books, hid|signed the owner/i.test(t), k + ': ' + t); if (d && !w.s.ledger) assert.ok(!/signed the owner|burned/i.test(d), k); assert.ok(!(d + v).includes(w.s.secret.code.join(''))); steps[k](w); }
+  assert.ok(/brother/.test(story.promptFor('dolores', w.s))); assert.equal(story.promptFor('voss', table(2).s), null);
+});
+test('the cards give nobody the whole answer, and nobody the brother', () => { const c = Object.values(story.cards); for (const t of c) { assert.ok(!/brother|sister/i.test(t)); assert.ok(!(/\b3\b/.test(t) && /\b4\b/.test(t))); } });
 console.log(`\n${passed} passed`);

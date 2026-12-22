@@ -34,7 +34,7 @@ export default {
       update(dt, elapsed, state = {}) {
         const on = !!state.power; if (on !== power) { power = on; dress.power(on); }
         for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA') && held.includes('crankB'));
-        motel.update(dt); dress.update(dt, elapsed, view);
+        if (state.ownerHere) dress.ownerArrives(); motel.update(dt); dress.update(dt, elapsed, view);
       },
     };
   },
