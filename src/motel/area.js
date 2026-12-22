@@ -11,6 +11,8 @@ export const toMotel = (x, z) => ({ x: OFFSET.x - x, z: OFFSET.z - z }); // a ha
 
 const LABEL = { 'office-corridor': 'Corridor door', room10: 'Room 10', room11: 'Room 11', room12: 'Room 12', room13: 'Room 13', laundry: 'Laundry', wardrobe: 'Wardrobe', hatch13: 'Low hatch', hatchLaundry: 'Low hatch', grate: 'Grate', 'fire-exit': 'Fire exit' };
 
+export { documents } from './documents.js';
+
 export default {
   id: 'motel',
   build(ctx) {
@@ -22,7 +24,8 @@ export default {
     let power = null, view = { x: 0, z: 0 };
     return {
       colliders: motel.colliders.map(flip), // door colliders carry .door = id; skip them while that door is open
-      interactables: Object.values(motel.doors).filter((d) => d.id !== 'front').map((d) => ({ id: 'door:' + d.id, label: LABEL[d.id] || d.id, ...toHost(d.x, d.z), r: 1.3 })),
+      interactables: Object.values(motel.doors).filter((d) => d.id !== 'front').map((d) => ({ id: 'door:' + d.id, label: LABEL[d.id] || d.id, ...toHost(d.x, d.z), r: 1.3 }))
+        .concat([{ id: 'read:housekeeping', label: 'Read the housekeeping log', ...toHost(18.4, 4.1), r: 0.9 }]),
       setViewer(x, z) { view = toMotel(x, z); }, // call each frame with the local player's position, so the light pool follows
       areaAt: (x, z) => { const p = toMotel(x, z); return motel.areaAt(p.x, p.z); },
       update(dt, elapsed, state = {}) {

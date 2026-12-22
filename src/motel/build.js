@@ -20,6 +20,8 @@ function noiseTexture(base, spread, { size = 256, lines = null, repeat = 1 } = {
   t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
 }
 const grid = (n, a = 0.35) => (g, s) => { g.strokeStyle = `rgba(0,0,0,${a})`; g.lineWidth = 2; for (let i = 0; i <= n; i++) { const p = (i * s) / n; g.beginPath(); g.moveTo(p, 0); g.lineTo(p, s); g.moveTo(0, p); g.lineTo(s, p); g.stroke(); } };
+// Half-metre carpet squares, light and dark. Room 11 is 14 squares deep, the 13 you are shown is 6, and the hidden part is 8.
+const squares = (g, s) => { g.fillStyle = 'rgba(0,0,0,0.34)'; g.fillRect(0, 0, s / 2, s / 2); g.fillRect(s / 2, s / 2, s / 2, s / 2); grid(2, 0.5)(g, s); };
 const stripes = (n, a = 0.12) => (g, s) => { g.fillStyle = `rgba(0,0,0,${a})`; for (let i = 0; i < n; i += 2) g.fillRect((i * s) / n, 0, s / n, s); };
 
 // office: false leaves out the office shell, for hosts that already have one (Room 13 does).
@@ -36,7 +38,7 @@ export function buildMotel({ office = true, ground = true } = {}) {
   const floorMat = {
     office: std({ map: noiseTexture(0x6f6a63, 0.08, { lines: grid(2), repeat: 0.5 }), roughness: 0.5 }),
     corridor: std({ map: noiseTexture(0x6b2f2a, 0.12, { lines: grid(6, 0.2) }), roughness: 1 }),
-    room11: std({ map: noiseTexture(0x4d4a3c, 0.14), roughness: 1 }), room13: std({ map: noiseTexture(0x43322f, 0.14), roughness: 1 }), decoy13: std({ map: noiseTexture(0x2f2c28, 0.2), roughness: 0.18 }),
+    room11: std({ map: noiseTexture(0x7a6a4c, 0.12, { lines: squares }), roughness: 1 }), room13: std({ map: noiseTexture(0x7a6a4c, 0.12, { lines: squares }), roughness: 1 }), decoy13: std({ map: noiseTexture(0x5e523c, 0.16, { lines: squares }), roughness: 0.3 }),
     ice: std({ map: noiseTexture(0x8f9a97, 0.05, { lines: grid(6) }), roughness: 0.25 }), laundry: std({ map: noiseTexture(0x8f9a97, 0.05, { lines: grid(6) }), roughness: 0.3 }),
     crawl: std({ map: noiseTexture(0x3b342c, 0.2), roughness: 1 }),
   };

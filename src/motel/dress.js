@@ -1,5 +1,6 @@
 // Dressing, light, weather and the power state for the motel.
 import * as THREE from 'three';
+import { documents, paper } from './documents.js';
 
 const std = (color, roughness = 0.7, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
 const glow = (color, k = 2) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) });
@@ -33,6 +34,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   }
   // Corridor: housekeeping cart, wall lights, skirting
   B(1.1, 0.9, 0.55, cream, 18.6, 0.6, 3.5); B(1.0, 0.25, 0.45, linen, 18.6, 1.18, 3.5); B(0.4, 0.7, 0.4, red, 19.4, 0.5, 3.5);
+  B(0.34, 0.015, 0.46, dark, 18.35, 1.33, 3.6); const log = paper(documents.housekeeping, 0.31, 0.42); log.position.set(18.35, 1.345, 3.6); log.rotation.set(-Math.PI / 2, 0, 0); g.add(log); // clipboard on the cart, read from the corridor side
   // Ice room: ice machine and a vending machine
   B(1.2, 1.9, 0.8, steel, 12.9, 0.95, 0.55); B(1.0, 1.9, 0.8, std(0x7b1f2a, 0.4), 15.2, 0.95, 0.55); const vend = add(new THREE.PlaneGeometry(0.75, 1.2), glow(0x9fd8ff, 0.9), 15.2, 1.15, 0.96);
   // Guest rooms, mirrored: bed, headboard, nightstand, TV, wardrobe
@@ -79,8 +81,8 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   for (let i = 0; i < 4; i++) L(0xffb56b, 7, 7, 13 + i * 5.7, 2.3, 4.2, true, 0.9 + i * 0.35);
   L(0x9fd8ff, 7, 6, 15, 1.4, 1.5, true, 0.8); L(0xffa860, 7, 7, 15.6, 1.2, 8.3, true, 1.6); L(0xff7a45, 6, 7, 27.4, 1.1, 11.0, false); L(0xcfe6e0, 12, 8, 31, 2.4, 8.6, true, 2.0); L(0xc98a48, 5, 6, 27, 0.9, 13.0, false);
   L(0xff3b6b, 60, 24, 14.5, 7.3, -11.5, true, 2.4); L(0xffd9a0, 12, 9, 3, 2.7, -2, true, 0.3); L(0xffd2a0, 45, 20, 20, 5.5, 22, false);
-  L(0xffc27a, 16, 7, 22.7, 1.6, 10.6, false); L(0x7fb2d8, 6, 5, 25.2, 1.1, 9.1, false); L(0xffd9a0, 26, 16, 26, 2.6, 15.2, true, 2.2); L(0xff3b6b, 30, 20, 12.0, 6.6, -9.0, true, 2.4);
-  L(0xbfd0c8, 6, 6, 24.7, 2.3, 6.8, true, 1.9);
+  L(0xffc27a, 16, 7, 22.7, 1.6, 10.6, false); L(0x7fb2d8, 2.5, 4.5, 25.2, 1.5, 8.62, false); L(0xffd9a0, 26, 16, 26, 2.6, 15.2, true, 2.2); L(0xff3b6b, 30, 20, 12.0, 6.6, -9.0, true, 2.4);
+  L(0xffd9a0, 5, 3.5, 18.4, 2.2, 3.9, true, 1.2); L(0xbfd0c8, 11, 7, 24.7, 2.3, 6.8, true, 1.9);
   const head = new THREE.SpotLight(0xfff5e0, 26, 34, 0.42, 0.7, 1.4); head.position.set(-1.6, 0.8, -6.2); head.target.position.set(1.5, 0.9, 2); if (forecourt) g.add(head, head.target);
   const shades = (office ? [[6.4, 5.0], [2.2, 5.6]] : []).map(([x, z]) => { add(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6), dark, x, 2.5, z); return add(new THREE.SphereGeometry(0.09, 16, 12), glow(0xffc98a, 2.2), x, 2.2, z); });
   const tubes = [0, 1, 2, 3].map((i) => B(1.0, 0.05, 0.14, glow(0xffc98a, 1.5), 13 + i * 5.7, 2.67, 4.2));
