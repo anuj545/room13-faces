@@ -14,6 +14,7 @@ const LABEL = { 'office-corridor': 'Corridor door', room10: 'Room 10', room11: '
 
 export { documents, iceNote, registerThirteen, booksDoc, paper } from './documents.js';
 export { loadActor, revealShot, sampleShot, vossCloseUp, atTheCar } from './actors.js'; // add actor.root to ctx.root: actors stand in motel coordinates
+export { createOwnerSweep } from './sweep.js';
 export { loadMoves, addMoves } from './moves.js';
 export { createSound } from './sound.js';
 
@@ -33,6 +34,8 @@ export default {
       interactables: Object.values(motel.doors).filter((d) => d.id !== 'front').map((d) => ({ id: 'door:' + d.id, label: LABEL[d.id] || d.id, ...toHost(d.x, d.z), r: 1.3 }))
         .concat([{ id: 'read:housekeeping', label: 'Read the housekeeping log', ...toHost(18.4, 4.1), r: 0.9 }, { id: 'read:iceLabel', label: 'Read the note on the ice machine', ...toHost(12.9, 1.5), r: 1.0 }]),
       setViewer(x, z) { view = toMotel(x, z); }, // call each frame with the local player's position, so the light pool follows
+      // True where a standing player would go through the ceiling: crouch for them, do not wait for a key.
+      needsCrouch(x, z) { const p = toMotel(x, z); return motel.areaAt(p.x, p.z)?.id === 'crawl' || Object.values(motel.doors).some((d) => d.kind === 'hatch' && d.open && Math.hypot(d.x - p.x, d.z - p.z) < 0.9); },
       areaAt: (x, z) => { const p = toMotel(x, z); return motel.areaAt(p.x, p.z); },
       update(dt, elapsed, state = {}) {
         const on = !!state.power; if (on !== power) { power = on; dress.power(on); }

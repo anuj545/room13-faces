@@ -42,10 +42,11 @@ export const lines = { // sent by the rules as { type: 'line', text: id }
   on_empty13: ['Told you. Storage.'],
   on_short: ['Old building. Nothing in it is square.'],
   on_ice: ['I put that key in there myself. I don\'t want anybody sleeping next door to him. To it.'],
-  ledger_out: ['That has my name in it. I signed what I was handed, for years. He\'d take it to the state, and he\'s my own brother. There\'s matches on the counter, hon.'], // when the safe opens: nobody can miss who they are to each other, or that burning is possible
+  ledger_out: ['That has my name in it. I signed what I was handed, for years. Mark would take it to the state, and he\'s my own brother. Matches are on the counter, hon.'], // when the safe opens: nobody can miss who they are to each other, or that burning is possible
   // At the car, each argues for the other. The rules send atTheCar first: bring both of them out into the rain.
-  voss_at_car: ['Take the book. If there is one seat, it is hers. She only ever signed because I was at school and it paid for it.'],
-  dolores_at_car: ['Don\'t you listen to him. He can\'t go back in that wall. Take him, and burn that thing before he talks you out of it.'],
+  voss_at_car: ['Take the book. If there is one seat, it is hers. She only signed because I was at school, and her signing paid for it.'],
+  voss_at_car_burned: ['So it is gone. Then there is nothing to keep her here. The seat is hers.'],
+  dolores_at_car: ['Don\'t you listen to him. He can\'t go back in that wall. Take him. And if that book is still in your hands, burn it before he talks you out of it.'],
   where_he_wrote_it: ['That is what he banked. What he wrote down is in her register, out front. The night takings. Take one from the other, oldest first.'], // Voss, the first time somebody reads the wall
   voss_on_slips: ['What he banked. Now find what he wrote. Her register, night takings.'],
   voss_on_register: ['That is his version. Hold it up against my wall.'],

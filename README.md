@@ -125,3 +125,9 @@ This is a blockout for judging space, light and flow. It has no puzzles or netwo
 | Back lot | 565 | 215 |
 
 It relies on `setViewer(x, z)` being called each frame. Give anything of yours that moves inside the motel `userData.dynamic = true` before calling `furnish()`.
+
+### The owner's headlights in an office with no window
+
+`src/motel/sweep.js`: `createOwnerSweep(group, { front, back })` needs no window and no blinds in the model, the light carries them. `front` and `back` are the z of the front and back walls. Call `start()` on `ownerArrives` and multiply the office lights by what `update(dt)` returns. The player has to cast shadows. `media/owner-arrives.mp4` shows it.
+
+`area.needsCrouch(x, z)` says when to crouch a player automatically: in the crawlspace and at an open hatch.
