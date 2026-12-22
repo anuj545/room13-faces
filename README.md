@@ -111,3 +111,17 @@ This is a blockout for judging space, light and flow. It has no puzzles or netwo
 - `public/props.glb` (3.5 MB, one file) and `src/motel/furniture.js`. In the area module, call `area.furnish()` once after `build`. Do not await it: the plain stand-ins show until it has loaded, then hide.
 - Models are from Poly Haven (polyhaven.com), CC0. `tools/pack_props.py` rebuilds the file from their glTF downloads. The beds and bedside lamps are made in code.
 - `vossCloseUp` in `actors.js` frames Voss for a conversation.
+
+### Drawing cost
+
+`furnish()` also merges everything that never moves (`src/motel/batch.js`) and hides furniture in rooms you cannot see into. Draw calls per frame, shadows included, measured at 1280 x 720 on the test page:
+
+| View | Before | After |
+|---|---|---|
+| Office | 1488 | 542 |
+| Corridor | 1192 | 389 |
+| Room 11 | 775 | 279 |
+| Room 13 | 1207 | 332 |
+| Back lot | 565 | 215 |
+
+It relies on `setViewer(x, z)` being called each frame. Give anything of yours that moves inside the motel `userData.dynamic = true` before calling `furnish()`.

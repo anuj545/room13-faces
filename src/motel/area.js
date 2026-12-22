@@ -27,7 +27,7 @@ export default {
     const flip = (c) => ({ minX: OFFSET.x - c.x2, maxX: OFFSET.x - c.x1, minZ: OFFSET.z - c.z2, maxZ: OFFSET.z - c.z1, minY: c.y1, maxY: c.y2, door: c.door });
     let power = null, view = { x: 0, z: 0 };
     return {
-      furnish: (opts) => furnish(dress, opts), // call once, not awaited: real furniture replaces the stand-ins when it has loaded
+      furnish: (opts) => furnish(dress, { motel, ...opts }), // call once, not awaited: real furniture replaces the stand-ins when it has loaded
       occluders: motel.occluders.concat(dress.occluders), // meshes the camera must not pass through
       colliders: motel.colliders.map(flip), // door colliders carry .door = id; skip them while that door is open
       interactables: Object.values(motel.doors).filter((d) => d.id !== 'front').map((d) => ({ id: 'door:' + d.id, label: LABEL[d.id] || d.id, ...toHost(d.x, d.z), r: 1.3 }))
@@ -37,7 +37,7 @@ export default {
       update(dt, elapsed, state = {}) {
         const on = !!state.power; if (on !== power) { power = on; dress.power(on); }
         for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA') && held.includes('crankB'));
-        if (state.ownerHere) dress.ownerArrives(); motel.update(dt); dress.update(dt, elapsed, view);
+        if (state.ownerHere) dress.ownerArrives(); motel.update(dt); dress.update(dt, elapsed, view); dress.batch?.show(motel.areaAt(view.x, view.z)?.id, (id) => motel.doors[id].t > 0.02 || motel.doors[id].open);
       },
     };
   },

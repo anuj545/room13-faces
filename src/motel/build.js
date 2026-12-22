@@ -85,7 +85,7 @@ export function buildMotel({ office = true, ground = true } = {}) {
       if (o.kind === 'window') { collide(a, b, 0, top); piece(a, b, o.sill, top, glass, 0.02).castShadow = false; }
       if (o.kind === 'door' || o.kind === 'hatch') {
         piece(a - 0.05, a, 0, top, frameMat, T + 0.06); piece(b, b + 0.05, 0, top, frameMat, T + 0.06);
-        const pivot = new THREE.Group(); // hinge on the start side
+        const pivot = new THREE.Group(); pivot.userData.dynamic = true; // hinge on the start side
         pivot.position.set(alongX ? x1 + a : x1, 0, alongX ? z1 : z1 + a); if (!alongX) pivot.rotation.y = -Math.PI / 2;
         const leaf = new THREE.Mesh(new THREE.BoxGeometry(o.w, o.h, 0.05), o.kind === 'hatch' ? frameMat : doorMat);
         leaf.position.set(o.w / 2, o.h / 2 + 0.01, 0); leaf.castShadow = leaf.receiveShadow = true; pivot.add(leaf); occluders.push(leaf);

@@ -75,7 +75,7 @@ const OPENINGS = {
   owner: ['That is his car. Go. Out the back, hon, and do not stop.', 'He\'s home early. Tell me what you want to be true by morning.'],
 };
 export function opening(npc, s, said = []) {
-  if (npc === 'voss') return s.ledger ? 'You have it. Good. Do not put it down.' : 'Talk quickly.';
+  if (npc === 'voss') return pick(s.ledger ? ['That is the one he hides. Do not let her near a match.', 'That book is older than your career. Think carefully about what you do with it.'] : ['Three weeks, and you are the first face that is not hers. Is she all right?', 'Night audit. Nobody else was going to do it. Talk quickly.'], said);
   const stage = s.ownerHere ? 'owner' : s.ledger ? 'ledger' : s.doors.wardrobe ? 'wardrobe' : s.doors.room13 ? 'room13' : s.items.key13 ? 'evidence' : s.doors['office-corridor'] ? 'corridor' : 'start'; return pick(OPENINGS[stage], said);
 }
 // The [E] prompt for a spot, or null while showing it would give the game away.

@@ -35,7 +35,7 @@ const ready = new GLTFLoader().loadAsync('/characters/player.glb').then((g) => {
 });
 function play(n) { const a = acts[n]; if (!a || a === cur) return; a.reset().fadeIn(0.2).play(); cur?.fadeOut(0.2); cur = a; }
 
-const furnished = furnish(dress);
+const furnished = furnish(dress, { motel });
 let voss; const cast = loadActor('voss').then((v) => { voss = v; scene.add(v.root); });
 let snd, stride = 0; const wake = () => { if (!snd) { const c = new AudioContext(); snd = createSound(c); } };
 addEventListener('pointerdown', wake); addEventListener('keydown', wake);
@@ -72,7 +72,7 @@ function step(dt, snap) {
   }
   if (busy > 0) busy = moving ? 0 : busy - dt; // knock, listen and try play once and stop when you walk off
   play(busy > 0 ? once : crouched() ? 'crouch_idle' : moving ? (run ? 'run' : 'walk') : 'idle'); mixer?.update(dt); voss?.update(dt); motel.update(dt);
-  if (snd) { snd.setArea(here?.id); snd.setPower(dress.isOn()); snd.update(dt); if (moving) { stride += dt * (run ? 2.9 : 1.75); if (stride > 1) { stride = 0; snd.footstep(run); } } } dress.update(dt, time, player.position); if (cut >= 0) { player.visible = false; cut += dt; if (!sampleShot(revealShot, cut, camera)) { cut = -1; player.visible = true; camera.fov = 55; camera.updateProjectionMatrix(); } } else placeCamera(snap, dt);
+  if (snd) { snd.setArea(here?.id); snd.setPower(dress.isOn()); snd.update(dt); if (moving) { stride += dt * (run ? 2.9 : 1.75); if (stride > 1) { stride = 0; snd.footstep(run); } } } dress.update(dt, time, player.position); dress.batch?.show(here?.id, (id) => motel.doors[id].t > 0.02 || motel.doors[id].open); if (cut >= 0) { player.visible = false; cut += dt; if (!sampleShot(revealShot, cut, camera)) { cut = -1; player.visible = true; camera.fov = 55; camera.updateProjectionMatrix(); } } else placeCamera(snap, dt);
   $('area').textContent = here?.name || ''; const d = nearDoor(); $('use').hidden = !d; if (d) $('use').textContent = d.dead ? 'Locked' : (d.open ? 'E close' : 'E open');
 }
 const render = () => composer.render();

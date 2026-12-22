@@ -2,6 +2,7 @@
 //   await furnish(dress);   // props.glb loads in the background, the stand-ins hide when it arrives
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { batchStatic } from './batch.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
 const Q = Math.PI / 2;
@@ -42,7 +43,7 @@ function bedsideLamp(x, y, z, on) {
   const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.14, 0.18, 28, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(on).multiplyScalar(1.15), side: THREE.DoubleSide })); shade.position.y = 0.32; g.add(base, shade); g.position.set(x, y, z); return g;
 }
 
-export async function furnish(dress, { url = '/props.glb', loader = new GLTFLoader() } = {}) {
+export async function furnish(dress, { url = '/props.glb', loader = new GLTFLoader(), motel = null } = {}) {
   const gltf = await loader.loadAsync(url), kit = {}; for (const o of [...gltf.scene.children]) kit[o.name.replace(/^prop_/, '')] = o;
   const g = new THREE.Group(); g.name = 'furniture';
   for (const [name, x, y, z, turn, k] of PLACE) {
@@ -55,5 +56,6 @@ export async function furnish(dress, { url = '/props.glb', loader = new GLTFLoad
   g.add(bedsideLamp(15.46, 0.59, 8.42, 0xffa860), bedsideLamp(27.55, 0.59, 11.0, 0xff7a45));
   for (const m of dress.swap) m.visible = false; dress.group.add(g);
   dress.tv.position.set(25.185, 0.915, 8.962); dress.tv.scale.set(0.37, 0.5, 1); // static on the set in 13
+  if (motel) dress.batch = batchStatic(dress.group.parent, [motel.root, dress.group], motel.areaAt, dress.group); // motel: from buildMotel, or the area module passes it
   return g;
 }
