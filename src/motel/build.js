@@ -100,7 +100,7 @@ export function buildMotel({ office = true, ground = true } = {}) {
       const ease = o.kind === 'door' ? 0.12 : 0; // shoulders brush the frame instead of catching on it
       occluders.push(piece(cur, a, 0, h)); collide(cur - eased, a - ease, 0, h); trim(cur, a);
       occluders.push(piece(a, b, top, h)); occluders.push(piece(a, b, 0, o.sill)); collide(a, b, top, h);
-      if (o.kind === 'window') { collide(a, b, 0, top); const pane = piece(a, b, o.sill, top, glass, 0.02); if (pane) { pane.castShadow = false; occluders.push(pane); } } // the camera stays indoors
+      if (o.kind === 'window') { if (o.sill >= 0.98) trim(a, b); collide(a, b, 0, top); const pane = piece(a, b, o.sill, top, glass, 0.02); if (pane) { pane.castShadow = false; occluders.push(pane); } } // the camera stays indoors
       if (o.kind === 'door' || o.kind === 'hatch') {
         piece(a - 0.06, a + 0.015, 0, top + 0.06, frameMat, T + 0.1); piece(b - 0.015, b + 0.06, 0, top + 0.06, frameMat, T + 0.1); piece(a + 0.015, b - 0.015, top - 0.012, top + 0.06, frameMat, T + 0.1); // laps round the end of the wall: frame and wallpaper must never share a face, or they flicker
         const pivot = new THREE.Group(); pivot.userData.dynamic = true; // hinge on the start side
