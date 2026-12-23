@@ -12,7 +12,7 @@ argv = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 if len(argv) < 2:
     raise SystemExit("usage: -- <avatar.fbx> <out.glb> [anim.fbx ...]")
 avatar_fbx, out_glb, anim_fbxs = argv[0], argv[1], argv[2:]
-TEX_MAX = 1024
+TEX_MAX = int(os.environ.get('TEX_MAX', 1024)); JPEG_Q = int(os.environ.get('JPEG_Q', 85))
 
 # Fresh scene
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -159,7 +159,7 @@ bpy.ops.export_scene.gltf(
     filepath=out_glb, export_format='GLB', export_apply=True,
     export_skins=True, export_morph=True, export_morph_normal=False,
     export_animations=True, export_animation_mode='NLA_TRACKS' if 'export_animation_mode' in bpy.ops.export_scene.gltf.get_rna_type().properties.keys() else 'ACTIONS',
-    export_image_format='JPEG', export_jpeg_quality=85,
+    export_image_format='JPEG', export_jpeg_quality=JPEG_Q,
     export_yup=True, export_texcoords=True, export_normals=True, export_materials='EXPORT',
 )
 print("wrote", out_glb, "actions:", [a.name for a in all_actions])

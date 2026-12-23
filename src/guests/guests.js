@@ -1,14 +1,14 @@
 // Who you can be. `body` is the number in /models/rocketbox-v<body>.glb. The order is the order in the lobby.
 // Eight guests for four seats, so the last person in still has a choice. No imports, so the server can use this file too.
 export const GUESTS = [
-  { body: 7, id: 'trucker', name: 'The Trucker', line: 'Eleven hours in, and the road closed behind you.', height: 1.79 },
-  { body: 0, id: 'student', name: 'The Student', line: 'Driving home for the holidays. You took the scenic road.', height: 1.68 },
-  { body: 3, id: 'photographer', name: 'The Photographer', line: 'You notice when something has been moved.', height: 1.75 },
-  { body: 4, id: 'nurse', name: 'The Nurse', line: 'Off a double shift. You can tell when people are lying.', height: 1.68 },
-  { body: 2, id: 'writer', name: 'The Writer', line: 'You wanted somewhere nobody would look for you.', height: 1.78 },
-  { body: 6, id: 'captain', name: 'The Captain', line: 'They cancelled your flight, and then the hotel.', height: 1.72 },
-  { body: 5, id: 'logger', name: 'The Logger', line: 'You know what a chained door sounds like.', height: 1.81 },
-  { body: 1, id: 'teacher', name: 'The Teacher', line: 'You have heard every excuse there is.', height: 1.7 },
+  { body: 2, id: 'marcus', name: 'Marcus', line: 'Driving through the night to surprise somebody. Not like this.', height: 1.8 },
+  { body: 0, id: 'claire', name: 'Claire', line: 'You notice when something has been moved.', height: 1.7 },
+  { body: 6, id: 'eli', name: 'Eli', line: 'Out of battery, out of petrol, nearly out of jokes.', height: 1.79 },
+  { body: 4, id: 'simone', name: 'Simone', line: 'You can tell when people are lying. It is most of your job.', height: 1.72 },
+  { body: 3, id: 'daniel', name: 'Daniel', line: 'You only stopped for one night. You always say that.', height: 1.77 },
+  { body: 5, id: 'jess', name: 'Jess', line: 'You took the scenic road. It was not scenic.', height: 1.69 },
+  { body: 7, id: 'kai', name: 'Kai', line: 'You have taken apart every lock you ever owned.', height: 1.76 },
+  { body: 1, id: 'anna', name: 'Anna', line: 'You came here to be left alone.', height: 1.67 },
 ];
 const known = new Set(GUESTS.map((g) => g.body));
 

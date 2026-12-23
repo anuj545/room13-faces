@@ -37,7 +37,7 @@ export function createGuestPicker({ onPick = () => {}, models = '/models/rocketb
   for (const a of el.querySelectorAll('.gp-arrow')) a.addEventListener('click', () => go(at + Number(a.dataset.d)));
 
   // The figure. One small renderer that only runs while the lobby is up.
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.05; stage.prepend(renderer.domElement);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 2)); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.4; stage.prepend(renderer.domElement);
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(24, 1, 0.1, 20), turn = new THREE.Group(); scene.add(turn); cam.position.set(0, 1.12, 5.15); cam.lookAt(0, 0.9, 0);
   scene.add(new THREE.HemisphereLight(0x9aa0b4, 0x3a281c, 1.5)); const light = (c, i, x, y, z) => { const l = new THREE.DirectionalLight(c, i); l.position.set(x, y, z); scene.add(l); }; light(0xffdcb4, 3, 1.2, 2.4, 3.6); light(0xff4f6d, 2.2, -3, 1.8, -2.2); light(0x6f9bff, 1.1, 3, 1.5, -2.5);
   const pool = document.createElement('canvas'); pool.width = pool.height = 128; { const c = pool.getContext('2d'), r = c.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,196,130,.5)'); r.addColorStop(0.35, 'rgba(190,120,70,.22)'); r.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = r; c.fillRect(0, 0, 128, 128); }
@@ -46,7 +46,7 @@ export function createGuestPicker({ onPick = () => {}, models = '/models/rocketb
   const load = (g) => { if (!loaded.has(g.body)) loaded.set(g.body, loader.loadAsync(`${models}${g.body}.glb`).then((gl) => {
     const o = gl.scene, holder = new THREE.Group(), mixer = new THREE.AnimationMixer(o), idle = gl.animations.find((a) => /idle/i.test(a.name)), mats = new Set();
     if (idle) { mixer.clipAction(idle).play(); mixer.setTime(0); } o.updateMatrixWorld(true); const box = new THREE.Box3(), b = new THREE.Box3();
-    o.traverse((m) => { if (!m.isMesh) return; m.frustumCulled = false; if (m.isSkinnedMesh) { m.computeBoundingBox(); box.union(b.copy(m.boundingBox).applyMatrix4(m.matrixWorld)); } for (const t of [].concat(m.material)) { t.metalness = 0; t.roughness = Math.max(t.roughness, 0.7); if (t.transparent) { t.transparent = false; t.alphaTest = 0.45; t.depthWrite = true; t.side = THREE.DoubleSide; } mats.add(t); } });
+    o.traverse((m) => { if (!m.isMesh) return; m.frustumCulled = false; if (m.isSkinnedMesh) { m.computeBoundingBox(); box.union(b.copy(m.boundingBox).applyMatrix4(m.matrixWorld)); } for (const t of [].concat(m.material)) {  mats.add(t); } });
     const k = g.height / Math.max(box.max.y - box.min.y, 0.001); holder.add(o); holder.scale.setScalar(k); holder.position.set(-k * (box.min.x + box.max.x) / 2, -k * box.min.y, -k * (box.min.z + box.max.z) / 2); return { holder, mixer, mats };
   })); return loaded.get(g.body); };
   const dim = (v) => { for (const t of figure.mats) t.color.setScalar(v ? 0.22 : 1); };

@@ -1,13 +1,14 @@
 # Choosing a guest
 
-Eight guests, picked in the lobby. Nobody can take one that is already taken. Try it with two pretend players: `npx vite`, then `/guests.html`. It needs the game's own `rocketbox-v0..v3.glb` in `public/models` too.
+Eight guests, picked in the lobby. Nobody can take one that is already taken. Try it with two pretend players: `npx vite`, then `/guests.html`.
 
 | File | What it is |
 | --- | --- |
 | `src/guests/guests.js` | The list (body number, name, line, height) and the two server rules. No imports, so the server can use it. |
 | `src/guests/picker.js` | The lobby panel: turning figure, name, line, eight portraits. |
-| `public/models/rocketbox-v4..v7.glb` | Four new bodies. Same rig, clip names (`idle`, `walk`, `run`, `talk`) and folder as v0 to v3, about 1.6 MB each. |
-| `public/guests/*.jpg` | The portraits, 6 to 9 KB each. |
+| `public/models/rocketbox-v0..v7.glb` | Eight ordinary people in everyday clothes. They replace all the earlier bodies, on the same rig, with the same names, clips (`idle`, `walk`, `run`, `talk`) and folder. About 2 MB each. Skin and clothes are twice as sharp as before. |
+| `public/guests/*.jpg` | The portraits, 6 to 9 KB each. The eight names changed too, so remove the old files. |
+| `tools/rocketbox_to_glb.py`, `tools/finish_guest.py` | How the bodies were made. |
 
 ## Server
 
@@ -32,5 +33,7 @@ Eight guests, picked in the lobby. Nobody can take one that is already taken. Tr
 3. Choose the body from `player.body`, not `colorIndex`, for the other players and for your own. Your own is now set when the game starts, not at `welcome`, because it can change in the lobby.
 
 The private cards (The Auditor, The Witness and so on) are separate from this and do not change.
+
+Browsers may keep the old bodies, because the file names are the same. Load them with `?v=2` on the end.
 
 Bodies are from Microsoft Rocketbox, MIT licence.
