@@ -7,12 +7,14 @@ export const areas = [
   { id: 'office',    name: 'Office',      act: 1, rect: [0, 0, 10, 8] },
   { id: 'corridor',  name: 'Corridor',    act: 2, rect: [10, 3, 34, 5.4] },
   { id: 'ice',       name: 'Ice room',    act: 2, rect: [12, 0, 16, 3] },
+  { id: 'room12',    name: 'Room 12',     act: 3, rect: [23.5, 0, 32, 3] },      // sealed for years. Shut until the rules say doors.room12
+  { id: 'duct',      name: 'Service crawl', act: 3, height: 1.25, rect: [16, 1.8, 23.5, 2.88] }, // from the ice room, behind Room 10, into 12
   { id: 'room11',    name: 'Room 11',     act: 2, rect: [15, 5.4, 21.5, 12.4] },
   { id: 'decoy13',   name: 'Room 13',     act: 2, rect: [21.5, 5.4, 28, 8.4] },   // what the corridor door shows: a dead store room
   { id: 'room13',    name: 'Room 13, behind the wall', act: 4, rect: [21.5, 8.4, 28, 12.4] }, // the real one
   { id: 'laundry',   name: 'Laundry',     act: 3, rect: [28, 5.4, 34, 12.4] },
   { id: 'crawl',     name: 'Crawlspace',  act: 3, height: 1.25, rect: [21.5, 12.4, 34, 13.6] },
-  { id: 'lot',       name: 'Back lot',    act: 5, outdoor: true, rect: [8, 13.7, 44, 34] },
+  { id: 'lot',       name: 'Back lot',    act: 5, outdoor: true, rect: [8, 11.2, 44, 34] },
 ];
 
 // Openings along a wall: at = metres from the wall start to the opening centre.
@@ -20,7 +22,8 @@ export const areas = [
 const door = (id, at, o = {}) => ({ id, at, w: 1.0, h: 2.1, sill: 0, kind: 'door', ...o });
 const win = (at, w = 2.2, o = {}) => ({ at, w, h: 1.3, sill: 0.9, kind: 'window', ...o });
 
-// Walls: [x1, z1, x2, z2, openings, material, outside]
+// Walls: [x1, z1, x2, z2, openings, material, outside, linings]
+// linings: what the far side of a shared wall is covered in, so the corridor's wallpaper stops at the corridor
 // outside: which side faces the weather (+1 is +z or +x), over which stretches, and from what height
 export const walls = [
   // office shell
@@ -28,9 +31,12 @@ export const walls = [
   [0, 0, 0, 8, [], 'plaster', { side: -1 }],
   [0, 8, 10, 8, [], 'plaster', { side: 1 }],
   [10, 0, 10, 8, [door('office-corridor', 4.2)], 'plaster', { side: 1, ranges: [[0, 3], [5.4, 8]] }],
-  // corridor north side, with the ice room and two dressed, dead doors
-  [10, 3, 34, 3, [{ at: 4, w: 1.4, h: 2.2, sill: 0, kind: 'gap' }, door('room10', 11, { dead: true }), door('room12', 17, { dead: true })], 'corridor', { side: -1, ranges: [[0, 2], [6, 24]] }, [{ side: -1, from: 2, to: 6, mat: 'tile' }]],
-  [12, 0, 12, 3, [], 'tile', { side: -1 }], [16, 0, 16, 3, [], 'tile', { side: 1 }], [12, 0, 16, 0, [win(2, 1.0, { sill: 1.4, h: 0.6 })], 'tile', { side: -1 }],
+  // corridor north side, with the ice room and Room 10's dead door and Room 12
+  [10, 3, 34, 3, [{ at: 4, w: 2.0, h: 2.2, sill: 0, kind: 'gap' }, door('room10', 11, { dead: true }), door('room12', 17)], 'corridor', { side: -1, ranges: [[0, 2], [22, 24]] }, [{ side: -1, from: 2, to: 6, mat: 'tile' }, { side: -1, from: 13.5, to: 22, mat: 'room' }]],
+  // room 12, behind its door on the north side: one window, boarded from the inside
+  [16, 0, 23.5, 0, [], 'plaster', { side: -1 }], [16, 1.8, 23.5, 1.8, [], 'block'], [16, 2.88, 23.5, 2.88, [], 'block'],
+  [23.5, 0, 23.5, 3, [{ id: 'hatch12', panel: true, at: 2.35, w: 0.9, h: 0.95, sill: 0, kind: 'hatch' }], 'room'], [32, 0, 32, 3, [], 'room', { side: 1 }], [23.5, 0, 32, 0, [win(4.3, 1.5)], 'room', { side: -1 }],
+  [12, 0, 12, 3, [], 'tile', { side: -1 }], [16, 0, 16, 3, [{ id: 'hatchIce', panel: true, at: 2.35, w: 0.9, h: 0.95, sill: 0, kind: 'hatch' }], 'tile'], [12, 0, 16, 0, [win(2, 1.0, { sill: 1.4, h: 0.6 })], 'tile', { side: -1 }],
   // corridor south side
   [10, 5.4, 34, 5.4, [door('room11', 7), door('room13', 15.5), door('laundry', 21)], 'corridor', { side: 1, ranges: [[0, 5]] }, [{ side: 1, from: 5, to: 18, mat: 'room' }, { side: 1, from: 18, to: 24, mat: 'tile' }]],
   [34, 3, 34, 5.4, [door('fire-exit', 1.2, { dead: true })], 'corridor', { side: 1 }],

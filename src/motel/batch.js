@@ -14,7 +14,7 @@ function plain(geo) { // only position, normal, uv, all indexed, so any two can 
 }
 
 // Which rooms can be seen from which: through an open door, or a window that is always there.
-const LINKS = [['office', 'corridor', 'office-corridor'], ['office', 'forecourt', null], ['corridor', 'ice', null], ['ice', 'forecourt', null], ['corridor', 'room11', 'room11'], ['corridor', 'decoy13', 'room13'], ['corridor', 'laundry', 'laundry'], ['room11', 'room13', 'wardrobe'], ['room11', 'lot', null], ['room13', 'crawl', 'hatch13'], ['laundry', 'crawl', 'hatchLaundry'], ['laundry', 'lot', null], ['crawl', 'lot', 'grate'], ['forecourt', 'lot', null]];
+const LINKS = [['office', 'corridor', 'office-corridor'], ['office', 'forecourt', null], ['corridor', 'ice', null], ['ice', 'forecourt', null], ['corridor', 'room11', 'room11'], ['corridor', 'room12', 'room12'], ['ice', 'duct', 'hatchIce'], ['duct', 'room12', 'hatch12'], ['corridor', 'decoy13', 'room13'], ['corridor', 'laundry', 'laundry'], ['room11', 'room13', 'wardrobe'], ['room11', 'lot', null], ['room13', 'crawl', 'hatch13'], ['laundry', 'crawl', 'hatchLaundry'], ['laundry', 'lot', null], ['crawl', 'lot', 'grate'], ['forecourt', 'lot', null]];
 // Three steps, so the reveal still finds Room 13 furnished for a player standing in the front half of it.
 export function visibleAreas(from, isOpen, steps = 3) { const seen = new Set([from || 'lot']); for (let i = 0; i < steps; i++) for (const a of [...seen]) for (const [p, q, d] of LINKS) if ((p === a || q === a) && (!d || isOpen(d))) seen.add(p === a ? q : p); return seen; }
 
