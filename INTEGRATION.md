@@ -1,0 +1,54 @@
+# Wiring list for the game client and server
+
+Everything here is in this repository and tested on its own. In order of what a player notices most.
+
+## 1. Voices
+
+**Scripted lines** are recorded in `public/voice`. Copy the folder and use `src/motel/voices.js`:
+
+```js
+const voices = await createVoices(audioContext, { onSpeak: (on) => sound.setVolume(on ? 0.5 : 0.8) });
+const line = voices.say(npc, text, { how, url, lips }) || oldBrowserSpeech(npc, text);
+```
+
+| When | how |
+|---|---|
+| Face to face | `room` |
+| The tape | `phone`, with `voices.sayAll('owner', tape, { how: 'phone' })` |
+| Voss before the wardrobe opens (`muffled`) | `wall` |
+| Pleas at the car | `rain` |
+| A line event with its own `how` | that one |
+
+**Live replies** are spoken on the server, in the same voices. Once: `sh voice/setup.sh` (downloads 326 MB from Hugging Face, Apache 2.0, checksum checked). Then:
+
+```js
+import { createVoice, createVoiceStore } from './voice/voice.mjs';
+const store = createVoiceStore(await createVoice());
+// sending a reply:   { npc, text, voice: store.add(npc, text) }     the browser passes voice as url
+// in the http handler, before the static files:   if (await store.handle(req, res)) return;
+```
+
+A reply takes under a second to make on an M-series Mac. Never let the browser send text to be spoken.
+
+## 2. Ring a room (`createGame(players, { phones: true })`)
+
+- Spots `phone` (host -5.4, 0.7, beside the wall phone) and `cord` (in 13). Labels from `spotLabel`: null means show nothing.
+- At `phone`, keys 1 to 5 send `{ type: 'ring', n }`. At `cord`, E sends `{ type: 'read', id: 'cord' }`; show `cordNote`.
+- Event `ring`: `area.ring(line, seconds)` blinks the lamp. Play the `phone` sound at `x, z` in 3D. Each player sees only their own line in `heard[playerId]`.
+- Line events can carry `only` (one player) or `except` (everybody else), and `caption`: show the caption in place of the words. Send them that way from the server. The caller hears Voss on the line, the player in 13 hears him through the wall.
+
+## 3. The dryer (`{ dryer: true }`)
+
+- Spot `dryer`: E held sends `{ type: 'hold', id: 'dryer' }`, released sends `release`.
+- `state.drum` is the seconds of noise left. `sound.setDrum(state.drum > 0)`; the machine turns by itself from `area.update`.
+- Event `noise`: play `grate`, flash the clock, take the time from `state.t0`.
+
+Do not turn a switch on until its spots work, or players will be stuck.
+
+## 4. Still waiting
+
+- `opening(npc, state, said)` as the first line whenever a conversation opens.
+- `area.needsCrouch(x, z)`: crouch for the player.
+- `createArrival`: the 14 second opening. `createOwnerSweep`: headlights through the blinds.
+- `useDoor` with `wardrobe` in Room 11: the server refuses and returns a line. Show it.
+- Camera: closer than 1.2 m to your own body, fade the body and move 0.5 m over the shoulder.
