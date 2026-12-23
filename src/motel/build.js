@@ -68,7 +68,7 @@ export function buildMotel({ office = true, ground = true } = {}) {
   const isShell = (w) => w[0] <= 10 && w[2] <= 10 && w[1] <= 8 && w[3] <= 8;
   for (const wall of walls) {
     if (!office && isShell(wall) && !wall[4].some((o) => o.id === 'office-corridor')) continue;
-    const [x1, z1, x2, z2, all, matName, outside] = wall; const hostWall = !office && isShell(wall); // the host cuts this wall; we only hang the door
+    const [x1, z1, x2, z2, all, matName, outside, linings] = wall; const hostWall = !office && isShell(wall); // the host cuts this wall; we only hang the door
     const openings = all;
     const alongX = z1 === z2; const len = Math.abs(alongX ? x2 - x1 : z2 - z1);
     const h = matName === 'block' ? 1.3 : H + 0.06; const mat = wallMat[matName];
@@ -81,6 +81,11 @@ export function buildMotel({ office = true, ground = true } = {}) {
       const off = outside.side * (T / 2 + 0.035), clad = (a, b, y1, y2, m) => { if (b - a < 0.02 || y2 - y1 < 0.02) return; const c = (a + b) / 2, k = alongX ? box(b - a, y2 - y1, 0.02, m, x1 + c, (y1 + y2) / 2, z1 + off) : box(0.02, y2 - y1, b - a, m, x1 + off, (y1 + y2) / 2, z1 + c); k.castShadow = false; };
       const strip = (a, b, y1, y2) => { const f = Math.max(y1, outside.from || 0); clad(a, b, f, Math.min(y2, 0.95), tealMat); clad(a, b, Math.max(f, 0.95), y2, stuccoMat); };
       for (const [r1, r2] of outside.ranges || [[0, len]]) { let at = r1; for (const o of [...openings].sort((p, q) => p.at - q.at)) { const a = o.at - o.w / 2, b = o.at + o.w / 2; if (b < r1 || a > r2) continue; strip(at, a, 0, h); strip(a, b, 0, o.sill); strip(a, b, Math.min(h, o.sill + o.h), h); at = b; } strip(at, r2, 0, h); }
+    }
+    for (const { side, from, to, mat: m } of hostWall ? [] : linings || []) {
+      const off = side * (T / 2 + 0.034), face = (a, b, y1, y2, mm, t = 0.02) => { if (b - a < 0.02 || y2 - y1 < 0.02) return; const c = (a + b) / 2, o = off + side * (t - 0.02) / 2; (alongX ? box(b - a, y2 - y1, t, mm, x1 + c, (y1 + y2) / 2, z1 + o) : box(t, y2 - y1, b - a, mm, x1 + o, (y1 + y2) / 2, z1 + c)).castShadow = false; };
+      const strip = (a, b, y1, y2) => { if (!dadoMat[m]) return face(a, b, y1, y2, wallMat[m]); if (y1 > 0) return face(a, b, Math.max(y1, 0.98), y2, wallMat[m]); face(a, b, 0, 0.92, dadoMat[m]); face(a, b, 0.92, 0.98, trimMat, 0.035); face(a, b, 0.98, y2, wallMat[m]); };
+      let at = from; for (const o of [...openings].sort((p, q) => p.at - q.at)) { const pad = o.kind === 'gap' ? 0 : 0.06, a = o.at - o.w / 2 - pad, b = o.at + o.w / 2 + pad; if (b < from || a > to) continue; strip(at, a, 0, H); strip(a, b, Math.min(H, o.sill + o.h + pad), H); at = b; } strip(at, to, 0, H);
     }
     const collide = (a, b, y1, y2, doorId) => {
       if (hostWall && !doorId) return;

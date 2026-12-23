@@ -57,6 +57,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   // Laundry: machines and a folding table
   for (let i = 0; i < 4; i++) ghost(B(0.75, 0.95, 0.74, cream, 33.55, 0.48, 6.2 + i * 0.85)); ghost(B(1.8, 0.85, 0.8, wood, 30.2, 0.43, 9.4), B(0.5, 1.9, 0.8, wood, 28.36, 0.95, 6.5));
   const rooms = buildRooms(); g.add(rooms.group);
+  for (const [x, z] of [[28.6, 11.7], [28.4, 17.6]]) colliders.push({ x1: x - 0.27, x2: x + 0.27, z1: z - 0.27, z2: z + 0.27, y1: 0, y2: 0.8 }); // the barrels furniture.js puts here
   // Outside: canopy, cars, road sign, lamp posts, wheel stops, fence
   if (forecourt) {  B(6, 0.18, 3.4, dark, 3, 3.0, -1.9); for (const x of [0.4, 5.6]) B(0.14, 3, 0.14, steel, x, 1.5, -3.4); B(34.6, 0.25, 0.4, dark, 17, 2.95, -0.12); }
   const car = (x, z, ry, col) => { const c = new THREE.Group(), m = std(col, 0.22, 0.6), gl = std(0x0b0e14, 0.05, 0.2); const p = (w, h, d, mt, a, b, e) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mt); q.position.set(a, b, e); q.castShadow = true; c.add(q); return q; };

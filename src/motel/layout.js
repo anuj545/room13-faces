@@ -29,16 +29,16 @@ export const walls = [
   [0, 8, 10, 8, [], 'plaster', { side: 1 }],
   [10, 0, 10, 8, [door('office-corridor', 4.2)], 'plaster', { side: 1, ranges: [[0, 3], [5.4, 8]] }],
   // corridor north side, with the ice room and two dressed, dead doors
-  [10, 3, 34, 3, [{ at: 4, w: 1.4, h: 2.2, sill: 0, kind: 'gap' }, door('room10', 11, { dead: true }), door('room12', 17, { dead: true })], 'corridor', { side: -1, ranges: [[0, 2], [6, 24]] }],
+  [10, 3, 34, 3, [{ at: 4, w: 1.4, h: 2.2, sill: 0, kind: 'gap' }, door('room10', 11, { dead: true }), door('room12', 17, { dead: true })], 'corridor', { side: -1, ranges: [[0, 2], [6, 24]] }, [{ side: -1, from: 2, to: 6, mat: 'tile' }]],
   [12, 0, 12, 3, [], 'tile', { side: -1 }], [16, 0, 16, 3, [], 'tile', { side: 1 }], [12, 0, 16, 0, [win(2, 1.0, { sill: 1.4, h: 0.6 })], 'tile', { side: -1 }],
   // corridor south side
-  [10, 5.4, 34, 5.4, [door('room11', 7), door('room13', 15.5), door('laundry', 21)], 'corridor', { side: 1, ranges: [[0, 5]] }],
+  [10, 5.4, 34, 5.4, [door('room11', 7), door('room13', 15.5), door('laundry', 21)], 'corridor', { side: 1, ranges: [[0, 5]] }, [{ side: 1, from: 5, to: 18, mat: 'room' }, { side: 1, from: 18, to: 24, mat: 'tile' }]],
   [34, 3, 34, 5.4, [door('fire-exit', 1.2, { dead: true })], 'corridor', { side: 1 }],
   // rooms
   [15, 5.4, 15, 12.4, [], 'room', { side: -1 }],
   [21.5, 5.4, 21.5, 12.4, [door('wardrobe', 3.6, { w: 0.9, h: 1.95 }), { id: 'spyhole', at: 5.0, w: 0.12, h: 0.12, sill: 1.5, kind: 'window' }], 'room'],
   [21.5, 8.4, 28, 8.4, [], 'room'], // the false wall: Room 13 is four metres shorter than Room 11, and players can pace it out
-  [28, 5.4, 28, 12.4, [], 'room'],
+  [28, 5.4, 28, 12.4, [], 'room', null, [{ side: 1, from: 0, to: 7, mat: 'tile' }]],
   [34, 5.4, 34, 12.4, [win(3.5, 1.6)], 'tile', { side: 1 }],
   [15, 12.4, 21.5, 12.4, [win(3.2)], 'room', { side: 1 }],
   // backs of 13 and the laundry open on to the crawlspace through low hatches
