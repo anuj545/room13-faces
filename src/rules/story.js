@@ -117,8 +117,8 @@ export const nudges = {
   'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the squares, wall to wall.'],
   'Thirteen is four metres short': ['voss', 'Both. Or not at all.', 'One in the wardrobe, one behind the chairs in thirteen. On three.'],
   'He did his sums on the wall': ['voss', 'He writes one number and banks another.', 'Read my wall out loud to somebody at the register. Take one from the other, in thousands, oldest night first.'],
-  'Get out the back': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together.'],
-  'Get out the back, with the ledger or without it': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together. The book can burn at the counter, or at the car.'],
+  'Get out the back': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together. When a torch comes to the corner, both let go until it leaves. He can hear the chain.'],
+  'Get out the back, with the ledger or without it': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together. When a torch comes to the corner, both let go until it leaves. He can hear the chain. The book can burn at the counter, or at the car.'],
   'Get out the back, under some other noise': ['room', 'The dryers in the laundry roar like a truck.', 'One of you holds the dryer button and lets go. You have thirty seconds to lift the grate.'],
   'Who gets the seat': ['room', 'The engine is running.', 'Say it out loud, then all choose the same.'],
 };

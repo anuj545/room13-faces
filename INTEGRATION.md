@@ -89,3 +89,5 @@ Do not turn a switch on until its spots work, or players will be stuck.
 - The grate can be held by two people at once, so it is handed over, not dropped.
 - `createArrival`: the 14 second opening. `createOwnerSweep`: headlights through the blinds.
 - `useDoor` with `wardrobe` in Room 11: the server refuses and returns a line. Show it.
+
+**The cranks and the owner outside.** The first turn starts `state.yardAt`. `ownerPos` then puts him by the pool on a cycle (`YARD`), and `yard` events say `coming`, `listening`, `clear`. Turning while he listens costs 45 seconds and some of the gate. Tick at least four times a second.

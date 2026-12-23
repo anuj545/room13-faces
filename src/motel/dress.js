@@ -103,7 +103,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   for (let x = 10; x < 44; x += 3) B(0.08, 2.4, 0.08, steel, x, 1.2, 33.5);
 
   B(0.16, 6, 0.16, steel, 20, 3, 22); B(1.2, 0.12, 0.3, dark, 20.4, 6, 22); add(new THREE.PlaneGeometry(0.9, 0.22), glow(0xffd2a0, 3), 20.4, 5.93, 22).rotation.set(Math.PI / 2, 0, 0);
-  B(9, 0.3, 0.4, cream, 34, 0.15, 19); B(9, 0.3, 0.4, cream, 34, 0.15, 25); B(0.4, 0.3, 6, cream, 29.7, 0.15, 22); B(0.4, 0.3, 6, cream, 38.3, 0.15, 22); add(new THREE.PlaneGeometry(8.4, 5.6), std(0x3f6f78, 0.35), 34, 0.02, 22).rotation.x = -Math.PI / 2;
+  B(9, 0.3, 0.4, cream, 34, 0.15, 19); B(9, 0.3, 0.4, cream, 34, 0.15, 25); B(0.4, 0.3, 6, cream, 29.7, 0.15, 22); B(0.4, 0.3, 6, cream, 38.3, 0.15, 22); add(new THREE.PlaneGeometry(8.4, 5.6), std(0x3f6f78, 0.35), 34, 0.02, 22).rotation.x = -Math.PI / 2; colliders.push({ x1: 29.5, x2: 38.5, z1: 18.8, z2: 25.2 });
   B(2.6, 1.3, 1.5, std(0x2c4a38, 0.6, 0.4), 11.5, 0.65, 16); B(2.7, 0.08, 1.6, dark, 11.5, 1.34, 16, 0.02); P(car(15.5, 24.5, 0.5, 0x6a5a3a)); for (const x of [16.6, 18.1]) P(B(0.5, 0.06, 0.5, cream, x, 0.42, 14.5), B(0.5, 0.5, 0.05, cream, x, 0.68, 14.28));
   for (let i = 0; i < 46; i++) { const a = i * 2.39, r = 60 + (i % 7) * 4; const q = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), new THREE.MeshBasicMaterial({ color: i % 5 ? 0xffc27a : 0xcfe0ff, fog: false })); q.position.set(14 + Math.cos(a) * r, 0.8 + (i % 4) * 0.7, 8 + Math.sin(a) * r); g.add(q); }
   // Step 11: a hand crank at each end of the pool, and the gate they open

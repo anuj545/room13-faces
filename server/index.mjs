@@ -61,7 +61,7 @@ wss.on('connection', (ws) => {
   ws.on('close', () => { clearInterval(refill); if (!me || me.ws !== ws) return; me.ws = null; if (r.room) { r.room.leave(me.id); deliver(r, []); } else { r.members.delete(me.id); if (r.host === me.id) r.host = r.members.keys().next().value || null; } lobby(r); if (![...r.members.values()].some((m) => m.ws)) r.empty = now(); });
   ws.on('error', () => {});
 });
-setInterval(() => { for (const r of rooms.values()) if (r.room) try { deliver(r, r.room.tick(now(), pos(r))); } catch (e) { log(r.code, 'tick:', e.stack); } }, 250);
+setInterval(() => { for (const r of rooms.values()) if (r.room) try { deliver(r, r.room.tick(now(), pos(r))); } catch (e) { log(r.code, 'tick:', e.stack); } }, 250 / SPEED);
 setInterval(() => { for (const r of rooms.values()) if (r.room) { const at = [...r.members.values()].filter((m) => m.moved).map((m) => [m.id, ...m.at]); for (const m of r.members.values()) m.moved = false; if (at.length) all(r, { t: 'pos', at }); } }, 66);
 setInterval(() => { for (const r of rooms.values()) { if (r.room) all(r, { t: 'state', now: now(), state: r.room.state }); if (r.empty !== null && now() - r.empty > 300) { rooms.delete(r.code); log(r.code, 'closed'); } } }, 1000);
 setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 20000);
