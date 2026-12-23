@@ -7,7 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node src/rules/rules.test.mjs"
+    "test": "node src/rules/rules.test.mjs && node src/guests/guests.test.mjs"
   },
   "devDependencies": {
     "@types/three": "^0.188.0",

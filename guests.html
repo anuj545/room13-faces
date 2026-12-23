@@ -1,0 +1,9 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Room 13 guests</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;600&family=Share+Tech+Mono&display=swap">
+<style>body{margin:0;min-height:100vh;display:flex;flex-wrap:wrap;gap:18px;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 40%,#2b2320,#0a0807)}</style></head><body><script type="module">
+// Test page: two seats and a pretend server that uses the same rules the real one will.
+import { createGuestPicker } from '/src/guests/picker.js'; import { giveBody, pickBody, GUESTS } from '/src/guests/guests.js';
+const players = [{ id: 'a', name: 'Berry' }, { id: 'b', name: 'Two' }]; for (const p of players) giveBody(players, p.id); const seats = {};
+const tell = () => { for (const id of ['a', 'b']) seats[id].update(structuredClone(players), id); }, sent = [];
+for (const id of ['a', 'b']) { seats[id] = createGuestPicker({ onPick: (body) => { sent.push([id, body]); setTimeout(() => { pickBody(players, id, body); tell(); }, window.__lag ?? 60); } }); document.body.append(seats[id].el); } tell(); window.__g = { players, seats, sent, GUESTS };
+</script></body></html>

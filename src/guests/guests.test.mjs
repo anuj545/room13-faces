@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict'; import { GUESTS, giveBody, pickBody } from './guests.js';
+let n = 0; const t = (name, f) => { f(); n++; };
+t('eight different guests', () => { assert.equal(GUESTS.length, 8); assert.equal(new Set(GUESTS.map((g) => g.body)).size, 8); for (const g of GUESTS) assert.ok(g.name && g.line && g.height > 1.5 && g.height < 2 && !/^Guest/.test(g.name), g.id); });
+t('four joiners get four different bodies', () => { const p = []; for (const id of 'abcd') { p.push({ id }); giveBody(p, id); } assert.equal(new Set(p.map((x) => x.body)).size, 4); });
+t('a free guest can be picked, a taken one cannot', () => { const p = [{ id: 'a' }, { id: 'b' }]; giveBody(p, 'a'); giveBody(p, 'b'); const was = p[1].body; assert.equal(pickBody(p, 'b', p[0].body), false); assert.equal(p[1].body, was); assert.equal(pickBody(p, 'b', 1), true); assert.equal(p[1].body, 1); });
+t('leaving frees the guest', () => { const p = [{ id: 'a', body: 7 }, { id: 'b', body: 4 }]; assert.equal(pickBody(p, 'b', 7), false); p.shift(); assert.equal(pickBody(p, 'b', 7), true); });
+t('picking your own again is fine', () => { const p = [{ id: 'a', body: 7 }]; assert.equal(pickBody(p, 'a', 7), true); });
+t('rubbish is refused', () => { const p = [{ id: 'a', body: 7 }]; for (const b of [-1, 8, 99, '4', 4.5, null, undefined, NaN, {}]) assert.equal(pickBody(p, 'a', b), false); assert.equal(pickBody(p, 'zz', 4), false); assert.equal(p[0].body, 7); });
+t('a returning player keeps the body', () => { const p = [{ id: 'a', body: 6 }, { id: 'b', body: 4 }]; assert.equal(giveBody(p, 'a'), 6); });
+console.log(n + ' passed');
