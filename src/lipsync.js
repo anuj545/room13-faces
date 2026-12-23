@@ -37,6 +37,7 @@ export function createLipSync(root, ctx) {
   return {
     attach(el) {
       try {
+        if (el.connect && el.context) { if (!analyser) { analyser = ctx.createAnalyser(); analyser.fftSize = 512; analyser.smoothingTimeConstant = 0.35; data = new Uint8Array(analyser.frequencyBinCount); } el.connect(analyser); return; } // a Web Audio node: listen in, change nothing
         analyser = ctx.createAnalyser(); analyser.fftSize = 512; analyser.smoothingTimeConstant = 0.35;
         data = new Uint8Array(analyser.frequencyBinCount);
         source = el instanceof MediaStream ? ctx.createMediaStreamSource(el) : ctx.createMediaElementSource(el);

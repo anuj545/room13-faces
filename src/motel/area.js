@@ -18,6 +18,7 @@ export { createArrival, captions } from './arrival.js';
 export { createOwnerSweep } from './sweep.js';
 export { loadMoves, addMoves } from './moves.js';
 export { createSound } from './sound.js';
+export { createVoices } from './voices.js';
 
 export default {
   id: 'motel',

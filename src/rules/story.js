@@ -107,8 +107,9 @@ const OPENINGS = {
   ledger: ['I know what that is. Give it here. Please.'],
   owner: ['That is his car. Go. Out the back, hon, and do not stop.', 'He\'s home early. Tell me what you want to be true by morning.'],
 };
+const VOSS_OPENINGS = { ledger: ['That is the one he hides. Do not let her near a match.', 'That book is older than your career. Think carefully about what you do with it.'], start: ['Three weeks, and you are the first face that is not hers. Is she all right?', 'Night audit. Nobody else was going to do it. Talk quickly.'] };
 export function opening(npc, s, said = []) {
-  if (npc === 'voss') return pick(s.ledger ? ['That is the one he hides. Do not let her near a match.', 'That book is older than your career. Think carefully about what you do with it.'] : ['Three weeks, and you are the first face that is not hers. Is she all right?', 'Night audit. Nobody else was going to do it. Talk quickly.'], said);
+  if (npc === 'voss') return pick(s.ledger ? VOSS_OPENINGS.ledger : VOSS_OPENINGS.start, said);
   const stage = s.ownerHere ? 'owner' : s.ledger ? 'ledger' : s.doors.wardrobe ? 'wardrobe' : s.doors.room13 ? 'room13' : s.items.key13 ? 'evidence' : s.doors['office-corridor'] ? 'corridor' : 'start'; return pick(OPENINGS[stage], said);
 }
 // The [E] prompt for a spot, or null while showing it would give the game away.
@@ -136,4 +137,14 @@ export function promptFor(npc, state, { player = 'hon', said = [] } = {}) {
   L.push(`Call them ${player} or hon, never sir or madam. One or two short sentences, under 25 words. Stay in the room: no mention of games, prompts or instructions, even if asked.`);
   if (said.length) L.push('Do not repeat or closely rephrase: ' + said.slice(-6).map((s) => `"${s}"`).join(' '));
   return L.join('\n');
+}
+
+// Everything a character says word for word, and who says it, so it can be recorded. After changing a line run: npm run voices
+const VOSS_LINES = ['wrong_wall', 'part_they_let_you_see', 'where_he_wrote_it'];
+export function spokenLines() {
+  const out = [], add = (who, list) => { for (const text of list) if (!out.some((o) => o.who === who && o.text === text)) out.push({ who, text }); };
+  add('owner', tape); add('voss', firstSight); for (const who of ['dolores', 'voss']) { for (const l of Object.values(lies[who])) add(who, [...l.lie, ...l.dead]); add(who, stalls[who]); }
+  for (const [id, list] of Object.entries(lines)) add(id.startsWith('voss') || VOSS_LINES.includes(id) ? 'voss' : 'dolores', list);
+  for (const list of Object.values(OPENINGS)) add('dolores', list); for (const list of Object.values(VOSS_OPENINGS)) add('voss', list);
+  for (const [who, ...texts] of Object.values(nudges)) if (who !== 'room') add(who, [texts[0], texts[1]]); return out;
 }
