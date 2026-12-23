@@ -1,0 +1,361 @@
+diff --git a/server/night-audit/rules.js b/server/night-audit/rules.js
+index 7a15554..a9e044b 100644
+--- a/server/night-audit/rules.js
++++ b/server/night-audit/rules.js
+@@ -96,7 +96,7 @@ export function act(s, me, a, { now, pos = {} }) {
+       return done();
+     }
+     // Step 3: the key is in the ice. Thawing takes the corridor's power for as long as somebody holds the switch.
+-    case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no('still frozen'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
++    case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(holder(s, 'thaw').length ? 'still frozen. Keep that breaker held' : 'frozen solid. Somebody has to hold the ice-room breaker in the office'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
+     case 'useDoor': {
+       const d = a.id; if (d === 'room10' || d === 'room12' || d === 'fire-exit' || d === 'hatchIce' || d === 'hatch12') return no('locked'); if (!(d in s.doors)) return no('no such door'); if (s.doors[d] && d !== 'grate') return no('open');
+       if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); return done(); }
+@@ -107,7 +107,10 @@ export function act(s, me, a, { now, pos = {} }) {
+     // Step 6: count the carpet, one person in each room.
+     case 'count': {
+       if (!p || !inRoom[a.room] || !within(p, inRoom[a.room])) return no('not in that room'); s.counts[a.room] = { by: me, n: a.n }; ev('count', { room: a.room, n: a.n, by: me }); const x = s.counts.room11, y = s.counts.decoy13;
+-      if (x && y && x.by !== y.by && x.n === SQUARES.room11 && y.n === SQUARES.decoy13) clue('short'); return done();
++      if (x && y && x.by !== y.by && x.n === SQUARES.room11 && y.n === SQUARES.decoy13) clue('short');
++      else if (x && y && x.by === y.by) ev('line', { text: 'One pair of feet for both rooms. Somebody else has to pace one of them.' });
++      else if (x && y) ev('line', { text: 'Those two do not add up. Pace it again, from the door to the far wall.' });
++      return done();
+     }
+     // Steps 8 and 9
+     case 'safe': {
+diff --git a/server/night-audit/rules.test.mjs b/server/night-audit/rules.test.mjs
+index d8d7a69..81497b4 100644
+--- a/server/night-audit/rules.test.mjs
++++ b/server/night-audit/rules.test.mjs
+@@ -25,10 +25,17 @@ const upTo = (w, last) => { for (const k of Object.keys(steps)) { steps[k](w); i
+ 
+ for (const n of [2, 3, 4]) test(`${n} players can finish`, () => { const w = upTo(table(n, n * 11), 'car'); assert.equal(w.s.over.won, true); assert.equal(w.s.over.ending, 'voss_held'); assert.equal(w.log.filter((e) => e.type === 'reveal').length, 1); });
+ test('200 seeds: code is always three single digits and always solvable', () => { const seen = new Set(); for (let i = 1; i <= 200; i++) { const w = upTo(table(2, i * 7919), 'safe'); seen.add(w.s.secret.code.join('')); assert.match(w.s.secret.code.join(''), /^[2-8]{3}$/); } assert.ok(seen.size > 100); });
++test('a wrong count says which way to pace, and one player cannot do both rooms', () => {
++  const w = upTo(table(2), 'key13'), line = (r) => r.events.find((e) => e.type === 'line')?.text || '';
++  w.go('p1', room.room11); assert.equal(line(w.do('p1', { type: 'count', room: 'room11', n: 13 })), '');
++  w.go('p1', room.decoy13); assert.match(line(w.do('p1', { type: 'count', room: 'decoy13', n: 6 })), /^One pair of feet/);
++  w.go('p2', room.decoy13); assert.match(line(w.do('p2', { type: 'count', room: 'decoy13', n: 6 })), /door to the far wall/); assert.ok(!w.s.clues.short);
++  w.go('p1', room.room11); assert.equal(line(w.do('p1', { type: 'count', room: 'room11', n: 14 })), ''); assert.ok(w.s.clues.short);
++});
+ test('one player cannot pass any two-person step', () => {
+   let w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); assert.ok(!w.do('p1', { type: 'switch', n: 3 }).ok);
+   w = upTo(table(2), 'power'); w.go('p1', 'dolores'); w.do('p1', { type: 'talk', npc: 'dolores' }); w.go('p1', 'register'); assert.ok(!w.do('p1', { type: 'read', id: 'register' }).ok);
+-  w = upTo(table(2), 'dolores'); w.go('p1', 'thaw'); w.ok('p1', { type: 'hold', id: 'thaw' }); w.wait(30); w.ok('p1', { type: 'release' }); w.wait(12); w.go('p1', 'key11'); assert.equal(w.do('p1', { type: 'take', id: 'key11' }).why, 'still frozen');
++  w = upTo(table(2), 'dolores'); w.go('p1', 'thaw'); w.ok('p1', { type: 'hold', id: 'thaw' }); w.wait(30); w.ok('p1', { type: 'release' }); w.wait(12); w.go('p1', 'key11'); assert.match(w.do('p1', { type: 'take', id: 'key11' }).why, /^frozen solid/);
+   w = upTo(table(2), 'key13'); w.go('p1', room.room11); w.do('p1', { type: 'count', room: 'room11', n: 14 }); w.go('p1', room.decoy13); w.do('p1', { type: 'count', room: 'decoy13', n: 6 }); assert.ok(!w.s.clues.short);
+   w = upTo(table(2), 'count'); w.go('p1', 'catchLeft'); w.do('p1', { type: 'hold', id: 'catchLeft' }); w.do('p1', { type: 'release' }); w.go('p1', 'catchRight'); w.do('p1', { type: 'hold', id: 'catchRight' }); assert.ok(!w.s.doors.wardrobe);
+   w = upTo(table(2), 'safe'); w.wait(30); w.go('p1', 'crankA'); w.ok('p1', { type: 'hold', id: 'crankA' }); w.wait(20); assert.ok(!w.s.doors.gate);
+diff --git a/server/night-audit/story.js b/server/night-audit/story.js
+index 41bffde..79bcd68 100644
+--- a/server/night-audit/story.js
++++ b/server/night-audit/story.js
+@@ -56,7 +56,7 @@ export const nudges = {
+   'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'Somebody holds the ice switch at the breaker. Somebody else waits by the machine.'],
+   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
+   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
+-  'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the squares, wall to wall.'],
++  'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the carpet squares from the door to the far wall.'],
+   'Two catches, one moment': ['voss', 'Both. Or not at all.', 'One in the wardrobe, one behind the chairs in thirteen. On three.'],
+   'What he wrote down against what he banked': ['voss', 'He writes one number and banks another.', 'Read my wall out loud to somebody at the register. Take one from the other, in thousands.'],
+   'Get out the back': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together.'],
+diff --git a/server/night-audit/ws.test.mjs b/server/night-audit/ws.test.mjs
+index 662eb68..f25814c 100644
+--- a/server/night-audit/ws.test.mjs
++++ b/server/night-audit/ws.test.mjs
+@@ -146,7 +146,7 @@ try {
+   assert.deepEqual(r3b.nightDocs, []); await B.closed; B.ws = rb.ws; Object.assign(B, { log: rb.log, waiters: rb.waiters, send: rb.send, wait: rb.wait, since: rb.since, mark: rb.mark });
+   assert.equal(r3b.night.talking[B.id], undefined, 'superseded socket ended the talk');
+   await moveTo(A3, at('thaw')); assert.ok((await act(A3, { type: 'hold', id: 'thaw' })).ok);
+-  await moveTo(B, at('key11')); assert.equal((await act(B, { type: 'take', id: 'key11' })).why, 'still frozen');
++  await moveTo(B, at('key11')); assert.match((await act(B, { type: 'take', id: 'key11' })).why, /^still frozen/);
+   await advance(A3, TUNE.thawSeconds + 1); await B.wait((m) => m.t === 'night_event' && m.event.type === 'thawed');
+   assert.ok((await act(B, { type: 'take', id: 'key11' })).ok);
+   await moveTo(B, { x: DOOR_SPOTS.room11.x + 3, z: DOOR_SPOTS.room11.z }); assert.equal((await act(B, { type: 'useDoor', id: 'room11' })).why, 'too far');
+diff --git a/src/areas/motel/area.js b/src/areas/motel/area.js
+index 597e510..b0249b1 100644
+--- a/src/areas/motel/area.js
++++ b/src/areas/motel/area.js
+@@ -36,7 +36,7 @@ export default {
+       areaAt: (x, z) => { const p = toMotel(x, z); return motel.areaAt(p.x, p.z); },
+       update(dt, elapsed, state = {}) {
+         const on = !!state.power; if (on !== power) { power = on; dress.power(on); }
+-        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA') && held.includes('crankB'));
++        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA') && held.includes('crankB')); dress.setCorridorDark(held.includes('thaw'));
+         if (state.ownerHere) dress.ownerArrives(); motel.update(dt); dress.update(dt, elapsed, view); dress.batch?.show(motel.areaAt(view.x, view.z)?.id, (id) => motel.doors[id].t > 0.02 || motel.doors[id].open);
+       },
+     };
+diff --git a/src/areas/motel/dress.js b/src/areas/motel/dress.js
+index 40c38cf..4fc3b9c 100644
+--- a/src/areas/motel/dress.js
++++ b/src/areas/motel/dress.js
+@@ -158,17 +158,19 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+     const lit = ownerT < 9 ? 1 : Math.max(0, 1 - (ownerT - 9) * 3); beam.intensity = 420 * lit; for (const d of lamps) d.material.color.setHex(0xfff1d0).multiplyScalar(0.05 + 14 * lit); beam.shadow.needsUpdate = ownerT < 9.4; // lights go out a few seconds after the engine
+   }
+ 
+-  let on = false, since = 0, flash = 0, nextFlash = 5;
++  let on = false, since = 0, flash = 0, nextFlash = 5, corridorDark = false;
++  for (const k of lights) k.corridor = k.mains && k.x > 10 && k.x < 34 && k.z > 3 && k.z < 5.4; // these go out while the ice-room breaker is held
+   return {
+     rooms,
+     ownerArrives() { if (ownerT < 0) ownerT = 0; }, // cue the 'ownerArrives' sound at the same moment
+     setGate(v) { gateOpen = v; }, setCranking(v) { turning = v ? 1 : 0; }, // wheels turn while both are held
+-    group: g, swap, tv, colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; },
++    group: g, swap, tv, colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; }, setCorridorDark(v) { corridorDark = v; },
+     // at: where the viewer is, in motel coordinates
+     update(dt, t, at = { x: 0, z: 0 }) {
+       ownerStep(dt); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of wheels) w.rotation.z += turning * dt * 2.4;
+-      for (const k of lights) { const lit = !k.mains || (on && since > k.delay); let v = lit ? 1 : 0; if (k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.on = v; }
+-      const near = lights.filter((k) => (office || !(k.x < 10 && k.z > 0 && k.z < 8)) && (forecourt || k.z > -0.5) && k.on > 0 && (!k.only || (at.x > k.only[0] && at.z > k.only[1] && at.x < k.only[2] && at.z < k.only[3]))).map((k) => [k, Math.hypot(k.x - at.x, k.z - at.z) / Math.sqrt(k.dist)]).sort((a, b) => a[1] - b[1]).slice(0, POOL).map((e) => e[0]);
++      for (const k of lights) { const lit = !(k.corridor && corridorDark) && (!k.mains || (on && since > k.delay)); let v = lit ? 1 : 0; if (lit && k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.on = v; }
++      const blind = corridorDark && at.x > 10 && at.x < 34 && at.z > 3 && at.z < 5.4; // light has no walls here, so the rooms next door must not fill the dark corridor
++      const near = lights.filter((k) => !(blind && k.mains) && (office || !(k.x < 10 && k.z > 0 && k.z < 8)) && (forecourt || k.z > -0.5) && k.on > 0 && (!k.only || (at.x > k.only[0] && at.z > k.only[1] && at.x < k.only[2] && at.z < k.only[3]))).map((k) => [k, Math.hypot(k.x - at.x, k.z - at.z) / Math.sqrt(k.dist)]).sort((a, b) => a[1] - b[1]).slice(0, POOL).map((e) => e[0]);
+       for (const p of pool) if (p.k && !near.includes(p.k)) { p.l.intensity *= Math.max(0, 1 - dt * 8); if (p.l.intensity < 0.05) { p.k = null; p.l.intensity = 0; } }
+       for (const k of near) if (!pool.some((p) => p.k === k)) { const p = pool.find((q) => !q.k); if (p) { p.k = k; p.l.color.copy(k.color); p.l.distance = k.dist; p.l.position.set(k.x, k.y, k.z); } }
+       for (const p of pool) if (p.k && near.includes(p.k)) { const want = p.k.i * p.k.on; p.l.intensity = p.k.on < 0.95 ? want : p.l.intensity + (want - p.l.intensity) * Math.min(1, dt * 9); }
+diff --git a/src/main.ts b/src/main.ts
+index 42fed0b..29d160a 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -1103,9 +1103,21 @@ window.addEventListener('blur', () => { keys.clear(); setPTT(false); setBreakerH
+ document.addEventListener('visibilitychange', () => { if (document.hidden) { keys.clear(); setPTT(false); setBreakerHold(false); night.release(); } });
+ window.addEventListener('pagehide', () => { setBreakerHold(false); night.release(); });
+ 
++/** Ask for the microphone. A late yes still counts: the badge updates and the open calls pick it up. */
++let micAsk: Promise<boolean> | null = null;
++function askForMic(): Promise<boolean> {
++  micAsk ||= voice.initLocal().finally(() => { micAsk = null; showMic(); });
++  return micAsk;
++}
++function showMic(): void {
++  const v = $('hud-voice');
++  v.textContent = voice.micReady ? '🎙 HOLD V TO TALK' : '🎙 MIC OFF · PRESS V';
++  v.className = voice.micReady ? 'hud-voice on' : 'hud-voice err';
++}
++
+ function setPTT(on: boolean): void {
+   if (on === pttOn) return;
+-  if (on && !voice.micReady) { showToast('No microphone — voice chat unavailable.', 'fail'); return; }
++  if (on && !voice.micReady) { showToast('Allow the microphone in your browser, then hold V again.', 'fail'); void askForMic(); return; }
+   pttOn = on;
+   voice.setPTT(on);
+   net.send({ t: 'mic', on });
+@@ -1176,11 +1188,9 @@ async function enterNight(): Promise<void> {
+     return;
+   }
+   try {
+-    await Promise.race([voice.initLocal(), new Promise(res => setTimeout(res, 5000))]);
++    await Promise.race([askForMic(), new Promise(res => setTimeout(res, 5000))]);
+   } catch {}
+-  const v = $('hud-voice');
+-  if (voice.micReady) { v.textContent = '🎙 HOLD V TO TALK'; v.className = 'hud-voice on'; }
+-  else { v.textContent = '🎙 MIC OFF'; v.className = 'hud-voice err'; }
++  showMic();
+   myName = name;
+   const mode = params.get('mode'); // ?mode=night_audit asks the server for a Night Audit room (fresh codes only)
+   net.send({ t: 'join', name, room: code, ...(mode === 'night_audit' || mode === 'classic' ? { mode } : {}) });
+@@ -1196,10 +1206,8 @@ async function resumeOnLoad(saved: StoredSession): Promise<void> {
+     (net as any).handleLoss('server unreachable');
+     return;
+   }
+-  try { await Promise.race([voice.initLocal(), new Promise(res => setTimeout(res, 5000))]); } catch {}
+-  const v = $('hud-voice');
+-  if (voice.micReady) { v.textContent = '🎙 HOLD V TO TALK'; v.className = 'hud-voice on'; }
+-  else { v.textContent = '🎙 MIC OFF'; v.className = 'hud-voice err'; }
++  try { await Promise.race([askForMic(), new Promise(res => setTimeout(res, 5000))]); } catch {}
++  showMic();
+   sendResume(true);
+ }
+ 
+diff --git a/src/night/client.ts b/src/night/client.ts
+index c2af0c2..a3ff1b1 100644
+--- a/src/night/client.ts
++++ b/src/night/client.ts
+@@ -151,7 +151,7 @@ export function createNightClient(deps: NightDeps) {
+         case 'door': play('door'); deps.log(`${DOOR_NAME[e.id] || 'A door'} ${e.id === 'office-corridor' ? 'buzzes' : 'swings'} ${e.open ? 'open' : 'shut'}.`); break;
+         case 'lieDead': { const t = deadText(e); if (t) npcLine(String(e.npc || 'dolores'), t, 6000); break; }
+         case 'item': deps.log(`${e.by === me ? 'You have' : deps.name(e.by) + ' has'} ${e.id === 'key11' ? 'key 11' : e.id === 'key13' ? 'key 13' : 'the ledger'}.`); break;
+-        case 'thawed': deps.toast('The ice gives. Key 11 drops loose.'); break;
++        case 'thawed': deps.toast('The ice gives. Take key 11 now, while the breaker is held.', 'big'); break;
+         case 'corridorDark': deps.log(e.dark ? 'The corridor goes black.' : 'The corridor lights come back.'); play(e.dark ? 'powerDown' : 'powerUp', { gain: 0.5 }); break;
+         case 'line': {
+           const t = lineText(e); if (!t) break;
+@@ -241,7 +241,7 @@ export function createNightClient(deps: NightDeps) {
+   function use(pr: Prompt): void {
+     if (pr.door) { if (pr.key === 'C' && HATCHES.has(pr.door) && bridge.state?.doors?.[pr.door]) return; bridge.act({ type: 'useDoor', id: pr.door }); return; }
+     // 1 or 2 digits: "6" + Enter and "06" are the same count
+-    if (pr.count) { const room = pr.count; deps.openPad(`${room === 'room11' ? 'ROOM 11' : 'ROOM 13'} · SQUARES, WALL TO WALL`, 2, (code) => { bridge.act({ type: 'count', room, n: Number(code) }); deps.closePad(); }, 1); return; }
++    if (pr.count) { const room = pr.count; deps.openPad(`${room === 'room11' ? 'ROOM 11' : 'ROOM 13'} · CARPET SQUARES, DOOR TO FAR WALL`, 2, (code) => { bridge.act({ type: 'count', room, n: Number(code) }); deps.closePad(); }, 1); return; }
+     const u = pr.use; if (!u) return;
+     switch (u.id) {
+       case 'tape': bridge.act({ type: 'playTape' }); return;
+diff --git a/src/night/rules.js b/src/night/rules.js
+index 0a061d6..041229d 100644
+--- a/src/night/rules.js
++++ b/src/night/rules.js
+@@ -96,7 +96,7 @@ export function act(s, me, a, { now, pos = {} }) {
+       return done();
+     }
+     // Step 3: the key is in the ice. Thawing takes the corridor's power for as long as somebody holds the switch.
+-    case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no('still frozen'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
++    case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(holder(s, 'thaw').length ? 'still frozen. Keep that breaker held' : 'frozen solid. Somebody has to hold the ice-room breaker in the office'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
+     case 'useDoor': {
+       const d = a.id; if (d === 'room10' || d === 'room12' || d === 'fire-exit' || d === 'hatchIce' || d === 'hatch12') return no('locked'); if (!(d in s.doors)) return no('no such door'); if (s.doors[d] && d !== 'grate') return no('open');
+       if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); return done(); }
+@@ -107,7 +107,10 @@ export function act(s, me, a, { now, pos = {} }) {
+     // Step 6: count the carpet, one person in each room.
+     case 'count': {
+       if (!p || !inRoom[a.room] || !within(p, inRoom[a.room])) return no('not in that room'); s.counts[a.room] = { by: me, n: a.n }; ev('count', { room: a.room, n: a.n, by: me }); const x = s.counts.room11, y = s.counts.decoy13;
+-      if (x && y && x.by !== y.by && x.n === SQUARES.room11 && y.n === SQUARES.decoy13) clue('short'); return done();
++      if (x && y && x.by !== y.by && x.n === SQUARES.room11 && y.n === SQUARES.decoy13) clue('short');
++      else if (x && y && x.by === y.by) ev('line', { text: 'One pair of feet for both rooms. Somebody else has to pace one of them.' });
++      else if (x && y) ev('line', { text: 'Those two do not add up. Pace it again, from the door to the far wall.' });
++      return done();
+     }
+     // Steps 8 and 9
+     case 'safe': {
+diff --git a/src/night/rules.test.mjs b/src/night/rules.test.mjs
+index c64b762..1abed3e 100644
+--- a/src/night/rules.test.mjs
++++ b/src/night/rules.test.mjs
+@@ -25,10 +25,17 @@ const upTo = (w, last) => { for (const k of Object.keys(steps)) { steps[k](w); i
+ 
+ for (const n of [2, 3, 4]) test(`${n} players can finish`, () => { const w = upTo(table(n, n * 11), 'car'); assert.equal(w.s.over.won, true); assert.equal(w.s.over.ending, 'voss_held'); assert.equal(w.log.filter((e) => e.type === 'reveal').length, 1); });
+ test('200 seeds: code is always three single digits and always solvable', () => { const seen = new Set(); for (let i = 1; i <= 200; i++) { const w = upTo(table(2, i * 7919), 'safe'); seen.add(w.s.secret.code.join('')); assert.match(w.s.secret.code.join(''), /^[2-8]{3}$/); } assert.ok(seen.size > 100); });
++test('a wrong count says which way to pace, and one player cannot do both rooms', () => {
++  const w = upTo(table(2), 'key13'), line = (r) => r.events.find((e) => e.type === 'line')?.text || '';
++  w.go('p1', room.room11); assert.equal(line(w.do('p1', { type: 'count', room: 'room11', n: 13 })), '');
++  w.go('p1', room.decoy13); assert.match(line(w.do('p1', { type: 'count', room: 'decoy13', n: 6 })), /^One pair of feet/);
++  w.go('p2', room.decoy13); assert.match(line(w.do('p2', { type: 'count', room: 'decoy13', n: 6 })), /door to the far wall/); assert.ok(!w.s.clues.short);
++  w.go('p1', room.room11); assert.equal(line(w.do('p1', { type: 'count', room: 'room11', n: 14 })), ''); assert.ok(w.s.clues.short);
++});
+ test('one player cannot pass any two-person step', () => {
+   let w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); assert.ok(!w.do('p1', { type: 'switch', n: 3 }).ok);
+   w = upTo(table(2), 'power'); w.go('p1', 'dolores'); w.do('p1', { type: 'talk', npc: 'dolores' }); w.go('p1', 'register'); assert.ok(!w.do('p1', { type: 'read', id: 'register' }).ok);
+-  w = upTo(table(2), 'dolores'); w.go('p1', 'thaw'); w.ok('p1', { type: 'hold', id: 'thaw' }); w.wait(30); w.ok('p1', { type: 'release' }); w.wait(12); w.go('p1', 'key11'); assert.equal(w.do('p1', { type: 'take', id: 'key11' }).why, 'still frozen');
++  w = upTo(table(2), 'dolores'); w.go('p1', 'thaw'); w.ok('p1', { type: 'hold', id: 'thaw' }); w.wait(30); w.ok('p1', { type: 'release' }); w.wait(12); w.go('p1', 'key11'); assert.match(w.do('p1', { type: 'take', id: 'key11' }).why, /^frozen solid/);
+   w = upTo(table(2), 'key13'); w.go('p1', room.room11); w.do('p1', { type: 'count', room: 'room11', n: 14 }); w.go('p1', room.decoy13); w.do('p1', { type: 'count', room: 'decoy13', n: 6 }); assert.ok(!w.s.clues.short);
+   w = upTo(table(2), 'count'); w.go('p1', 'catchLeft'); w.do('p1', { type: 'hold', id: 'catchLeft' }); w.do('p1', { type: 'release' }); w.go('p1', 'catchRight'); w.do('p1', { type: 'hold', id: 'catchRight' }); assert.ok(!w.s.doors.wardrobe);
+   w = upTo(table(2), 'safe'); w.wait(30); w.go('p1', 'crankA'); w.ok('p1', { type: 'hold', id: 'crankA' }); w.wait(20); assert.ok(!w.s.doors.gate);
+diff --git a/src/night/story.js b/src/night/story.js
+index 85962ce..667c176 100644
+--- a/src/night/story.js
++++ b/src/night/story.js
+@@ -56,7 +56,7 @@ export const nudges = {
+   'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'Somebody holds the ice switch at the breaker. Somebody else waits by the machine.'],
+   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
+   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
+-  'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the squares, wall to wall.'],
++  'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the carpet squares from the door to the far wall.'],
+   'Two catches, one moment': ['voss', 'Both. Or not at all.', 'One in the wardrobe, one behind the chairs in thirteen. On three.'],
+   'What he wrote down against what he banked': ['voss', 'He writes one number and banks another.', 'Read my wall out loud to somebody at the register. Take one from the other, in thousands.'],
+   'Get out the back': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together.'],
+diff --git a/src/voice.ts b/src/voice.ts
+index 84432fd..62a2a80 100644
+--- a/src/voice.ts
++++ b/src/voice.ts
+@@ -5,6 +5,8 @@ type PeerState = {
+   stream: MediaStream | null;
+   pendingCandidates: RTCIceCandidateInit[];
+   remoteSet: boolean;
++  sender: RTCRtpSender | null;
++  retry: number;
+ };
+ 
+ export class Voice {
+@@ -40,12 +42,17 @@ export class Voice {
+     for (const t of this.localStream.getAudioTracks()) t.enabled = on;
+   }
+ 
+-  private attachLocal(peerId: string, p: PeerState): void {
+-    if (!this.localStream) return;
+-    const existing = p.pc.getSenders().map(s => s.track?.kind);
+-    if (!existing.includes('audio')) {
+-      for (const t of this.localStream.getAudioTracks()) p.pc.addTrack(t, this.localStream);
+-    }
++  /** Every connection carries a two-way audio line from the start, so a microphone allowed late just plugs in. */
++  private attachLocal(_peerId: string, p: PeerState): void {
++    const track = this.localStream?.getAudioTracks()[0];
++    if (track && p.sender && p.sender.track !== track) p.sender.replaceTrack(track).catch((e) => console.warn('[voice] mic attach', e));
++  }
++
++  private async offer(peerId: string, st: PeerState, iceRestart = false): Promise<void> {
++    try {
++      await st.pc.setLocalDescription(await st.pc.createOffer({ iceRestart }));
++      this.net.send({ t: 'rtc', to: peerId, data: { sdp: st.pc.localDescription } });
++    } catch (e) { console.warn('[voice] offer', e); }
+   }
+ 
+   private newPeer(peerId: string, initiator: boolean): PeerState {
+@@ -56,7 +63,7 @@ export class Voice {
+     audio.autoplay = true;
+     (audio as any).playsInline = true;
+     audio.volume = 0.9;
+-    const st: PeerState = { pc, audio, stream: null, pendingCandidates: [], remoteSet: false };
++    const st: PeerState = { pc, audio, stream: null, pendingCandidates: [], remoteSet: false, sender: null, retry: 0 };
+     this.peers.set(peerId, st);
+ 
+     pc.onicecandidate = (ev) => {
+@@ -69,17 +76,14 @@ export class Voice {
+       audio.play().catch(() => {});
+     };
+     pc.onconnectionstatechange = () => {
+-      if (pc.connectionState === 'failed' || pc.connectionState === 'closed') {
+-        // try once more if we are initiator
+-        if (initiator && this.peers.has(peerId)) { /* keep simple */ }
+-      }
++      if (pc.connectionState === 'connected') st.retry = 0;
++      // The side that made the call makes it again, a few times, further apart each time.
++      if (pc.connectionState === 'failed' && initiator && st.retry < 5) setTimeout(() => { if (this.peers.get(peerId) === st) void this.offer(peerId, st, true); }, 1000 * 2 ** st.retry++);
+     };
+     if (initiator) {
++      st.sender = pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
+       this.attachLocal(peerId, st);
+-      pc.createOffer().then(async (offer) => {
+-        await pc.setLocalDescription(offer);
+-        this.net.send({ t: 'rtc', to: peerId, data: { sdp: pc.localDescription } });
+-      }).catch(() => {});
++      void this.offer(peerId, st);
+     }
+     return st;
+   }
+@@ -124,6 +128,8 @@ export class Voice {
+         for (const c of st.pendingCandidates) { try { await pc.addIceCandidate(c); } catch {} }
+         st.pendingCandidates = [];
+         if (data.sdp.type === 'offer') {
++          const line = pc.getTransceivers()[0];
++          if (line) { line.direction = 'sendrecv'; st.sender = line.sender; }
+           this.attachLocal(from, st);
+           const answer = await pc.createAnswer();
+           await pc.setLocalDescription(answer);
+diff --git a/src/world.ts b/src/world.ts
+index e91f5d7..e31d833 100644
+--- a/src/world.ts
++++ b/src/world.ts
+@@ -1138,6 +1138,7 @@ export function buildWorld(scene: THREE.Scene): World {
+   let strikeAt = -100;
+   let strikeGain = 1;
+   let tvTick = 0;
++  let viewerX = 0, viewerZ = 0, blackout = 0; // blackout: 1 while you stand in the corridor and somebody holds the ice-room breaker
+   const LID_OPEN = 2.25;
+   const SAFE_OPEN = -1.9;
+   const DOOR_OPEN = -0.75;
+@@ -1176,7 +1177,9 @@ export function buildWorld(scene: THREE.Scene): World {
+     if ((window as any).__r13NoFlash) flash = 0;
+ 
+     // ---- lights ----
+-    hemi.intensity = HEMI_BASE + P * 1.15 + flash * 3.2;
++    const inCorridor = viewerX < -6.2 && viewerX > -30.2 && viewerZ > 2 && viewerZ < 4.4;
++    blackout = damp(blackout, inCorridor && Object.values(state.holds || {}).includes('thaw') ? 1 : 0, 9, d);
++    hemi.intensity = (HEMI_BASE + P * 1.15) * (1 - 0.8 * blackout) + flash * 3.2;
+     hemi.color.copy(hemiBaseSky).lerp(hemiPowerSky, anim.power * 0.7).lerp(flashCol, Math.min(1, flash));
+     winSpot.intensity = WIN_BASE * (1 + flash * 12);
+     for (const ml of moonFills) ml.intensity = MOON_FILL * (1 + flash * 5);
+@@ -1394,6 +1397,7 @@ export function buildWorld(scene: THREE.Scene): World {
+     for (const ai of areaInstances) { try { ai.update?.(dt, elapsed, state); } catch (e) { /* area kept alive */ } }
+   }
+   function setViewer(x: number, z: number): void {
++    viewerX = x; viewerZ = z;
+     for (const ai of areaInstances) { try { ai.setViewer?.(x, z); } catch (e) { /* area kept alive */ } }
+   }
+   function areaAt(x: number, z: number): { id: string; name: string } | undefined {
