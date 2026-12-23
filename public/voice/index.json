@@ -292,6 +292,18 @@
    "file": "voss-ff9405eb2b.m4a",
    "seconds": 2.14
   },
+  "voss|There is nobody in that room. I would hear them breathe.": {
+   "file": "voss-c951d3e0c5.m4a",
+   "seconds": 3.47
+  },
+  "voss|Still nobody. I am not talking to an empty room.": {
+   "file": "voss-f0d5cfe925.m4a",
+   "seconds": 3.32
+  },
+  "dolores|That's his car. He's early. Laundry's open, hon. Out the back.": {
+   "file": "dolores-576a21d11e.m4a",
+   "seconds": 4.23
+  },
   "dolores|That line's been dead for years, hon. Leave it be.": {
    "file": "dolores-6a89a1d513.m4a",
    "seconds": 3.31
@@ -304,9 +316,9 @@
    "file": "dolores-d244028df3.m4a",
    "seconds": 3.33
   },
-  "voss|Nobody rings this line. Is one of you standing in thirteen? Tell them to look down. Count the squares. Then count them in eleven.": {
-   "file": "voss-9044362473.m4a",
-   "seconds": 8.24
+  "voss|Nobody rings this line. And that is one of you in thirteen, breathing. Tell them to look down. Count the squares. Then count them in eleven.": {
+   "file": "voss-2e0a4fb860.m4a",
+   "seconds": 8.75
   },
   "voss|Four metres. So one of you can count. I am in the part that is missing, and it opens from both sides at once.": {
    "file": "voss-ee6a8c611f.m4a",
@@ -380,9 +392,9 @@
    "file": "voss-dddd07ed82.m4a",
    "seconds": 4.54
   },
-  "voss|Three weeks, and you are the first face that is not hers. Is she all right out there tonight?": {
-   "file": "voss-2b19ff78a1.m4a",
-   "seconds": 5.32
+  "voss|Three weeks, and you are the first face that is not hers. Did she send you, or did he?": {
+   "file": "voss-abc0ff014b.m4a",
+   "seconds": 5.21
   },
   "voss|Night audit. Nobody else was going to do it. Talk quickly.": {
    "file": "voss-ee26521706.m4a",

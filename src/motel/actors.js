@@ -3,7 +3,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 
 // Motel coordinates. face is the point the actor looks towards when idle.
-export const actors = { voss: { url: '/characters/voss.glb', x: 24.7, z: 9.55, face: [21.2, 9.0], clips: { idle: 'm_idle_neutral_01', nervous: 'm_idle_nervous_01', talk: 'm_gestic_talk_neutral_01', listen: 'm_gestic_listen_neutral_01', sit: 'm_sit_chair_idle_nervous_01' } } };
+export const actors = { voss: { url: '/characters/voss.glb', x: 24.7, z: 9.55, face: [21.2, 9.0], clips: { idle: 'm_idle_neutral_01', nervous: 'm_idle_nervous_01', talk: 'm_gestic_talk_neutral_01', listen: 'm_gestic_listen_neutral_01', sit: 'm_sit_chair_idle_nervous_01' } },
+  dolores: { url: '/characters/dolores.glb', x: 6.9, z: 5.55, face: [6.9, 3], clips: { idle: 'f_idle_neutral_01', nervous: 'f_idle_nervous_01', talk: 'f_gestic_talk_neutral_01', listen: 'f_gestic_listen_neutral_01' } } }; // behind the counter of the test office
 
 export async function loadActor(name, loader = new GLTFLoader()) {
   const a = actors[name], g = await loader.loadAsync(a.url), root = new THREE.Group(); root.name = name; root.add(g.scene);
@@ -35,5 +36,5 @@ export function sampleShot(shot, t, cam) {
 // Framing for a conversation with Voss, motel coordinates, same idea as the Dolores close-up. Hide the players while it is up.
 export const vossCloseUp = { pos: [23.3, 1.6, 9.2], look: [24.7, 1.53, 9.55], fov: 30 };
 
-// Where they stand once the gate opens (rules event atTheCar), either side of the car, facing the players. Motel coordinates.
-export const atTheCar = { voss: { x: 21.4, z: 23.6, face: [24, 21] }, dolores: { x: 26.4, z: 22.6, face: [24, 20.5] } };
+// Where they stand once the gate opens (rules event atTheCar): together, under one umbrella (umbrella.js), facing the players. Motel coordinates.
+export const atTheCar = { voss: { x: 21.1, z: 21.5, face: [24, 19] }, dolores: { x: 21.52, z: 21.98, face: [24.4, 19.4] } };

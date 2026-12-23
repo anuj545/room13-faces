@@ -21,6 +21,7 @@ export { createSound } from './sound.js';
 export { createVoices } from './voices.js';
 export { createFollowCamera } from './camera.js';
 export { createOwner } from './owner.js'; // createOwner(ctx.root)
+export { createUmbrella } from './umbrella.js'; // at the event atTheCar: createUmbrella(ctx.root, voss.root)
 
 export default {
   id: 'motel',

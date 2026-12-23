@@ -63,10 +63,12 @@ export const lines = { // sent by the rules as { type: 'line', text: id }
   voss_after_safe: ['You have the book. Stop showing me paper, and go.'],
   his_key: ['That\'s his key in the door. Out of my office, hon. Go.'], // Dolores, twenty seconds before he comes in
   voss_shrug: ['That is not the part that matters.'],
+  nobody_there: ['There is nobody in that room. I would hear them breathe.', 'Still nobody. I am not talking to an empty room.'], // Voss, when the right line rings and thirteen is empty. Then he hangs up
+  back_way: ['That\'s his car. He\'s early. Laundry\'s open, hon. Out the back.'], // Dolores, at the headlights
   dead_line: ['That line\'s been dead for years, hon. Leave it be.'], // she says nothing about the others. That is the tell
   on_answered: ['A crossed line. Old wires, in weather like this.'],
   on_cord: ['It went to a phone. There was a phone. Now there isn\'t.'],
-  on_the_line: ['Nobody rings this line. Is one of you standing in thirteen? Tell them to look down. Count the squares. Then count them in eleven.'],
+  on_the_line: ['Nobody rings this line. And that is one of you in thirteen, breathing. Tell them to look down. Count the squares. Then count them in eleven.'],
   you_counted: ['Four metres. So one of you can count. I am in the part that is missing, and it opens from both sides at once.'], // rung after the count
   read_it_then: ['Go on. Read it. I am tired of standing in front of it.'], // Dolores, once her brother is found
   not_again: ['Not again. She will hear it. Count the floor.'],
@@ -87,12 +89,12 @@ export const cards = {
 export function deal(players) { const c = { 2: [['auditor', 'handyman'], ['regular', 'witness']], 3: [['auditor'], ['regular'], ['handyman', 'witness']] }[players.length] || [['auditor'], ['regular'], ['witness'], ['handyman']]; return Object.fromEntries(players.map((p, i) => [p, c[i] || []])); }
 
 export const endings = {
-  voss_held: ['Voss gets in. The ledger rides on your lap, every number in it.', 'Behind you a light goes on in the office. Dolores does not wave. By Friday the state has the book, and her name is on half of it.'],
-  voss_burned: ['Voss gets in and says nothing for forty miles.', 'Three weeks behind a wardrobe, and not a page left to prove it. Back at the desk, Dolores sweeps up the ash.'],
-  dolores_held: ['Dolores gets in with her handbag and her coat, as if she had been packed for years.', 'You put the ledger in her hands. She opens it at the first page and starts to read her own name aloud.'],
-  dolores_burned: ['Dolores gets in. She smells of smoke.', 'Nobody will ever count it again. In thirteen, a man who was right turns off his lamp.'],
-  nobody_held: ['You drive off with an empty seat and a full ledger.', 'In the mirror, two people stand under one umbrella. You could still turn round.'],
-  nobody_burned: ['An empty seat. No book. Rain.', 'By morning it is a motel again. Thirteen has a guest, and nobody knows to look.'],
+  voss_held: ['Voss gets in. The ledger rides on your lap, every number in it.', 'The owner comes round the end of the building with his torch up, and stops, because there is nothing left in thirteen to find.', 'In the office a light goes on. Dolores does not wave. She takes the register off the counter and starts, very neatly, to correct it.', 'By Friday the state has the book. Her name is on half of it. His is on the front.'],
+  voss_burned: ['Voss gets in and says nothing for forty miles.', 'Three weeks behind a wall, and not a page left to prove it. The owner will say there was never an auditor. The register will agree with him.', 'Back at the desk Dolores sweeps up the ash, and signs for two towels, out of habit.', 'At the state line Voss asks for a pencil. "I remember some of the numbers," he says.'],
+  dolores_held: ['Dolores gets in with her handbag and her coat, as if she had been packed for years.', 'Voss lifts the umbrella once, and goes back in out of the rain. He knows where the bolts are.', 'You put the ledger in her hands. She opens it at the first page and starts to read her own name aloud.', 'She is still reading when it gets light. Then she asks you the way to the county audit office, and whether they let people visit.'],
+  dolores_burned: ['Dolores gets in. She smells of smoke.', 'Nobody will ever count it again. June keeps her place at nursing school, and never hears why.', 'In thirteen, a man who was right turns off his lamp and listens to one pair of boots come down the corridor.', 'Dolores looks back until the sign is gone. "He only ever wanted somebody to check," she says.'],
+  nobody_held: ['You drive off with an empty seat and a full ledger.', 'In the mirror two people stand under one umbrella. Neither of them would take it. That was the whole trouble with them.', 'A torch comes round the end of the building.', 'The book will put him away by spring. You could still turn round.'],
+  nobody_burned: ['An empty seat. No book. Rain.', 'Behind you the owner puts an arm round each of them and walks them in out of the wet, like family.', 'By morning it is a motel again. Every key is on its hook.', 'Thirteen has a guest, and nobody knows to look.'],
   owner: ['Headlights sweep the lot. The owner doesn\'t say a word. He just looks at the open door, and then at you.', 'Thirteen has a new guest.'],
 };
 
@@ -130,7 +132,7 @@ const OPENINGS = {
   ledger: ['I know what that is. Give it here. Please.'],
   owner: ['That is his car. Go. Out the back, hon, and do not stop.', 'He\'s home early. Tell me what you want to be true by morning.'],
 };
-const VOSS_OPENINGS = { ledger: ['That is the one he hides. Do not let her near a match.', 'That book is older than your career. Think carefully about what you do with it.'], start: ['Three weeks, and you are the first face that is not hers. Is she all right out there tonight?', 'Night audit. Nobody else was going to do it. Talk quickly.'] };
+const VOSS_OPENINGS = { ledger: ['That is the one he hides. Do not let her near a match.', 'That book is older than your career. Think carefully about what you do with it.'], start: ['Three weeks, and you are the first face that is not hers. Did she send you, or did he?', 'Night audit. Nobody else was going to do it. Talk quickly.'] };
 export function opening(npc, s, said = []) {
   if (npc === 'voss') return pick(s.ledger ? VOSS_OPENINGS.ledger : VOSS_OPENINGS.start, said);
   const stage = s.ownerHere ? 'owner' : s.ledger ? 'ledger' : s.doors.wardrobe ? 'wardrobe' : s.doors.room13 ? 'room13' : s.items.key13 ? 'evidence' : s.doors['office-corridor'] ? 'corridor' : 'start'; return pick(OPENINGS[stage], said);
@@ -166,7 +168,7 @@ export function promptFor(npc, state, { player = 'hon', said = [] } = {}) {
 }
 
 // Everything a character says word for word, and who says it, so it can be recorded. After changing a line run: npm run voices
-const VOSS_LINES = ['wrong_wall', 'part_they_let_you_see', 'where_he_wrote_it', 'on_the_line', 'you_counted', 'not_again'];
+const VOSS_LINES = ['wrong_wall', 'part_they_let_you_see', 'where_he_wrote_it', 'on_the_line', 'you_counted', 'not_again', 'nobody_there'];
 export function spokenLines() {
   const out = [], add = (who, list) => { for (const text of list) if (!out.some((o) => o.who === who && o.text === text)) out.push({ who, text }); };
   add('owner', tape); add('voss', firstSight); for (const who of ['dolores', 'voss']) { for (const l of Object.values(lies[who])) add(who, [...l.lie, ...l.dead]); add(who, stalls[who]); }

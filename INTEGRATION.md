@@ -2,6 +2,8 @@
 
 Everything here is in this repository and tested on its own. In order of what a player notices most.
 
+**Everything below is already connected in `src/motel/play.js`.** Run `npm run dev` and open `/play.html`: the whole game in one tab, one person with both bodies (Tab swaps). Read it as the worked example.
+
 ## 1. Voices
 
 **Scripted lines** are recorded in `public/voice`. Copy the folder and use `src/motel/voices.js`:
@@ -63,7 +65,8 @@ Until now nothing happened after the headlights, and both blind testers strolled
 - **Pass positions to `tick`:** `tick(state, now, { pos })`, the same `pos` that `act` gets. Without it he sees nobody.
 - `createOwner(area.root, { occluders: () => area.occluders })` once at the start. Each frame: `owner.update(dt, ownerPos(state, serverNow))`, where `serverNow` is `state.last` plus the time since that state arrived.
 - Event `ownerIn` with `area`: play `chain` for the office, `door` for the corridor. Event `seen`: flash the clock, for that player only.
-- Event `hurry`: the gate has opened and the clock is now three minutes at most. Show it.
+- Event `hurry` with `left` in seconds: twelve minutes when his headlights arrive, three when the gate opens. Show it.
+- He looks into the laundry too, and opens its door if nobody has (`door` event). Event `ownerIn` can be `laundry`: no sound needed.
 - His route through the office is `ROUND_IN` in `rules.js`, in host coordinates. Check it against your furniture and your front door, and move the points if he walks through anything.
 
 The wardrobe is also bolted until Voss has spoken to somebody on the phone, when `phones` is on. Event `bolt` has the place to play the sound `catch`.
@@ -74,5 +77,7 @@ Do not turn a switch on until its spots work, or players will be stuck.
 
 - `opening(npc, state, said)` as the first line whenever a conversation opens.
 - `area.needsCrouch(x, z)`: crouch for the player.
+- `createUmbrella(area.root, voss.root)` at `atTheCar`, then `umbrella.update()` after `voss.update(dt)`. They now stand together under it.
+- The grate can be held by two people at once, so it is handed over, not dropped.
 - `createArrival`: the 14 second opening. `createOwnerSweep`: headlights through the blinds.
 - `useDoor` with `wardrobe` in Room 11: the server refuses and returns a line. Show it.

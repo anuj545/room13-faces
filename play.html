@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8"/><meta name="viewport" content="width=device-width, initial-scale=1"/><title>Night Audit, practice</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#07080c;color:#efe6d0;font:16px/1.45 Georgia,serif}canvas{display:block}
+.o{position:fixed;text-shadow:0 1px 3px #000,0 0 12px #000}#goal{left:26px;top:22px;font-size:21px;max-width:46vw}#who{left:26px;top:56px;opacity:.75}#clock{right:26px;top:22px;font-size:24px;font-variant-numeric:tabular-nums}#clock.hit{color:#ff8a5c}
+#use{left:50%;bottom:112px;transform:translateX(-50%);background:#0b0d14d9;padding:9px 16px;border-radius:4px;white-space:nowrap}#sub{left:50%;bottom:34px;transform:translateX(-50%);width:min(780px,90vw);text-align:center;font-size:20px}#sub div{margin-top:3px}#sub .me{color:#ffd9a0}
+#panel{position:fixed;inset:0;display:grid;place-items:center;background:#05060ab8}#panel[hidden]{display:none}#panel>div{background:#14161d;padding:24px 28px;border-radius:6px;max-width:min(640px,88vw);max-height:80vh;overflow:auto}#panel img{display:block;max-height:66vh;max-width:80vw}#panel li{margin:8px 0}
+#help{right:26px;bottom:24px;opacity:.6;font-size:14px;text-align:right}
+</style></head>
+<body><div class="o" id="goal"></div><div class="o" id="who"></div><div class="o" id="clock"></div><div class="o" id="use" hidden></div><div class="o" id="sub" aria-live="polite"></div><div class="o" id="help">WASD walk, Shift run, mouse look (click first)<br>E use, Tab other player, N notes</div><div id="panel" hidden><div></div></div>
+<script type="module" src="/src/motel/play.js"></script></body></html>
