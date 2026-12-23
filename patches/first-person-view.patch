@@ -1,0 +1,260 @@
+diff --git a/index.html b/index.html
+index a55685d..31c3228 100644
+--- a/index.html
++++ b/index.html
+@@ -49,7 +49,7 @@
+       <div class="lobby-actions">
+         <button id="btn-start" class="btn primary">LOCK THE DOOR &amp; BEGIN</button>
+         <div id="lobby-hint" class="hint">Share the link. 2–4 players. Starting alone opens a solo preview.</div>
+-        <div class="hint lobby-help">WASD move · SHIFT run · C crouch · E interact · hold V to talk (allow the mic) · TAB notebook</div>
++        <div class="hint lobby-help">WASD move · MOUSE or ← → look · SHIFT run · C crouch · E interact · hold V to talk (allow the mic) · T first / third person · TAB notebook</div>
+       </div>
+     </div>
+   </section>
+@@ -63,6 +63,7 @@
+     </div>
+     <div class="hud-tr">
+       <button id="btn-notebook" class="hud-btn">TAB · NOTEBOOK</button>
++      <button id="btn-view" class="hud-btn">T · THIRD PERSON</button>
+       <div id="hud-voice" class="hud-voice">🎙 MIC OFF</div>
+     </div>
+     <div class="hud-bl">
+@@ -79,7 +80,7 @@
+       <div class="obj-title">THE WAY OUT</div>
+       <div id="obj-list"></div>
+     </div>
+-    <div id="controls-hint" class="controls-hint">WASD move · SHIFT run · C crouch · MOUSE look · E interact · V push-to-talk · TAB notebook</div>
++    <div id="controls-hint" class="controls-hint">WASD move · MOUSE or ← → look · SHIFT run · C crouch · E interact · V talk · T first / third person · TAB notebook</div>
+   </section>
+ 
+   <!-- NOTEBOOK -->
+diff --git a/scripts/e2e-berry.mjs b/scripts/e2e-berry.mjs
+index 6e6fa9b..aae0e4d 100644
+--- a/scripts/e2e-berry.mjs
++++ b/scripts/e2e-berry.mjs
+@@ -190,7 +190,7 @@ try {
+     await shot(A, '08-voss-close-up-dialogue.png'); await A.page.evaluate(() => { document.querySelector('#dialogue').style.visibility = 'hidden'; }); await frames(A, 3); await shot(A, '08b-voss-close-up.png'); await A.page.evaluate(() => { document.querySelector('#dialogue').style.visibility = ''; });
+     await A.page.keyboard.press('Escape'); await A.page.waitForSelector('#dialogue.hidden', { state: 'attached' }); await frames(A, 20);
+     const back = await A.page.evaluate(() => ({ view: window.__r13.vossView ?? null, fov: window.__r13.night.camera.fov }));
+-    ok(!back.view || (!back.view.on && back.view.local && Math.abs(back.fov - 58) < 0.01), 'bodies and fov back after the close-up', JSON.stringify(back));
++    ok(!back.view || (!back.view.on && back.view.local && [58, 68].some((f) => Math.abs(back.fov - f) < 0.01)), 'bodies and fov back after the close-up', JSON.stringify(back));
+   });
+   ok(errors.length === 0, 'no page errors', errors.slice(0, 5).join(' | '));
+ } catch (e) { console.log('FAIL exception ' + (e?.stack || e)); fails.push('exception'); }
+diff --git a/src/main.ts b/src/main.ts
+index 29d160a..7a4b69e 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -1,3 +1,4 @@
++import { EyeView, FIRST_FOV } from './view';
+ import * as THREE from 'three';
+ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+@@ -63,6 +64,7 @@ interface RemotePlayer { char: Character; label: THREE.Sprite; x: number; z: num
+ const remotes = new Map<string, RemotePlayer>();
+ 
+ let yaw = 0, pitch = 0.2;
++const view = new EyeView();
+ const camPos = new THREE.Vector3(0, 2.1, 4.4);
+ const camLook = new THREE.Vector3(0, 1.2, -2);
+ let pointerLocked = false;
+@@ -372,7 +374,7 @@ async function handleMessage(m: any): Promise<void> {
+     }
+     case 'event': handleEvent(m.event); break;
+     case 'ended': {
+-      phase = 'ended';
++      phase = 'ended'; showBodies();
+       markSessionEnded(true);
+       showEnd(m); break;
+     }
+@@ -494,7 +496,8 @@ function startGame(opts: { resume?: boolean } = {}): void {
+   ch.group.rotation.y = Math.PI;
+   scene.add(ch.group);
+   localChar = { char: ch, x: spawn.x, z: spawn.z, rotY: Math.PI, speed: 0 };
+-  yaw = 0; pitch = 0.2;
++  showBodies();
++  yaw = 0; pitch = view.first ? 0.06 : 0.2;
+   camPos.set(spawn.x, 2.05, Math.min(spawn.z + 2.3, 3.85));
+   camLook.set(spawn.x, 1.28, spawn.z - 1.6);
+   refreshRemotes();
+@@ -1088,6 +1091,8 @@ window.addEventListener('keydown', (e) => {
+       return;
+     }
+     if (e.code === 'KeyV' && !e.repeat) { setPTT(true); return; }
++    if (e.code === 'KeyT' && !e.repeat) { switchView(); return; }
++    if (/^(Key[WASD]|Arrow)/.test(e.code)) { e.preventDefault(); if (!pointerLocked && !e.repeat) grabMouse(); } // walking takes the mouse back, so the view never stops following
+     if (!breakerUI.classList.contains('hidden') && /^[1-4]$/.test(e.key)) { flipBreaker(Number(e.key)); e.preventDefault(); return; }
+     if (e.key === 'Enter') { ($('chat-input') as HTMLInputElement).focus(); e.preventDefault(); return; }
+   }
+@@ -1115,6 +1120,16 @@ function showMic(): void {
+   v.className = voice.micReady ? 'hud-voice on' : 'hud-voice err';
+ }
+ 
++function switchView(): void {
++  const first = view.toggle(); pitch = view.clampPitch(first ? 0.06 : 0.2); showBodies(); showView();
++  showToast(first ? 'First person. Press T for third person.' : 'Third person. Press T for first person.');
++}
++function showView(): void { $('btn-view').textContent = view.first ? 'T · THIRD PERSON' : 'T · FIRST PERSON'; }
++function grabMouse(): void {
++  if (phase !== 'game' || overlayOpen() || document.pointerLockElement) return;
++  try { (renderer.domElement.requestPointerLock?.() as Promise<void> | undefined)?.catch?.(() => {}); } catch {}
++}
++
+ function setPTT(on: boolean): void {
+   if (on === pttOn) return;
+   if (on && !voice.micReady) { showToast('Allow the microphone in your browser, then hold V again.', 'fail'); void askForMic(); return; }
+@@ -1139,7 +1154,7 @@ document.addEventListener('pointerlockchange', () => {
+ document.addEventListener('mousemove', (e) => {
+   if (!pointerLocked || phase !== 'game' || overlayOpen()) return;
+   yaw -= e.movementX * 0.0022;
+-  pitch = Math.max(-0.22, Math.min(0.85, pitch + e.movementY * 0.0022));
++  pitch = view.clampPitch(pitch + e.movementY * 0.0022);
+ });
+ 
+ // title / lobby buttons
+@@ -1153,6 +1168,7 @@ $('btn-copy').addEventListener('click', async () => {
+   catch { showToast(link); }
+ });
+ $('btn-notebook').addEventListener('click', openNotebook);
++$('btn-view').addEventListener('click', () => { switchView(); $('btn-view').blur(); }); showView();
+ $('btn-notebook-close').addEventListener('click', closeNotebook);
+ $('btn-dlg-close').addEventListener('click', () => { stopNpcMic(); closeDialogue(); });
+ $('btn-dlg-send').addEventListener('click', () => sendDialogue());
+@@ -1317,12 +1333,14 @@ function updateLocal(dt: number): void {
+   const wantCrouch = !overlay && (keys.has('KeyC') || keys.has('ControlLeft'));
+   if (wantCrouch) crouched = true;
+   else if (crouched && !blocked(lc.x, lc.z, STAND_H) && (!world.ceilingAt || world.ceilingAt(lc.x, lc.z) >= STAND_H + 0.1)) crouched = false;
++  // Left and right arrows turn you, in both views; A and D step sideways.
++  if (!overlayOpen()) yaw += ((keys.has('ArrowLeft') ? 1 : 0) - (keys.has('ArrowRight') ? 1 : 0)) * 2.1 * dt;
+   if (!overlay) {
+     let ix = 0, iz = 0;
+     if (keys.has('KeyW') || keys.has('ArrowUp')) iz += 1;
+     if (keys.has('KeyS') || keys.has('ArrowDown')) iz -= 1;
+-    if (keys.has('KeyA') || keys.has('ArrowLeft')) ix -= 1;
+-    if (keys.has('KeyD') || keys.has('ArrowRight')) ix += 1;
++    if (keys.has('KeyA')) ix -= 1;
++    if (keys.has('KeyD')) ix += 1;
+     if (ix !== 0 || iz !== 0) {
+       const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+       const rx = Math.cos(yaw), rz = -Math.sin(yaw);
+@@ -1340,6 +1358,7 @@ function updateLocal(dt: number): void {
+       speed = max; moved = true;
+     }
+   }
++  if (view.first && !overlay) lc.rotY = lerpAngle(lc.rotY, yaw + Math.PI, 1 - Math.exp(-dt * 13)); // others see you face where you look
+   lc.speed = speed;
+   lc.char.update(dt, speed, { sprint: speed > 3.2, talking: pttOn, crouch: crouched });
+   lc.char.group.position.set(lc.x, 0, lc.z);
+@@ -1389,8 +1408,15 @@ function updateGameCamera(dt: number): void {
+     camera.lookAt(camLook);
+     return;
+   }
+-  if (camera.fov !== GAME_FOV) { camera.fov = GAME_FOV; camera.updateProjectionMatrix(); }
++  const fov = view.first ? FIRST_FOV : GAME_FOV;
++  if (camera.fov !== fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
+   const lc = localChar;
++  if (view.first) {
++    view.update(dt, { x: lc.x, z: lc.z, height: lc.char.height, speed: lc.speed, crouched }, yaw, pitch, camera);
++    camPos.copy(camera.position); camera.getWorldDirection(camLook).add(camPos); // close-ups and the other view start from here
++    for (const [, r] of remotes) r.char.group.visible = !bodiesHidden() && Math.hypot(r.x - lc.x, r.z - lc.z) > 0.45; // never from inside a friend's head
++    return;
++  }
+   const target = new THREE.Vector3(lc.x, crouched ? 0.85 : 1.46, lc.z);
+   const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+   const sprinting = lc.speed > 3.4;
+@@ -1462,7 +1488,7 @@ let vossView = false;
+ const GAME_FOV = 58;
+ const bodiesHidden = () => revealView || vossView;
+ function showBodies(): void {
+-  if (localChar) localChar.char.group.visible = !bodiesHidden();
++  if (localChar) localChar.char.group.visible = !bodiesHidden() && !(view.first && phase === 'game');
+   for (const [, r] of remotes) r.char.group.visible = !bodiesHidden();
+ }
+ function setVossView(on: boolean): void {
+@@ -1650,12 +1676,13 @@ requestAnimationFrame(frame);
+   setDebugState(s: any) { debugState = s; },
+   setView(y: number, p: number) { yaw = y; pitch = p; },
+   get endAtBackLot() { return endAtBackLot; },
+-  get vossView() { return { on: vossView, local: localChar ? localChar.char.group.visible : null, remotes: [...remotes.values()].map((r) => r.char.group.visible), fov: camera.fov }; },
++  get vossView() { return { on: vossView, local: localChar ? localChar.char.group.visible || (view.first && !bodiesHidden()) : null, remotes: [...remotes.values()].map((r) => r.char.group.visible), fov: camera.fov }; },
+   get furniture() { return motelFurniture.state; },
+   get crouchPose() { return localChar ? localChar.char.hasCrouch : null; },
+-  get revealView() { return { on: revealView, local: localChar ? localChar.char.group.visible : null, remotes: [...remotes.values()].map((r) => r.char.group.visible), hud: $('hud').classList.contains('revealing'), lockHint: lockHint.classList.contains('reveal-hide') }; },
++  get revealView() { return { on: revealView, local: localChar ? localChar.char.group.visible || (view.first && !bodiesHidden()) : null, remotes: [...remotes.values()].map((r) => r.char.group.visible), hud: $('hud').classList.contains('revealing'), lockHint: lockHint.classList.contains('reveal-hide') }; },
+   get night() { return { active: night.active, state: night.state, prompt: night.prompt(), revealing: night.revealing, doc: night.doc, held: night.held, pinned: night.pinned(), sent: night.bridge.sent.slice(-10), refusal: night.bridge.lastRefusal, camera: { x: camera.position.x, y: camera.position.y, z: camera.position.z, fov: camera.fov } }; },
+   get occluders() { return world.occluders?.length || 0; },
++  get view() { return { first: view.first, yaw, pitch, fov: camera.fov, body: !!localChar?.char.group.visible }; },
+   get camArea() { return world.areaAt ? world.areaAt(camera.position.x, camera.position.z)?.id || null : null; },
+   get cam() { return { x: camera.position.x, y: camera.position.y, z: camera.position.z }; },
+ };
+diff --git a/src/style.css b/src/style.css
+index 11cb86a..2cddec0 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -100,7 +100,7 @@ html, body { margin: 0; padding: 0; background: #000; color: var(--ink); font-fa
+ .toast { position: absolute; left: 50%; top: 22%; transform: translateX(-50%); background: rgba(8, 6, 6, 0.86); border: 1px solid rgba(255, 179, 92, 0.5); padding: 14px 24px; border-radius: 4px; font-family: 'Special Elite', monospace; font-size: 16px; text-align: center; color: #ffe3bd; max-width: 70vw; box-shadow: 0 16px 60px rgba(0,0,0,0.7); }
+ .toast.big { font-family: 'Bebas Neue', sans-serif; font-size: 26px; letter-spacing: 0.12em; color: #ffd9a8; padding: 10px 18px; top: 15%; max-width: 52vw; background: rgba(8, 6, 6, 0.72); }
+ .toast.fail { border-color: rgba(255, 80, 100, 0.65); color: #ffc2c2; }
+-.objectives { position: absolute; top: 118px; right: 22px; background: rgba(8, 6, 6, 0.6); border: 1px solid rgba(255,255,255,0.07); border-radius: 4px; padding: 9px 13px; min-width: 170px; max-width: 250px; }
++.objectives { position: absolute; top: 154px; right: 22px; background: rgba(8, 6, 6, 0.6); border: 1px solid rgba(255,255,255,0.07); border-radius: 4px; padding: 9px 13px; min-width: 170px; max-width: 250px; }
+ .obj-progress { font-family: 'Share Tech Mono', monospace; font-size: 9px; color: #8a8071; letter-spacing: 0.14em; margin-top: 4px; }
+ .obj-title { font-family: 'Share Tech Mono', monospace; font-size: 9.5px; letter-spacing: 0.24em; color: var(--ink-dim); margin-bottom: 6px; }
+ .obj { font-size: 12px; color: #b9ae9a; padding: 3px 0; display: flex; gap: 7px; align-items: flex-start; line-height: 1.3; }
+@@ -176,7 +176,7 @@ html, body { margin: 0; padding: 0; background: #000; color: var(--ink); font-fa
+ 
+ @media (max-width: 760px) {
+   .nb-cols { grid-template-columns: 1fr; }
+-  .objectives { top: 96px; right: 12px; min-width: 0; max-width: 46vw; padding: 6px 9px; } /* one goal line, never hidden */
++  .objectives { top: 132px; right: 12px; min-width: 0; max-width: 46vw; padding: 6px 9px; } /* one goal line, never hidden */
+   .objectives .obj-title { display: none; }
+   .hud-br { width: 60vw; }
+ }
+diff --git a/src/view.ts b/src/view.ts
+new file mode 100644
+index 0000000..c1facb8
+--- /dev/null
++++ b/src/view.ts
+@@ -0,0 +1,43 @@
++// The player's own view. First person by default: the camera is the eyes, so it always follows. T switches to the
++// over-the-shoulder camera in main.ts and back, and the choice is remembered on this computer.
++import * as THREE from 'three';
++
++const KEY = 'r13_view', EYE = 0.925, CROUCH_EYE = 0.76, BLEND = 0.35;
++export const FIRST_FOV = 68;
++export const PITCH = { first: [-1.3, 1.3], third: [-0.22, 0.85] } as const; // looking down is positive
++
++export class EyeView {
++  first = true;
++  private bob = 0;
++  private eye = 0;
++  private from = { p: new THREE.Vector3(), q: new THREE.Quaternion() };
++  private t = 1;
++  private last: THREE.Vector3 | null = null;
++  private still = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
++
++  constructor() { try { this.first = localStorage.getItem(KEY) !== 'third'; } catch {} }
++
++  toggle(): boolean {
++    this.first = !this.first; this.last = null;
++    try { localStorage.setItem(KEY, this.first ? 'first' : 'third'); } catch {}
++    return this.first;
++  }
++
++  clampPitch(p: number): number { const [a, b] = PITCH[this.first ? 'first' : 'third']; return Math.max(a, Math.min(b, p)); }
++
++  /** Puts the camera at the player's eyes. Coming back from a close-up or a cutscene it glides in instead of jumping. */
++  update(dt: number, who: { x: number; z: number; height: number; speed: number; crouched: boolean }, yaw: number, pitch: number, camera: THREE.PerspectiveCamera): void {
++    if (!this.last || camera.position.distanceToSquared(this.last) > 1e-4) { this.from.p.copy(camera.position); this.from.q.copy(camera.quaternion); this.t = 0; }
++    const want = who.crouched ? CROUCH_EYE : who.height * EYE;
++    this.eye = this.eye ? this.eye + (want - this.eye) * (1 - Math.exp(-dt * 12)) : want;
++    this.bob = who.speed > 0.2 ? this.bob + dt * who.speed * 4.2 : 0;
++    const sway = this.still ? 0 : Math.sin(this.bob) * Math.min(0.022, who.speed * 0.006);
++    camera.position.set(who.x, this.eye + sway, who.z);
++    camera.rotation.set(-pitch, yaw, 0, 'YXZ');
++    if (this.t < 1) {
++      this.t = Math.min(1, this.t + dt / BLEND); const k = this.t * this.t * (3 - 2 * this.t), p = camera.position.clone(), q = camera.quaternion.clone();
++      camera.position.lerpVectors(this.from.p, p, k); camera.quaternion.slerpQuaternions(this.from.q, q, k);
++    }
++    (this.last ||= new THREE.Vector3()).copy(camera.position);
++  }
++}
