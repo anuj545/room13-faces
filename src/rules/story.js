@@ -155,7 +155,7 @@ export function spotLabel(id, s) {
 
 const pick = (list, said = []) => list.find((l) => !said.includes(l)) || list[said.filter((l) => list.includes(l)).length % list.length]; // all said: go round again, never the same one twice running
 // When somebody keeps asking and there is nothing left to say. Pine's. Nothing here gives anything away, and none comes back until the rest have been used.
-const SPARES = { dolores: ['Coffee\'s cold. So\'s the night. Keep talking.', 'I\'ve said what I\'m going to say.', 'Don\'t look at me. Look at the keys.'], voss: ['Doesn\'t matter. I was never here.', 'Ask someone who counts better than I do.', 'Same answer. Different hour. Think about that.'] };
+const SPARES = { dolores: ['Coffee\'s cold. So\'s the night. Keep talking.', 'I\'ve said what I\'m going to say.', 'Don\'t look at me. Look at the keys.'], voss: ['Rain\'s been at that roof for hours. Ask it.', 'Doesn\'t matter. I was never here.', 'Ask someone who counts better than I do.', 'Same answer. Different hour. Think about that.'] };
 const BOOK_SPARE = 'Ask me again. The answer\'s still the ledger.'; // Dolores, and only once they have it: until then she swears there is no such book
 const leastSaid = (list, said) => { const n = (l) => said.filter((x) => x === l).length, low = Math.min(...list.map(n)); return list.find((l) => n(l) === low && (list.length < 2 || l !== said[said.length - 1])) || list.find((l) => l !== said[said.length - 1]) || list[0]; };
 // Scripted line: for a slow or broken model, and for the moment a lie dies.

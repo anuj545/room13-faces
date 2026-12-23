@@ -7,7 +7,7 @@ export async function autoplay(g, { seat = 2, burn = false, shots = '', until = 
   const step = (dt = 1 / 20) => { g.skip(dt); g.step(dt); }, wait = (sec) => { for (let i = 0; i < sec * 20; i++) step(); }, body = () => g.bodies[g.me].root.position;
   const as = (p) => { if (g.me !== p) press('Tab'); step(); }, snap = async (name) => { if (shots) await g.save(`${shots}${String(shot++).padStart(2, '0')}-${name}.jpg`); };
   const note = (what) => T.push(`${Math.floor(g.now() / 60)}:${String(Math.floor(g.now() % 60)).padStart(2, '0')} ${g.me} ${what}`);
-  const free = (x, z) => { const low = g.motel.areaAt(x, z)?.id === 'crawl' || Object.values(g.motel.doors).some((d) => d.kind === 'hatch' && d.open && Math.hypot(d.x - x, d.z - z) < 0.8), q = g.motel.collide({ x, z }, 0.3, low ? 0.9 : 1.7); return Math.hypot(q.x - x, q.z - z) < 0.02; };
+  const free = (x, z) => { const low = g.motel.areaAt(x, z)?.height || Object.values(g.motel.doors).some((d) => d.kind === 'hatch' && d.open && Math.hypot(d.x - x, d.z - z) < 0.8), q = g.motel.collide({ x, z }, 0.3, low ? 0.9 : 1.7); return Math.hypot(q.x - x, q.z - z) < 0.02; };
   function route(tx, tz, tol) { // breadth first on a 20 cm grid
     const S = 0.2, k = (i, j) => i + ',' + j, a = body(), s = [Math.round(a.x / S), Math.round(a.z / S)], from = new Map([[k(...s), null]]), q = [s];
     while (q.length) { const [i, j] = q.shift(); if (Math.hypot(i * S - tx, j * S - tz) <= tol) { const out = []; let c = k(i, j); while (c) { out.unshift(c.split(',').map((v) => v * S)); c = from.get(c); } return out; }

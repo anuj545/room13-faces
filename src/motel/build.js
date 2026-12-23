@@ -39,18 +39,19 @@ export function buildMotel({ office = true, ground = true } = {}) {
   const floorMat = {
     office: std({ map: noiseTexture(0x6f6a63, 0.08, { lines: grid(2), repeat: 0.5 }), roughness: 0.5 }),
     corridor: std({ map: noiseTexture(0x6b2f2a, 0.12, { lines: grid(6, 0.2) }), roughness: 1 }),
-    room11: std({ map: noiseTexture(0x7a6a4c, 0.12, { lines: squares }), roughness: 1 }), room13: std({ map: noiseTexture(0x7a6a4c, 0.12, { lines: squares }), roughness: 1 }), decoy13: std({ map: noiseTexture(0x5e523c, 0.16, { lines: squares }), roughness: 0.3 }),
+    room11: std({ map: noiseTexture(0x7a6a4c, 0.12, { lines: squares }), roughness: 1 }), room13: std({ map: noiseTexture(0x7a6a4c, 0.12, { lines: squares }), roughness: 1 }), room12: std({ map: noiseTexture(0x5b4a3e, 0.14), roughness: 1 }), decoy13: std({ map: noiseTexture(0x5e523c, 0.16, { lines: squares }), roughness: 0.3 }),
     ice: std({ map: noiseTexture(0x8f9a97, 0.05, { lines: grid(6) }), roughness: 0.25 }), laundry: std({ map: noiseTexture(0x8f9a97, 0.05, { lines: grid(6) }), roughness: 0.3 }),
-    crawl: std({ map: noiseTexture(0x3b342c, 0.2), roughness: 1 }),
+    crawl: std({ map: noiseTexture(0x3b342c, 0.2), roughness: 1 }), duct: std({ map: noiseTexture(0x4a443b, 0.2), roughness: 1 }),
   };
   const asphalt = std({ map: noiseTexture(0x23252a, 0.12, { repeat: 0.25 }), roughness: 0.32, metalness: 0.05 });
   const ceilMat = std({ map: noiseTexture(0xa8a294, 0.05, { lines: grid(2, 0.2) }), roughness: 1 });
   const doorMat = std({ color: 0x2f4a4d, roughness: 0.55 }), frameMat = std({ color: 0x15161a, roughness: 0.6, metalness: 0.3 });
   const stuccoMat = std({ map: noiseTexture(0xa8987e, 0.09), roughness: 0.97 }), tealMat = std({ map: noiseTexture(0x2c5254, 0.12), roughness: 0.85 });
+  const panelMat = surface(std({ color: 0x8b938d, roughness: 0.5, metalness: 0.25 }), 'plaster', { size: 0.8, bump: 0.2, grain: 0.3, dirt: 0.8 }), screwMat = std({ color: 0x6e6a62, roughness: 0.4, metalness: 0.8 });
   const trimMat = std({ color: 0x2a1d15, roughness: 0.6 });
   const dadoMat = { plaster: std({ map: noiseTexture(0x4a3626, 0.08, { lines: stripes(12, 0.25) }), roughness: 0.7 }), corridor: std({ map: noiseTexture(0x3d2a22, 0.08, { lines: stripes(12, 0.25) }), roughness: 0.75 }), room: std({ map: noiseTexture(0x33403d, 0.08, { lines: stripes(12, 0.2) }), roughness: 0.8 }) };
   for (const m of ['plaster', 'corridor', 'room']) surface(wallMat[m], 'plaster', { size: 2.2, bump: 0.9, grain: 0.3 }); surface(wallMat.block, 'stucco', { size: 2, bump: 1.4, grain: 0.7 }); surface(wallMat.tile, 'plaster', { size: 3, bump: 0.15, grain: 0.15, wear: 0.6 });
-  surface(floorMat.office, 'lino', { size: 2, bump: 0.5, grain: 0.6, tile: 0.5 }); for (const m of ['corridor', 'room11', 'room13', 'decoy13']) surface(floorMat[m], 'carpet', { size: 0.9, bump: 1.1, grain: 0.6 }); for (const m of ['ice', 'laundry']) surface(floorMat[m], 'lino', { size: 2, bump: 0.3, grain: 0.5, tile: 1 / 6 }); surface(floorMat.crawl, 'asphalt', { size: 2.5, bump: 1, grain: 0.6 });
+  surface(floorMat.office, 'lino', { size: 2, bump: 0.5, grain: 0.6, tile: 0.5 }); for (const m of ['corridor', 'room11', 'room12', 'room13', 'decoy13']) surface(floorMat[m], 'carpet', { size: 0.9, bump: 1.1, grain: 0.6 }); for (const m of ['ice', 'laundry']) surface(floorMat[m], 'lino', { size: 2, bump: 0.3, grain: 0.5, tile: 1 / 6 }); surface(floorMat.duct, 'asphalt', { size: 2, bump: 0.6, grain: 0.5 }); surface(floorMat.crawl, 'asphalt', { size: 2.5, bump: 1, grain: 0.6 });
   surface(asphalt, 'asphalt', { size: 3, bump: 1.1, grain: 0.75, dirt: 0, wet: 1 }); surface(ceilMat, 'plaster', { size: 2, bump: 0.6, grain: 0.3 }); surface(stuccoMat, 'stucco', { size: 2, bump: 1.2, grain: 0.5 }); surface(tealMat, 'stucco', { size: 2, bump: 1, grain: 0.6 }); for (const m of Object.values(dadoMat)) surface(m, 'wood', { size: 1.6, bump: 0.6, grain: 0.55 }); surface(trimMat, 'wood', { size: 1.2, bump: 0.5, grain: 0.5, dirt: 0.5 });
   const glass = new THREE.MeshPhysicalMaterial({ color: 0x9fb4c4, roughness: 0.08, transparent: true, opacity: 0.18, depthWrite: false });
 
@@ -104,7 +105,11 @@ export function buildMotel({ office = true, ground = true } = {}) {
         piece(a - 0.06, a + 0.015, 0, top + 0.06, frameMat, T + 0.1); piece(b - 0.015, b + 0.06, 0, top + 0.06, frameMat, T + 0.1); piece(a + 0.015, b - 0.015, top - 0.012, top + 0.06, frameMat, T + 0.1); // laps round the end of the wall: frame and wallpaper must never share a face, or they flicker
         const pivot = new THREE.Group(); pivot.userData.dynamic = true; // hinge on the start side
         pivot.position.set(alongX ? x1 + a : x1, 0, alongX ? z1 : z1 + a); if (!alongX) pivot.rotation.y = -Math.PI / 2;
-        const leaf = new THREE.Mesh(new THREE.BoxGeometry(o.w - 0.034, o.h - 0.024, 0.05), o.kind === 'hatch' ? frameMat : doorMat);
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(o.w - 0.034, o.h - 0.024, 0.05), o.panel ? panelMat : o.kind === 'hatch' ? frameMat : doorMat);
+        if (o.panel) for (const s of [-1, 1]) { // a painted vent cover: louvres, and a screw in each corner
+          for (let i = 0; i < 7; i++) { const v = new THREE.Mesh(new THREE.BoxGeometry(o.w - 0.26, 0.035, 0.008), panelMat); v.position.set(o.w / 2, 0.3 + i * 0.065, s * 0.033); v.rotation.x = s * 0.7; v.castShadow = v.receiveShadow = true; pivot.add(v); }
+          for (const x of [0.07, o.w - 0.07]) for (const y of [0.07, o.h - 0.07]) { const v = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.013, 0.008, 12), screwMat); v.rotation.x = Math.PI / 2; v.position.set(x, y, s * 0.028); pivot.add(v); }
+        }
         leaf.position.set(o.w / 2, o.h / 2, 0); leaf.castShadow = leaf.receiveShadow = true; pivot.add(leaf); occluders.push(leaf);
         if (o.kind === 'door') { const k = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), std({ color: 0xc9a86a, metalness: 0.9, roughness: 0.3 })); k.position.set(o.w - 0.1, 1.0, 0.05); pivot.add(k); const k2 = k.clone(); k2.position.z = -0.05; pivot.add(k2); }
         root.add(pivot); collide(a, b, 0, top, o.id);
@@ -119,7 +124,7 @@ export function buildMotel({ office = true, ground = true } = {}) {
     const [x1, z1, x2, z2] = a.rect, w = x2 - x1, d = z2 - z1, cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
     if (a.outdoor || (!office && a.id === 'office')) continue;
     box(w, 0.1, d, floorMat[a.id], cx, -0.05, cz, false);
-    occluders.push(box(w, 0.1, d, a.id === 'crawl' ? wallMat.block : ceilMat, cx, (a.height || H) + 0.05, cz)); const lip = a.id === 'crawl' ? -0.16 : 0.3, roof = box(w + lip, 0.16, d + lip, frameMat, cx, (a.height || H) + 0.17, cz); roof.material = frameMat;
+    occluders.push(box(w, 0.1, d, a.height ? wallMat.block : ceilMat, cx, (a.height || H) + 0.05, cz)); const lip = a.height ? -0.16 : 0.3, roof = box(w + lip, 0.16, d + lip, frameMat, cx, (a.height || H) + 0.17, cz); roof.material = frameMat;
   }
   if (ground) box(140, 0.1, 120, asphalt, 14, -0.12, 8, false);
 

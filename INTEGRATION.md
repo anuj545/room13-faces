@@ -101,4 +101,15 @@ Do not turn a switch on until its spots work, or players will be stuck.
 - `src/motel/contact.js`: the soft dark where things meet.
 - `src/motel/patrol.js`: a robot that walks the whole motel looking for holes, traps and bad camera views.
 - `dress.setWicket(id, 0 to 1)`: the owner's two gates in the back fence, `yard` and `corner`.
-- `src/motel/lobby.js`: the office furniture. The key board is a clue: nothing hangs on 11 or 13. `dress.openSafe(true)` swings the safe open. The chairs and the plant come from `tools/pack_lobby.sh`.
+- `src/motel/lobby.js`: the office furniture. The key board is a clue: nothing hangs on 11 or 13. `dress.openSafe(true)` swings the safe open. The chairs and the plant come from `tools/pack_furniture.sh`.
+- `src/motel/rooms.js`: beds, screens, wardrobe, curtains, ice machine, vending machine, laundry. No rugs in 11 or 13: people count the floor squares.
+- `src/motel/tour.js`: takes a picture of every room, for looking at furniture.
+
+## Room 12 and the service crawl (branch `room-12`)
+
+Rooms only, no puzzle yet: the Room 12 door is still dead and both vent covers are screwed shut, so a game plays exactly as before.
+
+- `src/motel/layout.js`: areas `room12` and `duct`, their walls, and the hatches `hatchIce` (ice room) and `hatch12` (Room 12).
+- Anywhere that asked whether an area's id is `crawl` now asks whether it has a `height`, so low ceilings work wherever they are. `needsCrouch` in `area.js` already does.
+- To open the way through, the rules need `hatchIce` and `hatch12` in `doors`, and `useDoor` to stop answering `screwed shut`. Crouched and open, a player gets from the ice room to 12. Standing or shut, they do not.
+- The lights in 12 and in the crawl only count for somebody standing in there. They have no shadows, and would shine through the wall into the corridor. When the door of 12 starts to open, widen `only` in `dress.js` to take in the doorway.

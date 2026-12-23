@@ -2,7 +2,7 @@
 //   const snd = createSound(audioContext);         // call after a click or key press
 //   snd.setArea('corridor'); snd.setPower(true);   // cross-fades the atmosphere
 //   snd.play('knock', { times: 3, muffled: true, out: pannerNode });   // out is optional, for 3D placement
-const SURFACE = { office: 'hard', corridor: 'carpet', ice: 'hard', room11: 'carpet', decoy13: 'wet', room13: 'carpet', laundry: 'hard', crawl: 'dirt', forecourt: 'wet', lot: 'wet' };
+const SURFACE = { office: 'hard', corridor: 'carpet', ice: 'hard', room11: 'carpet', decoy13: 'wet', room13: 'carpet', laundry: 'hard', crawl: 'dirt', duct: 'hard', forecourt: 'wet', lot: 'wet' };
 
 // How loud each layer is in each area. mains layers fall silent when the power is out.
 const MIX = {
@@ -15,6 +15,7 @@ const MIX = {
   decoy13:   { roof: 0.34, drip: 0.5, tone: 0.45 },
   room13:    { roof: 0.12, tv: 0.10, tone: 0.5 },
   laundry:   { roof: 0.14, hum: 0.14, drum: 0.55, tone: 0.3 },
+  duct:      { roof: 0.12, drip: 0.3, tone: 0.8 },
   crawl:     { roof: 0.05, drip: 0.35, drum: 0.12, tone: 0.75 },
 };
 const MAINS = ['hum', 'ice', 'drum', 'neon'];

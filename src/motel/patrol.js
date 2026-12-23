@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 export async function patrol(g, { step = 0.2, view = 0.6, turns = 8, camera = true } = {}) {
   await g.loaded; g.manual(); const m = g.motel, rest = () => new Promise((r) => setTimeout(r)), out = {}; const was = {}; for (const [id, d] of Object.entries(m.doors)) { was[id] = d.open; d.open = !d.dead && id !== 'front'; } /* the front is chained all game */ for (let i = 0; i < 60; i++) m.update(0.1); m.root.updateMatrixWorld(true);
-  const S = step, key = (i, j) => i + ',' + j, low = (x, z) => m.areaAt(x, z)?.id === 'crawl' || Object.values(m.doors).some((d) => d.kind === 'hatch' && Math.hypot(d.x - x, d.z - z) < 0.8);
+  const S = step, key = (i, j) => i + ',' + j, low = (x, z) => m.areaAt(x, z)?.height || Object.values(m.doors).some((d) => d.kind === 'hatch' && Math.hypot(d.x - x, d.z - z) < 0.8);
   const free = (x, z) => { const q = m.collide({ x, z }, 0.28, low(x, z) ? 0.9 : 1.7); return Math.hypot(q.x - x, q.z - z) < 0.02; }, near = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const flood = (x, z, ok) => { const s = [Math.round(x / S), Math.round(z / S)], seen = new Set([key(...s)]), q = [s]; for (let n = 0; n < q.length; n++) for (const [a, b] of near) { const c = [q[n][0] + a, q[n][1] + b], k = key(...c); if (seen.has(k) || Math.abs(c[0] * S - 14) > 70 || Math.abs(c[1] * S - 8) > 70 || !ok(c[0] * S, c[1] * S)) continue; seen.add(k); q.push(c); } return { seen, q }; };
   const span = (a) => a.reduce(([lo, hi], v) => [Math.min(lo, v), Math.max(hi, v)], [Infinity, -Infinity]);

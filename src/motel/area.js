@@ -10,7 +10,7 @@ export const OFFSET = { x: 4, z: 7.4 };
 export const toHost = (x, z) => ({ x: OFFSET.x - x, z: OFFSET.z - z });
 export const toMotel = (x, z) => ({ x: OFFSET.x - x, z: OFFSET.z - z }); // a half turn is its own inverse
 
-const LABEL = { 'office-corridor': 'Corridor door', room10: 'Room 10', room11: 'Room 11', room12: 'Room 12', room13: 'Room 13', laundry: 'Laundry', wardrobe: 'Wardrobe', hatch13: 'Low hatch', hatchLaundry: 'Low hatch', grate: 'Grate', 'fire-exit': 'Fire exit' };
+const LABEL = { 'office-corridor': 'Corridor door', room10: 'Room 10', room11: 'Room 11', room12: 'Room 12', room13: 'Room 13', laundry: 'Laundry', wardrobe: 'Wardrobe', hatch13: 'Low hatch', hatchIce: 'Service hatch', hatch12: 'Service hatch', hatchLaundry: 'Low hatch', grate: 'Grate', 'fire-exit': 'Fire exit' };
 
 export { documents, iceNote, registerThirteen, booksDoc, paper } from './documents.js';
 export { loadActor, revealShot, sampleShot, vossCloseUp, atTheCar } from './actors.js'; // add actor.root to ctx.root: actors stand in motel coordinates
@@ -41,7 +41,7 @@ export default {
       ring: (line, seconds) => dress.ring(line, seconds), // on the rules' ring event: the lamp over that line blinks
       setViewer(x, z) { view = toMotel(x, z); }, // call each frame with the local player's position, so the light pool follows
       // True where a standing player would go through the ceiling: crouch for them, do not wait for a key.
-      needsCrouch(x, z) { const p = toMotel(x, z); return motel.areaAt(p.x, p.z)?.id === 'crawl' || Object.values(motel.doors).some((d) => d.kind === 'hatch' && d.open && Math.hypot(d.x - p.x, d.z - p.z) < 0.9); },
+      needsCrouch(x, z) { const p = toMotel(x, z); return motel.areaAt(p.x, p.z)?.height || Object.values(motel.doors).some((d) => d.kind === 'hatch' && d.open && Math.hypot(d.x - p.x, d.z - p.z) < 0.9); },
       areaAt: (x, z) => { const p = toMotel(x, z); return motel.areaAt(p.x, p.z); },
       update(dt, elapsed, state = {}) {
         const on = !!state.power; if (on !== power) { power = on; dress.power(on); }

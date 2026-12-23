@@ -55,7 +55,7 @@ function reveal() { revealed = true; cut = 0; motel.setDoor('wardrobe', true); s
 let time = 0, busy = 0, once = '';
 function act(n, secs) { once = n; busy = secs; }
 // Crouch in the crawlspace and at any hatch, or a standing body cannot pass under it.
-const crouched = (x = player.position.x, z = player.position.z) => motel.areaAt(x, z)?.id === 'crawl' || Object.values(motel.doors).some((d) => d.kind === 'hatch' && d.open && Math.hypot(d.x - x, d.z - z) < 0.8);
+const crouched = (x = player.position.x, z = player.position.z) => motel.areaAt(x, z)?.height || Object.values(motel.doors).some((d) => d.kind === 'hatch' && d.open && Math.hypot(d.x - x, d.z - z) < 0.8);
 function step(dt, snap) {
   time += dt; const f = (keys.has('KeyW') ? 1 : 0) - (keys.has('KeyS') ? 1 : 0), r = (keys.has('KeyD') ? 1 : 0) - (keys.has('KeyA') ? 1 : 0);
   const moving = f || r, run = keys.has('ShiftLeft'), here = motel.areaAt(player.position.x, player.position.z);
@@ -85,7 +85,7 @@ async function film(prefix = 'walk', fps = 24, from = 0) {
       if (guard++ > fps * 14) { lost.push([x, z]); break; }
       let d = Math.atan2(x - player.position.x, z - player.position.z) - yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); yaw += d * Math.min(1, 4 / fps); player.rotation.y = yaw + d;
       for (const q of Object.values(motel.doors)) if (!q.dead && Math.hypot(q.x - player.position.x, q.z - player.position.z) < 1.5) motel.setDoor(q.id, true);
-      const want = Math.atan2(x - player.position.x, z - player.position.z); keys.delete('KeyW'); step(1 / fps); const sp = motel.areaAt(player.position.x, player.position.z)?.id === 'crawl' ? 1.1 : 1.9; const c = motel.collide({ x: player.position.x + Math.sin(want) * sp / fps, z: player.position.z + Math.cos(want) * sp / fps }, 0.28, crouched() ? 0.9 : 1.7); player.position.x = c.x; player.position.z = c.z; play(crouched() ? 'crouch_idle' : 'walk'); await shoot();
+      const want = Math.atan2(x - player.position.x, z - player.position.z); keys.delete('KeyW'); step(1 / fps); const sp = motel.areaAt(player.position.x, player.position.z)?.height ? 1.1 : 1.9; const c = motel.collide({ x: player.position.x + Math.sin(want) * sp / fps, z: player.position.z + Math.cos(want) * sp / fps }, 0.28, crouched() ? 0.9 : 1.7); player.position.x = c.x; player.position.z = c.z; play(crouched() ? 'crouch_idle' : 'walk'); await shoot();
     }
     if (cue === 'power') { dress.power(true); } const hold = { power: 2.4, look: 2.2, end: 2 }[cue] || 0;
     for (let i = 0; i < hold * fps; i++) { if (cue === 'look') yaw -= 0.03; if (cue === 'end') yaw += 0.012; step(1 / fps); await shoot(); }

@@ -1,5 +1,6 @@
 // Dressing, light, weather and the power state for the motel.
 import { buildLobby } from './lobby.js';
+import { buildRooms } from './rooms.js';
 import { surface } from './surfaces.js';
 import * as THREE from 'three';
 import { makeCar } from './cars.js';
@@ -16,12 +17,6 @@ function sign(text, color, w, h, font = 'bold 150px Georgia') {
 }
 
 // The drinks machine: a lit case of cans, one row sold out
-function vendFront() {
-  const c = document.createElement('canvas'); c.width = 480; c.height = 768; const g = c.getContext('2d'); g.fillStyle = '#c8e2ee'; g.fillRect(0, 0, 480, 768); g.fillStyle = '#14303c'; g.fillRect(0, 0, 480, 104); g.fillStyle = '#e8f6ff'; g.font = 'bold 64px Georgia'; g.textAlign = 'center'; g.fillText('ICE COLD', 240, 74);
-  const cans = ['#b3262e', '#1f5f8f', '#d58a1e', '#2f7a4a', '#5b3a7a'];
-  for (let r = 0; r < 5; r++) { const y = 128 + r * 122; for (let i = 0; i < 6; i++) if (r !== 3 || i > 4) { const x = 30 + i * 72; g.fillStyle = cans[(r * 2 + (i >> 1)) % 5]; g.fillRect(x, y, 52, 84); g.fillStyle = '#ffffff55'; g.fillRect(x + 8, y, 8, 84); g.fillStyle = '#d9dee0'; g.fillRect(x + 3, y - 5, 46, 7); g.fillStyle = '#ffffffcc'; g.fillRect(x + 6, y + 32, 40, 14); } g.fillStyle = '#26363d'; g.fillRect(14, y + 88, 452, 12); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: t });
-}
 
 // A plain wall phone with a coiled cord
 function wallPhone() {
@@ -49,26 +44,25 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
     if (h > 0.31 && y - h / 2 < 0.6) { const c = Math.abs(Math.cos(ry)), q = Math.abs(Math.sin(ry)), hx = (w * c + d * q) / 2, hz = (w * q + d * c) / 2; colliders.push({ x1: x - hx, x2: x + hx, z1: z - hz, z2: z + hz, y1: y - h / 2, y2: y + h / 2 }); }
     const m = add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, ry); if (h > 1.5) occluders.push(m); return m; // tall furniture also stops the camera
   };
+  const ghost = (...list) => list.forEach((m) => { m.updateMatrixWorld(true); g.remove(m); }); // stops people and the camera, never drawn: lobby.js and rooms.js draw the real thing
   const wood = std(0x5a3d28, 0.55), dark = std(0x17181c, 0.5, 0.3), steel = std(0x9aa0a3, 0.35, 0.85), cream = std(0xe6dcc6, 0.8), linen = std(0x9c8f7c, 1), red = std(0x7b2430, 1); surface(wood, 'wood', { size: 1.4, bump: 0.6, grain: 0.7, dirt: 0.6 }); surface(cream, 'plaster', { size: 1, bump: 0.3, grain: 0.3, dirt: 0.5 }); surface(red, 'carpet', { size: 0.5, bump: 0.8, grain: 0.4 }); surface(steel, 'plaster', { size: 1.3, bump: 0.12, grain: 0.3, dirt: 0.7 });
 
   let lobby = null; if (office) {
   for (let y = 0.96; y < 2.2; y += 0.085) { const b = add(new THREE.BoxGeometry(3.55, 0.008, 0.07), cream, 6.4, y, 0.12); b.rotation.x = 0.5; } // blinds, so passing headlights throw bars
   // Office: counter, key board, desk, waiting chairs, breaker, plant
-  // Plain blocks, never seen: they keep people from walking through what lobby.js draws
-  for (const m of [B(4.2, 1.08, 0.7, wood, 6.6, 0.54, 4.6), B(0.7, 1.08, 2.6, wood, 8.6, 0.54, 5.9), B(1.7, 0.75, 0.75, wood, 1.2, 0.375, 7.3), B(0.74, 0.7, 0.74, wood, 9.45, 0.35, 0.95), B(0.74, 0.7, 0.74, wood, 9.45, 0.35, 1.85), B(0.42, 0.9, 0.42, wood, 9.6, 0.45, 2.7)]) g.remove(m);
+  ghost(B(4.2, 1.08, 0.7, wood, 6.6, 0.54, 4.6), B(0.7, 1.08, 2.6, wood, 8.6, 0.54, 5.9), B(1.7, 0.75, 0.75, wood, 1.2, 0.375, 7.3), B(0.74, 0.7, 0.74, wood, 9.45, 0.35, 0.95), B(0.74, 0.7, 0.74, wood, 9.45, 0.35, 1.85), B(0.42, 0.9, 0.42, wood, 9.6, 0.45, 2.7));
   lobby = buildLobby(); g.add(lobby.group); colliders.push(...lobby.colliders); B(0.45, 0.7, 0.18, std(0x59646a, 0.5, 0.6), 0.2, 1.5, 4.6, Math.PI / 2); // and the breaker box
   }
   // Corridor: housekeeping cart, wall lights, skirting
-  P(B(1.1, 0.9, 0.55, cream, 18.6, 0.6, 3.5)); B(1.0, 0.25, 0.45, linen, 18.6, 1.18, 3.5); P(B(0.4, 0.7, 0.4, red, 19.4, 0.5, 3.5));
+  P(B(1.1, 0.9, 0.55, cream, 18.6, 0.6, 3.5)); P(B(0.4, 0.7, 0.4, red, 19.4, 0.5, 3.5));
   B(0.34, 0.015, 0.46, dark, 18.35, 1.33, 3.6); const log = paper(documents.housekeeping, 0.31, 0.42); log.position.set(18.35, 1.345, 3.6); log.rotation.set(-Math.PI / 2, 0, 0); g.add(log); // clipboard on the cart, read from the corridor side
   // Ice room: ice machine and a vending machine
-  B(1.2, 1.9, 0.8, steel, 12.9, 0.95, 0.55); B(1.0, 1.9, 0.8, std(0x7b1f2a, 0.4), 15.2, 0.95, 0.55); const vend = add(new THREE.PlaneGeometry(0.75, 1.2), vendFront(), 15.2, 1.15, 0.96);
+  ghost(B(1.2, 1.9, 0.8, steel, 12.9, 0.95, 0.55), B(1.0, 1.9, 0.8, steel, 15.2, 0.95, 0.55));
   const note = paper(iceNote, 0.3, 0.4); note.position.set(12.9, 1.42, 0.965); note.rotation.z = 0.05; g.add(note);
   // Guest rooms, mirrored: bed, headboard, nightstand, TV, wardrobe
   for (const [x0, s, n] of [[15, 1, 11], [28, -1, 13]]) {
-    const X = (v) => x0 + s * v; B(2.05, 0.35, 1.7, wood, X(1.15), 0.18, 9.6); P(B(2.0, 0.25, 1.6, n === 13 ? linen : cream, X(1.15), 0.47, 9.6), B(1.2, 0.08, 1.64, red, X(1.6), 0.61, 9.6));
-    for (const z of [9.2, 10.0]) P(B(0.4, 0.14, 0.6, cream, X(0.4), 0.66, z)); B(0.08, 1.1, 1.9, wood, X(0.12), 0.75, 9.6); P(B(0.5, 0.55, 0.45, wood, X(0.35), 0.28, n === 13 ? 11.0 : 8.3));
-    if (n === 11) { B(0.5, 0.7, 1.5, wood, 21.1, 0.35, 11.3); P(B(0.06, 0.6, 1.0, dark, 21.1, 1.05, 11.3)); for (const z of [8.5, 9.5]) B(0.62, 2.1, 0.05, wood, 21.12, 1.05, z); B(0.66, 0.06, 1.1, wood, 21.12, 2.12, 9.0); B(0.03, 0.03, 0.96, steel, 21.1, 1.85, 9.0); for (const z of [8.62, 8.72, 9.4]) B(0.42, 0.95, 0.05, z > 9 ? red : linen, 21.1, 1.35, z); }
+    const X = (v) => x0 + s * v; ghost(B(2.05, 0.6, 1.7, wood, X(1.15), 0.3, 9.6), B(0.08, 1.1, 1.9, wood, X(0.12), 0.75, 9.6), B(0.5, 0.55, 0.45, wood, X(0.35), 0.28, n === 13 ? 11.0 : 8.3));
+    if (n === 11) { ghost(B(0.5, 0.7, 1.5, wood, 21.2, 0.35, 11.36), B(0.62, 0.45, 0.62, wood, 19.15, 0.225, 6.15), B(0.66, 0.06, 1.1, wood, 21.12, 2.12, 9.0)); for (const z of [8.5, 9.5]) ghost(B(0.62, 2.1, 0.05, wood, 21.12, 1.05, z)); }
   }
   // Room 13 is lived in: map wall, papers and string towards room 11's side
   for (let i = 0; i < 26; i++) { const p = add(new THREE.PlaneGeometry(0.2 + (i % 3) * 0.06, 0.26), cream, 21.585, 1.15 + ((i * 7) % 10) * 0.11, 9.75 + ((i * 13) % 24) * 0.1, Math.PI / 2); p.rotation.x = 0; p.rotation.z = Math.sin(i * 9) * 0.12; }
@@ -77,9 +71,10 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   P(B(1.5, 0.74, 0.7, wood, 22.1, 0.37, 11.1, Math.PI / 2), B(0.36, 0.05, 0.26, std(0x2f5a3a, 0.6), 22.1, 0.77, 11.0, 0.2), B(0.3, 0.2, 0.22, cream, 22.0, 0.84, 11.55), add(new THREE.ConeGeometry(0.13, 0.18, 20, 1, true), dark, 21.95, 1.3, 10.8), B(0.02, 0.5, 0.02, dark, 21.85, 1.0, 10.7));
   const tv = add(new THREE.PlaneGeometry(0.9, 0.52), glow(0x7fb2d8, 0.5), 25.2, 1.1, 8.5);
   // The decoy: stacked chairs, paint tins, a stripped mattress, standing water
-  B(0.25, 1.9, 1.5, linen, 27.7, 0.95, 6.9); for (let i = 0; i < 4; i++) P(B(0.5, 0.06, 0.5, red, 22.3, 0.45 + i * 0.14, 7.7, i * 0.06)); for (const [x, z] of [[24.2, 8.1], [24.55, 8.0], [24.35, 7.7]]) add(new THREE.CylinderGeometry(0.13, 0.13, 0.3, 18), steel, x, 0.15, z);
+  ghost(B(0.25, 1.9, 1.5, linen, 27.7, 0.95, 6.9)); for (let i = 0; i < 4; i++) P(B(0.5, 0.06, 0.5, red, 22.3, 0.45 + i * 0.14, 7.7, i * 0.06));
   // Laundry: machines and a folding table
-  for (let i = 0; i < 4; i++) { B(0.75, 0.95, 0.7, i < 2 ? cream : steel, 33.55, 0.48, 6.2 + i * 0.85, 0); const d = add(new THREE.TorusGeometry(0.22, 0.035, 10, 28), steel, 33.16, 0.52, 6.2 + i * 0.85, Math.PI / 2); } B(1.8, 0.85, 0.8, wood, 30.2, 0.43, 9.4); B(0.6, 0.3, 0.4, linen, 30, 1.0, 9.4);
+  for (let i = 0; i < 4; i++) ghost(B(0.75, 0.95, 0.74, cream, 33.55, 0.48, 6.2 + i * 0.85)); ghost(B(1.8, 0.85, 0.8, wood, 30.2, 0.43, 9.4), B(0.5, 1.9, 0.8, wood, 28.36, 0.95, 6.5));
+  const rooms = buildRooms(); g.add(rooms.group);
   // Outside: canopy, cars, road sign, lamp posts, wheel stops, fence
   if (forecourt) {  B(6, 0.18, 3.4, dark, 3, 3.0, -1.9); for (const x of [0.4, 5.6]) B(0.14, 3, 0.14, steel, x, 1.5, -3.4); B(34.6, 0.25, 0.4, dark, 17, 2.95, -0.12); }
   const car = (x, z, ry, col) => { const c = makeCar(col, { lights: 0.8 }); c.position.set(x, 0, z); c.rotation.y = ry; g.add(c); const k = Math.abs(Math.cos(ry)), q = Math.abs(Math.sin(ry)); colliders.push({ x1: x - (1.8 * k + 4.4 * q) / 2, x2: x + (1.8 * k + 4.4 * q) / 2, z1: z - (1.8 * q + 4.4 * k) / 2, z2: z + (1.8 * q + 4.4 * k) / 2, y1: 0, y2: 1.4 }); return c; };
@@ -131,6 +126,10 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   L(0xffd9a0, 5, 3.5, 18.4, 2.2, 3.9, true, 1.2); L(0xbfd0c8, 26, 8, 24.7, 2.3, 6.8, true, 1.9);
   L(0xffd2a0, 7, 3.6, 23.6, 1.95, 10.3, false);
   L(0xff8a5a, 15, 9, 29.2, 2.3, 22.6, false); L(0xff8a5a, 15, 9, 38.8, 2.3, 22.6, false); L(0xffd2a0, 40, 15, 24, 4.2, 31, false); L(0xffdcb0, 46, 11, 23.8, 3.9, 20.4, false); L(0x4fb0c4, 14, 12, 34, 0.8, 22, false); // cranks, gate, pool
+  for (const [c, i, d, x, y, z] of [[0xffc890, 24, 10, 28.4, 2.15, 1.7], [0xffb878, 22, 6, 29.98, 1.25, 0.8], [0xd8a070, 9, 5, 25.2, 1.5, 1.8]]) { L(c, i, d, x, y, z, true, 0.4); lights.at(-1).only = [23.5, 0, 32, 3]; }
+  L(0xffa860, 13, 6, 19.6, 1.0, 2.34, true, 0.4); lights.at(-1).only = [15.2, 1.6, 23.5, 3]; { const b = add(new THREE.SphereGeometry(0.035, 16, 12), glow(0xffa860, 2), 19.6, 1.13, 1.93); b.castShadow = false; B(0.05, 0.1, 0.05, dark, 19.6, 1.18, 1.9); } // a bulb somebody left in the service crawl
+  // Room 12, its lamp, ceiling light and desk: only for somebody standing in there, or it would shine through the wall into the corridor
+  ghost(B(2.2, 0.6, 1.7, wood, 24.75, 0.3, 1.0), B(0.66, 1.25, 1.5, wood, 31.58, 0.62, 1.95), B(0.36, 0.5, 0.8, wood, 30.85, 0.25, 1.95), B(1.7, 0.76, 0.6, wood, 30.6, 0.38, 0.42), B(0.7, 0.5, 0.3, wood, 26.45, 0.25, 0.4)); // drawn by rooms.js
   const head = new THREE.SpotLight(0xfff5e0, 26, 6.6, 0.42, 0.7, 1.4); head.position.set(-1.6, 0.8, -6.2); head.target.position.set(1.5, 0.9, 2); if (forecourt) g.add(head, head.target);
   const shades = (office ? [[6.4, 5.0], [2.2, 5.6]] : []).map(([x, z]) => { add(new THREE.CylinderGeometry(0.01, 0.01, 0.5, 6), dark, x, 2.5, z); return add(new THREE.SphereGeometry(0.09, 16, 12), glow(0xffc98a, 2.2), x, 2.2, z); });
   const tubes = [0, 1, 2, 3].map((i) => B(1.0, 0.05, 0.14, glow(0xffc98a, 1.5), 13 + i * 5.7, 2.67, 4.2));
@@ -159,19 +158,19 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
     ring(line, seconds = 5) { ringLine = line; ringLeft = seconds; }, // the lamp over that line blinks
     setDark(v) { blackout = !!v; }, // the ice switch takes the corridor lights with it
     setCranking(v) { turning = v ? 1 : 0; }, // wheels turn while both are held
-    openSafe(v) { lobby?.openSafe(v); }, lobby,
+    openSafe(v) { lobby?.openSafe(v); }, lobby, rooms,
     group: g, swap, tv, colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; },
     // at: where the viewer is, in motel coordinates
     update(dt, t, at = { x: 0, z: 0 }) {
       if (drumOn) tumble.rotation.z += dt * 7; run.material.color.setHex(0xffb347).multiplyScalar(drumOn ? 1.8 + Math.sin(t * 9) * 0.4 : 0.05); ringLeft -= dt; lamp5.lamps.forEach((l, i) => l.material.color.setHex(0xffb347).multiplyScalar(ringLeft > 0 && ringLine === i + 1 && Math.sin(t * 14) > -0.2 ? 2.4 : 0.012));
       ownerStep(dt); lobby?.update(dt); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of Object.values(wickets)) { w.t += ((w.open ? 1 : 0) - w.t) * Math.min(1, dt * 2.5); w.p.rotation.y = w.ry + w.t * 1.5; } for (const w of wheels) w.rotation.z += turning * dt * 2.4;
       for (const k of lights) { const lit = !k.mains || (on && since > k.delay); let v = lit && !(blackout && k.corridor) ? 1 : 0; if (v && k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.on = v; }
-      const near = lights.filter((k) => (office || !(k.x < 10 && k.z > 0 && k.z < 8)) && (forecourt || k.z > -0.5) && k.on > 0).map((k) => [k, Math.hypot(k.x - at.x, k.z - at.z) / Math.sqrt(k.dist)]).sort((a, b) => a[1] - b[1]).slice(0, POOL).map((e) => e[0]);
+      const near = lights.filter((k) => (office || !(k.x < 10 && k.z > 0 && k.z < 8)) && (forecourt || k.z > -0.5) && k.on > 0 && (!k.only || (at.x > k.only[0] && at.z > k.only[1] && at.x < k.only[2] && at.z < k.only[3]))).map((k) => [k, Math.hypot(k.x - at.x, k.z - at.z) / Math.sqrt(k.dist)]).sort((a, b) => a[1] - b[1]).slice(0, POOL).map((e) => e[0]);
       for (const p of pool) if (p.k && !near.includes(p.k)) { p.l.intensity *= Math.max(0, 1 - dt * 8); if (p.l.intensity < 0.05) { p.k = null; p.l.intensity = 0; } }
       for (const k of near) if (!pool.some((p) => p.k === k)) { const p = pool.find((q) => !q.k); if (p) { p.k = k; p.l.color.copy(k.color); p.l.distance = k.dist; p.l.position.set(k.x, k.y, k.z); } }
       for (const p of pool) if (p.k && near.includes(p.k)) { const want = p.k.i * p.k.on; p.l.intensity = p.k.on < 0.95 ? want : p.l.intensity + (want - p.l.intensity) * Math.min(1, dt * 9); }
       shades.forEach((s, i) => { s.material.color.setHex(0xffc98a).multiplyScalar(0.05 + 2.2 * lights[i].on); }); tubes.forEach((s, i) => s.material.color.setHex(0xffc98a).multiplyScalar(0.05 + 1.6 * lights[3 + i].on));
-      vend.material.color.setScalar(0.03 + 0.85 * lights[7].on); const neon = lights[13].on * (Math.sin(t * 31) > 0.97 ? 0.4 : 1); motelSign.material.opacity = back.material.opacity = 0.08 + 0.92 * neon; vacancy.material.opacity = 0.08 + 0.92 * neon; officeSign.material.opacity = 0.1 + 0.9 * lights[14].on;
+      rooms.setLit(lights[7].on); const neon = lights[13].on * (Math.sin(t * 31) > 0.97 ? 0.4 : 1); motelSign.material.opacity = back.material.opacity = 0.08 + 0.92 * neon; vacancy.material.opacity = 0.08 + 0.92 * neon; officeSign.material.opacity = 0.1 + 0.9 * lights[14].on;
       tv.material.color.setHex(0x7fb2d8).multiplyScalar(0.35 + Math.random() * 0.25);
       nextFlash -= dt; if (nextFlash < 0) { flash = 1; nextFlash = 9 + Math.random() * 14; } flash = Math.max(0, flash - dt * 4); moon.intensity = 0.9 + (flash > 0.75 || (flash > 0.3 && flash < 0.5) ? 5 : 0);
       for (let i = 0; i < N; i++) { const d = drops[i]; d[1] -= d[3] * dt; if (d[1] < 0) d[1] += 11; pos.set([d[0], d[1], d[2], d[0] + 0.05, d[1] + 0.42, d[2]], i * 6); } rg.attributes.position.needsUpdate = true;

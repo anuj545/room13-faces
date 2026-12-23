@@ -139,7 +139,7 @@ export function act(s, me, a, { now, pos = {} }) {
     // Step 3: the key is in the ice. Thawing takes the corridor's power for as long as somebody holds the switch.
     case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no('still frozen'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
     case 'useDoor': {
-      const d = a.id; if (['room10', 'room12'].includes(d)) return no('nobody answers. Locked'); if (d === 'fire-exit') return no('chained from the outside'); if (!Object.hasOwn(s.doors, d)) return no('no such door'); if (s.doors[d] && d !== 'grate') return no('open');
+      const d = a.id; if (['room10', 'room12'].includes(d)) return no('nobody answers. Locked'); if (['hatchIce', 'hatch12'].includes(d)) return no('screwed shut'); if (d === 'fire-exit') return no('chained from the outside'); if (!Object.hasOwn(s.doors, d)) return no('no such door'); if (s.doors[d] && d !== 'grate') return no('open');
       if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); return done(); }
       if (d === 'room13') { if (!s.items.key13) return no('locked'); open(d); clue('empty13'); ev('line', { npc: 'voss', text: 'wrong_wall', muffled: true }); return done(); }
       if (['laundry', 'hatch13', 'hatchLaundry'].includes(d)) { if (!s.ownerHere) return no('locked'); open(d); return done(); }
