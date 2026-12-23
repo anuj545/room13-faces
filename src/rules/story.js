@@ -61,7 +61,7 @@ export const lines = { // sent by the rules as { type: 'line', text: id }
   dead_line: ['That line\'s been dead for years, hon. Leave it be.'], // she says nothing about the others. That is the tell
   on_answered: ['A crossed line. Old wires, in weather like this.'],
   on_cord: ['It went to a phone. There was a phone. Now there isn\'t.'],
-  on_the_line: ['Nobody rings this line. Is one of you standing in thirteen? Then tell them to look at the floor. Count it there. Then count it in eleven.'],
+  on_the_line: ['Nobody rings this line. Is one of you standing in thirteen? Tell them to look down. Count the squares. Then count them in eleven.'],
   you_counted: ['Four metres. So one of you can count. I am in the part that is missing, and it opens from both sides at once.'], // rung after the count
   read_it_then: ['Go on. Read it. I am tired of standing in front of it.'], // Dolores, once her brother is found
   not_again: ['Not again. She will hear it. Count the floor.'],
