@@ -20,7 +20,7 @@ const MIX = {
 const MAINS = ['hum', 'ice', 'drum', 'neon'];
 
 // Trims, set from measured peaks so effects read clearly over the atmosphere.
-const LEVEL = { chain: 2.4, knock: 0.7, breaker: 5, powerUp: 3.2, powerDown: 3, door: 5, locked: 3.2, catch: 4, step: 2.6, drip: 2.6, phone: 2.2, grate: 2.2, thunder: 0.9, truck: 0.55, ownerArrives: 1.1, reveal: 1 };
+const LEVEL = { cough: 2.4, chain: 2.4, knock: 0.7, breaker: 5, powerUp: 3.2, powerDown: 3, door: 5, locked: 3.2, catch: 4, step: 2.6, drip: 2.6, phone: 2.2, grate: 2.2, thunder: 0.9, truck: 0.55, ownerArrives: 1.1, reveal: 1 };
 
 export function createSound(ctx, { volume = 0.8, destination = ctx.destination } = {}) {
   const master = ctx.createGain(); master.gain.value = volume;
@@ -74,6 +74,7 @@ export function createSound(ctx, { volume = 0.8, destination = ctx.destination }
     reveal(o, t) { shots.catch(o, t); shots.catch(o, t + 0.07); note(o, t + 0.5, 1.9, 'sawtooth', 70, 118, 0.09); burst(o, t + 0.6, 1.7, F('bandpass', 380, 3), 0.25, brown); note(o, t + 1.4, 4.5, 'sine', 55, 54, 0.4); note(o, t + 1.4, 4.5, 'sine', 82.4, 82, 0.2); burst(o, t + 1.6, 3.5, F('lowpass', 900), 0.12); },
     step(o, t, { surface = 'hard', run = false }) { const k = run ? 1.5 : 1, r = 0.85 + Math.random() * 0.3; if (surface === 'carpet') burst(o, t, 0.09, F('lowpass', 300 * r), 0.32 * k); else if (surface === 'wet') { burst(o, t, 0.07, F('lowpass', 900 * r), 0.22 * k); burst(o, t + 0.02, 0.16, F('bandpass', 3600 * r, 0.9), 0.1 * k); } else if (surface === 'dirt') burst(o, t, 0.13, F('bandpass', 700 * r, 0.8), 0.22 * k); else { burst(o, t, 0.04, F('bandpass', 1700 * r, 1), 0.22 * k); note(o, t, 0.07, 'sine', 130 * r, 70, 0.22 * k); } },
     chain(o, t) { for (let i = 0; i < 9; i++) burst(o, t + i * 0.055 + Math.random() * 0.02, 0.05, F('bandpass', 2600 + Math.random() * 1800, 5), 0.5); burst(o, t + 0.62, 0.09, F('bandpass', 900, 1.5), 0.8); note(o, t + 0.62, 0.14, 'sine', 160, 70, 0.4); },
+    cough(o, t) { [0, 0.34].forEach((d, i) => { burst(o, t + d, 0.05, F('bandpass', 620, 1.2), 0.8 - i * 0.25); burst(o, t + d + 0.04, 0.2, F('bandpass', 380, 1.6), 0.55 - i * 0.2, brown); note(o, t + d + 0.03, 0.16, 'sawtooth', 150, 92, 0.05); }); }, // through a wall: no highs
     drip(o, t) { note(o, t, 0.09, 'sine', 1500 + Math.random() * 700, 620, 0.12); },
     phone(o, t, { rings = 2 }) { for (let i = 0; i < rings; i++) for (let k = 0; k < 20; k++) note(o, t + i * 3 + k * 0.05, 0.06, 'triangle', k % 2 ? 1180 : 980, k % 2 ? 1170 : 975, 0.16); },
     grate(o, t) { [0, 0.21, 0.46, 0.8].forEach((d, i) => { note(o, t + d, 0.3, 'sawtooth', 640 + i * 130, 900 + i * 170, 0.09); burst(o, t + d, 0.22, F('bandpass', 2400 + i * 300, 9), 0.5); }); burst(o, t + 1.25, 0.25, F('lowpass', 500), 1); }, // rusted, and far too loud

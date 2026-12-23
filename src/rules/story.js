@@ -44,6 +44,7 @@ export const lines = { // sent by the rules as { type: 'line', text: id }
   dolores_guards_register: ['That book is not for guests. Put it down.', 'Hands off. I have kept that register for nineteen years, and you have not earned a page.', 'I said put it down. Don\'t make me say who I\'ll call.'],
   one_is_not_enough: ['That\'s one thing. Anyone can find one thing in a motel.', 'A key, a page, a photo. Alone, each one is just a scrap. Bring me the rest.', 'Hm. Interesting. Not enough. Try again.'],
   seen_that: ['You showed me that already, hon.', 'I can read it the same way twice.'],
+  only_pipes: ['You\'ll hear the pipes, with that machine off. That is all it is, hon. Pipes.'], // to whoever holds the switch, before anybody has asked
   already_through: ['I have already let you through, hon. What more do you want from me.'],
   means_nothing: ['And what is that to me.', 'I don\'t know what you want me to say to that.'],
   on_voss: ['You leave him be. He\'s my brother.', 'Three weeks I\'ve kept him fed. Don\'t you undo it.'],

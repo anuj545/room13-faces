@@ -49,7 +49,7 @@ export function createGame(players, { now = 0, seed = Math.floor(Math.random() *
   // Step 8: the wall in 13 has what was banked, the office register has what was written down. Each gap is one digit, in thousands.
   const days = [3 + Math.floor(r() * 4), 10 + Math.floor(r() * 4), 17 + Math.floor(r() * 4)];
   const books = days.map((day, i) => { const banked = (1 + Math.floor(r() * 8)) * 1000 + Math.floor(r() * 10) * 100; return { day, banked, written: banked + code[i] * 1000 }; });
-  return { players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, counts: {}, catches: {}, crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now, features: { phones, dryer, owner }, drum: 0, noise: 0, bolted: false, grateLifted: false, ownerSince: null, yardAt: null, yardWas: null, yardHeard: false, ownerIn: null, seen: {},
+  return { players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, counts: {}, catches: {}, crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now, features: { phones, dryer, owner }, drum: 0, noise: 0, bolted: false, grateLifted: false, ownerSince: null, cough: 0, yardAt: null, yardWas: null, yardHeard: false, ownerIn: null, seen: {},
     doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books, line13: r() < 0.5 ? 4 : 5 } };
 }
 
@@ -171,7 +171,9 @@ export function act(s, me, a, { now, pos = {} }) {
 export function tick(s, now, { pos = {} } = {}) {
   const events = [], ev = (type, d = {}) => events.push({ type, ...d }), dt = Math.max(0, now - s.last); const hurry = (left) => { s.t0 = Math.min(s.t0, now - MINUTES * 60 + left); ev('hurry', { left: Math.round(Math.max(0, MINUTES * 60 - (now - s.t0))) }); }; s.last = now; if (s.over) return { ok: true, events };
   if (s.tapeAt !== null && now - s.tapeAt >= TUNE.tapeSeconds) { s.tapeAt = null; if (!s.clues.tape) { s.clues.tape = { by: null, at: now }; s.lastProgress = now; ev('clue', { id: 'tape' }); } } // heard when it ends, not when it starts
-  if (!s.items.key11) { const before = s.thaw; s.thaw = Math.min(1, Math.max(0, s.thaw + (holder(s, 'thaw').length ? dt / TUNE.thawSeconds : -dt * TUNE.refreeze / TUNE.thawSeconds))); if (before < 1 && s.thaw >= 1) ev('thawed'); }
+  if (!s.items.key11) { const before = s.thaw; s.thaw = Math.min(1, Math.max(0, s.thaw + (holder(s, 'thaw').length ? dt / TUNE.thawSeconds : -dt * TUNE.refreeze / TUNE.thawSeconds))); if (before < 1 && s.thaw >= 1) ev('thawed');
+    // With the machine off it is quiet for the first time. Whoever holds the switch hears Dolores explain a noise; everybody else hears the noise. Only talking puts the two together.
+    const at = holder(s, 'thaw')[0]; if (at && !s.cough && s.thaw >= 0.3) { s.cough = 1; ev('line', { npc: 'dolores', text: 'only_pipes', only: at }); } if (at && s.cough === 1 && s.thaw >= 0.6) { s.cough = 2; ev('cough', { ...H(25, 5.6), except: at }); ev('line', { text: 'The ice machine has stopped humming. In the quiet, down by thirteen, somebody coughs.', except: at }); } }
   if (s.drum > 0) { if (holder(s, 'dryer').length) s.drum = TUNE.drumSeconds; else { s.drum = Math.max(0, s.drum - dt); if (!s.drum) ev('drum', { on: false }); } }
   if (s.ownerAt !== null && !s.ownerHere && now >= s.ownerAt) { s.ownerHere = true; s.ownerSince = now; s.lastProgress = now; ev('ownerArrives'); if (s.features.owner) hurry(TUNE.homeMinutes); ev('line', { npc: 'dolores', text: 'back_way', delay: 2 }); }
   if (s.features.owner && s.ownerHere && !s.doors.gate) {

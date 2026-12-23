@@ -11,7 +11,7 @@ Updated overnight. The order is how much it matters to somebody playing.
 
 ## Weak today
 
-- **The characters' voices** are recorded for all 116 scripted lines. Nobody has listened to them critically yet, and synthetic voices are flat where a line needs feeling.
+- **The characters' voices** are recorded for all 117 scripted lines. Nobody has listened to them critically yet, and synthetic voices are flat where a line needs feeling.
 - **The link is temporary.** It stops if the Mac mini restarts or the tunnel drops, and a restart ends every game in progress.
 - **Phones and tablets** do not work.
 - **Hands.** Nobody visibly touches anything. Doors, switches and the ledger respond, but no arm reaches for them.
@@ -20,7 +20,7 @@ Updated overnight. The order is how much it matters to somebody playing.
 - **One solution.** The safe code and the phone line change each time, the rest does not. It is a game to play once, and then to watch friends play.
 - **The hosted link is behind this repository.** The camera, the recorded voices, the phone, the dryer and the owner's search are here and not on the hosted link until it runs this version (`npm start`, see `INTEGRATION.md`).
 - **The owner may still be too gentle.** He now searches Room 11 and the laundry and comes round the building at the end. No new player has met this version of him.
-- **Waiting for the ice is dull.** Twenty seconds of holding a switch, with nothing to do or decide.
+- **The ice is still a wait.** The corridor now goes dark, one player hears a cough and the other hears it explained away, but nobody decides anything for twenty seconds.
 - **The cranks are new and only played by scripts.** The owner comes out to listen, one player sees him and has to warn the other. Whether people get it on the first go is unknown.
 
 ## Known and small
