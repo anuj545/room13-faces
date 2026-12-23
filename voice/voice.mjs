@@ -27,12 +27,12 @@ export async function createVoice({ home = here, cast = CAST } = {}) {
   tts.generate_from_ids = async (ids, { voice, speed }) => { const at = 256 * Math.min(Math.max(ids.dims.at(-1) - 2, 0), 509); const { waveform } = await tts.model({ input_ids: ids, style: new Tensor('float32', styles[voice].slice(at, at + 256), [1, 256]), speed: new Tensor('float32', [speed], [1]) }); return waveform.data; };
   tts._validate_voice = () => 'a'; // our own cast names, American English
   let queue = Promise.resolve(); // one line at a time: two at once on one CPU makes both late
-  const say = async (who, text) => {
+  const say = async (who, text, { slow = 1 } = {}) => {
     const c = cast[who]; if (!c) throw new Error('no such voice: ' + who);
     const clean = text.replace(/\[.*?\]|\*.*?\*/g, '').replace(/^\.{2,}\s*/, '').replace(/\s+/g, ' ').trim().slice(0, 400); if (!clean) return null;
-    const raw = await tts.generate(clean, { voice: who, speed: c.speed / c.pitch }); const pcm = finish(raw, c.pitch); return { wav: toWav(pcm), pcm, seconds: pcm.length / RATE };
+    const raw = await tts.generate(clean, { voice: who, speed: (c.speed * slow) / c.pitch }); const pcm = finish(raw, c.pitch); return { wav: toWav(pcm), pcm, seconds: pcm.length / RATE };
   };
-  return { cast: Object.keys(cast), say: (who, text) => (queue = queue.catch(() => {}).then(() => say(who, text))) };
+  return { cast: Object.keys(cast), say: (who, text, how) => (queue = queue.catch(() => {}).then(() => say(who, text, how))) };
 }
 
 // Slower tape for a deeper voice, silence trimmed, loudness matched so nobody has to reach for the volume.

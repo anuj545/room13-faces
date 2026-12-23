@@ -18,6 +18,7 @@ const line = voices.say(npc, text, { how, url, lips }) || oldBrowserSpeech(npc, 
 | Voss before the wardrobe opens (`muffled`) | `wall` |
 | Pleas at the car | `rain` |
 | A line event with its own `how` | that one |
+| A line event with `before` and `delay` | play that sound at once, and pass `delay` to `say` |
 
 **Live replies** are spoken on the server, in the same voices. Once: `sh voice/setup.sh` (downloads 326 MB from Hugging Face, Apache 2.0, checksum checked). Then:
 

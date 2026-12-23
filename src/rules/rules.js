@@ -106,7 +106,7 @@ export function act(s, me, a, { now, pos = {} }) {
     case 'read': {
       if (a.id === 'ledger') { if (s.items.ledger !== me) return no('you are not carrying it'); ev('document', { id: 'ledger', to: me }); return done(); } // the prize can be read, anywhere
       const need = { register: 'register', keyrack: 'keyrack', housekeeping: 'housekeeping', wall: 'wall', iceLabel: 'key11', cord: 'cord' }[a.id]; if (!need) return no('nothing to read'); if (!near(need)) return no('too far');
-      if (a.id === 'register' && s.doors.wardrobe && !s.readFreely) { s.readFreely = true; ev('line', { npc: 'dolores', text: 'read_it_then' }); } // her brother is found. She has nothing left to guard
+      if (a.id === 'register' && s.doors.wardrobe && !s.readFreely) { s.readFreely = true; ev('line', { npc: 'dolores', text: 'read_it_then', before: 'drawer', delay: 1.6 }); } // her brother is found. She has nothing left to guard
       if (a.id === 'register' && !s.doors.wardrobe && !Object.entries(s.talking).some(([q, n]) => n === 'dolores' && q !== me)) { ev('line', { npc: 'dolores', text: 'dolores_guards_register' }); return no('Dolores is watching the book'); }
       if (a.id === 'cord' && !(s.doors.room13 && s.features.phones)) return no('nothing to read');
       if (a.id === 'wall' && !s.doors.wardrobe) return no('cannot see it');

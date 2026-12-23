@@ -67,6 +67,7 @@ export function createSound(ctx, { volume = 0.8, destination = ctx.destination }
     powerUp(o, t) { shots.breaker(o, t); note(o, t + 0.1, 1.6, 'sawtooth', 34, 100, 0.08); [0.35, 0.8, 1.15, 1.6, 2.1].forEach((d) => { burst(o, t + d, 0.03, F('bandpass', 3800, 3), 0.35); burst(o, t + d + 0.06, 0.03, F('bandpass', 3400, 3), 0.25); }); },
     powerDown(o, t) { shots.breaker(o, t); note(o, t, 1.3, 'sawtooth', 100, 26, 0.12); },
     door(o, t) { burst(o, t, 0.04, F('bandpass', 1900, 2), 0.35); note(o, t + 0.12, 0.7, 'sawtooth', 240, 330, 0.025); burst(o, t + 0.95, 0.14, F('lowpass', 260), 0.7); },
+    drawer(o, t) { burst(o, t, 0.42, F('bandpass', 520, 1.4), 0.3, brown); burst(o, t + 0.4, 0.09, F('lowpass', 380), 0.8); note(o, t + 0.4, 0.1, 'triangle', 150, 80, 0.25); }, // a wooden drawer pushed shut
     locked(o, t) { [0, 0.13, 0.24].forEach((d) => burst(o, t + d, 0.05, F('bandpass', 1500, 2), 0.4)); },
     catch(o, t) { burst(o, t, 0.03, F('bandpass', 3000, 3), 0.6); note(o, t + 0.02, 0.09, 'triangle', 520, 240, 0.25); },
     // The wardrobe opens: both catches, a long wooden groan, then air from a room nobody has opened in three weeks.
