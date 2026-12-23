@@ -12,7 +12,7 @@ export const areas = [
   { id: 'room13',    name: 'Room 13, behind the wall', act: 4, rect: [21.5, 8.4, 28, 12.4] }, // the real one
   { id: 'laundry',   name: 'Laundry',     act: 3, rect: [28, 5.4, 34, 12.4] },
   { id: 'crawl',     name: 'Crawlspace',  act: 3, height: 1.25, rect: [21.5, 12.4, 34, 13.6] },
-  { id: 'lot',       name: 'Back lot',    act: 5, outdoor: true, rect: [8, 13.7, 44, 34] },
+  { id: 'lot',       name: 'Back lot',    act: 5, outdoor: true, rect: [8, 11.2, 44, 34] },
 ];
 
 // Openings along a wall: at = metres from the wall start to the opening centre.

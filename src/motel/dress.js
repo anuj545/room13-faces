@@ -100,7 +100,15 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   const dryer = new THREE.Group(); dryer.userData.dynamic = true; const button = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 24), std(0xb5342b, 0.4)); button.rotation.z = Math.PI / 2; button.position.set(33.16, 0.84, 7.3); const run = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), glow(0xffb347, 1)); run.position.set(33.165, 0.84, 7.12); run.rotation.y = -Math.PI / 2; const tumble = new THREE.Mesh(new THREE.CircleGeometry(0.19, 6), std(0x7b2430, 1)); tumble.position.set(33.15, 0.52, 7.05); tumble.rotation.y = -Math.PI / 2; dryer.add(button, run, tumble); g.add(dryer);
   for (let i = 0; i < 4; i++) add(new THREE.CircleGeometry(0.21, 28), std(0x0b0d0f, 0.15, 0.2), 33.16, 0.52, 6.2 + i * 0.85, -Math.PI / 2);
   const notice = paper(dryerPaper, 0.42, 0.52); notice.position.set(33.9, 1.55, 7.05); notice.rotation.y = -Math.PI / 2; g.add(notice); let drumOn = false, ringLine = 0, ringLeft = 0;
-  for (let x = 10; x < 44; x += 3) B(0.08, 2.4, 0.08, steel, x, 1.2, 33.5);
+  // The edge of the world: chain link round the back lot. Two small gates in it belong to the owner. They open for him and for nobody else.
+  const link = (() => { const c = document.createElement('canvas'); c.width = c.height = 256; const q = c.getContext('2d'); q.strokeStyle = '#aab3b8'; q.lineWidth = 3.2; for (let i = -4; i < 9; i++) { q.beginPath(); q.moveTo(i * 64, 0); q.lineTo(i * 64 + 256, 256); q.moveTo(i * 64, 0); q.lineTo(i * 64 - 256, 256); q.stroke(); } const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; })();
+  const mesh = (len, h = 2.2) => { const t = link.clone(); t.repeat.set(len / 0.3, h / 0.3); const m = new THREE.Mesh(new THREE.PlaneGeometry(len, h), new THREE.MeshStandardMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide, roughness: 0.5, metalness: 0.5 })); m.userData.dynamic = true; return m; };
+  const bar = (x1, z1, x2, z2, y) => { const len = Math.hypot(x2 - x1, z2 - z1); add(new THREE.BoxGeometry(len, 0.05, 0.05), steel, (x1 + x2) / 2, y, (z1 + z2) / 2, -Math.atan2(z2 - z1, x2 - x1)); };
+  const fence = (x1, z1, x2, z2) => { const len = Math.hypot(x2 - x1, z2 - z1), n = Math.max(1, Math.round(len / 3)), m = mesh(len); m.position.set((x1 + x2) / 2, 1.2, (z1 + z2) / 2); m.rotation.y = -Math.atan2(z2 - z1, x2 - x1); g.add(m); bar(x1, z1, x2, z2, 2.3); for (let i = 0; i <= n; i++) add(new THREE.CylinderGeometry(0.04, 0.04, 2.4, 10), steel, x1 + ((x2 - x1) * i) / n, 1.2, z1 + ((z2 - z1) * i) / n); };
+  for (const r of [[8, 33.5, 21, 33.5], [26.6, 33.5, 44, 33.5], [44, 11.2, 44, 33.5], [34, 11.2, 37.5, 11.2], [39, 11.2, 44, 11.2], [8, 13.7, 21.5, 13.7], [8, 13.7, 8, 18.9], [8, 20.3, 8, 33.5]]) fence(...r);
+  for (const [x1, z1, x2, z2] of [[7, 33.45, 45, 34.4], [43.95, 10, 45, 34.4], [34, 10.2, 45, 11.25], [7, 12.7, 21.5, 13.75], [7, 12.7, 8.05, 34.4]]) colliders.push({ x1, z1, x2, z2, y1: 0, y2: 3 }); // a metre thick, so nobody runs through it on a slow frame
+  const wicket = (x, z, len, ry) => { const p = new THREE.Group(), m = mesh(len, 2.1); m.position.set(len / 2, 1.15, 0); p.add(m); for (const [w, h, X, Y] of [[0.05, 2.2, 0.025, 1.15], [0.05, 2.2, len - 0.025, 1.15], [len, 0.05, len / 2, 2.25], [len, 0.05, len / 2, 0.1]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), steel); b.position.set(X, Y, 0); p.add(b); } p.userData.dynamic = true; p.position.set(x, 0, z); p.rotation.y = ry; g.add(p); return { p, ry, t: 0, open: false }; };
+  const wickets = { yard: wicket(37.5, 11.2, 1.5, 0), corner: wicket(8, 18.9, 1.4, -Math.PI / 2) };
 
   B(0.16, 6, 0.16, steel, 20, 3, 22); B(1.2, 0.12, 0.3, dark, 20.4, 6, 22); add(new THREE.PlaneGeometry(0.9, 0.22), glow(0xffd2a0, 3), 20.4, 5.93, 22).rotation.set(Math.PI / 2, 0, 0);
   B(9, 0.3, 0.4, cream, 34, 0.15, 19); B(9, 0.3, 0.4, cream, 34, 0.15, 25); B(0.4, 0.3, 6, cream, 29.7, 0.15, 22); B(0.4, 0.3, 6, cream, 38.3, 0.15, 22); add(new THREE.PlaneGeometry(8.4, 5.6), std(0x3f6f78, 0.35), 34, 0.02, 22).rotation.x = -Math.PI / 2; colliders.push({ x1: 29.5, x2: 38.5, z1: 18.8, z2: 25.2 });
@@ -145,7 +153,8 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   let blackout = false, on = false, since = 0, flash = 0, nextFlash = 5;
   return {
     ownerArrives() { if (ownerT < 0) ownerT = 0; }, // cue the 'ownerArrives' sound at the same moment
-    setGate(v) { gateOpen = v; }, setDrum(v) { drumOn = !!v; }, // the dryer turns and its lamp is lit
+    setGate(v) { gateOpen = v; }, setWicket(id, v) { const w = wickets[id], was = w.open; w.open = !!v; return w.open !== was; }, // the owner's own gates. true when it has just moved, for the sound
+    setDrum(v) { drumOn = !!v; }, // the dryer turns and its lamp is lit
     ring(line, seconds = 5) { ringLine = line; ringLeft = seconds; }, // the lamp over that line blinks
     setDark(v) { blackout = !!v; }, // the ice switch takes the corridor lights with it
     setCranking(v) { turning = v ? 1 : 0; }, // wheels turn while both are held
@@ -153,7 +162,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
     // at: where the viewer is, in motel coordinates
     update(dt, t, at = { x: 0, z: 0 }) {
       if (drumOn) tumble.rotation.z += dt * 7; run.material.color.setHex(0xffb347).multiplyScalar(drumOn ? 1.8 + Math.sin(t * 9) * 0.4 : 0.05); ringLeft -= dt; lamp5.lamps.forEach((l, i) => l.material.color.setHex(0xffb347).multiplyScalar(ringLeft > 0 && ringLine === i + 1 && Math.sin(t * 14) > -0.2 ? 2.4 : 0.012));
-      ownerStep(dt); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of wheels) w.rotation.z += turning * dt * 2.4;
+      ownerStep(dt); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of Object.values(wickets)) { w.t += ((w.open ? 1 : 0) - w.t) * Math.min(1, dt * 2.5); w.p.rotation.y = w.ry + w.t * 1.5; } for (const w of wheels) w.rotation.z += turning * dt * 2.4;
       for (const k of lights) { const lit = !k.mains || (on && since > k.delay); let v = lit && !(blackout && k.corridor) ? 1 : 0; if (v && k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.on = v; }
       const near = lights.filter((k) => (office || !(k.x < 10 && k.z > 0 && k.z < 8)) && (forecourt || k.z > -0.5) && k.on > 0).map((k) => [k, Math.hypot(k.x - at.x, k.z - at.z) / Math.sqrt(k.dist)]).sort((a, b) => a[1] - b[1]).slice(0, POOL).map((e) => e[0]);
       for (const p of pool) if (p.k && !near.includes(p.k)) { p.l.intensity *= Math.max(0, 1 - dt * 8); if (p.l.intensity < 0.05) { p.k = null; p.l.intensity = 0; } }

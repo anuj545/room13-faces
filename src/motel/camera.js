@@ -25,7 +25,9 @@ export function createFollowCamera(camera, { occluders, body, far = 2.8, crouchF
       if (snap || held <= 0) { const want = side > 0 ? (r < 0.3 && l > r + 0.2 ? -1 : 1) : r > 0.5 ? 1 : l < 0.3 && r > l + 0.2 ? 1 : -1; if (want !== side) { side = want; held = 0.8; } } // the right shoulder unless there is no room for it, and never flapping between the two
       const free = Math.max(0, side > 0 ? r : l); pivot.copy(head).addScaledVector(right, side * Math.min(shoulder, free)); const first = room(max), close = THREE.MathUtils.clamp((1.3 - first) / 0.8, 0, 1); // 0 with space behind, 1 against a wall
       const target = side * Math.min(free, shoulder + (tight - shoulder) * close); offset += (target - offset) * k(9); const lim = Math.max(0, offset > 0 ? r : l); offset = Math.sign(offset) * Math.min(Math.abs(offset), lim);
-      pivot.copy(head).addScaledVector(right, offset); pivot.y += 0.08 * close; const want = Math.max(near, room(max)); dist = snap || want < dist ? want : dist + (want - dist) * k(4);
+      const at = () => { pivot.copy(head).addScaledVector(right, offset); pivot.y += 0.08 * close; return room(max); }; let want = at();
+      for (let n = 0; n < 6 && want < near && Math.abs(offset) > 0.02; n++) { offset *= n < 4 ? 0.6 : 0; want = at(); } // no room behind this shoulder: come in towards the head, never through the wall
+      want = Math.max(0.04, want); dist = snap || want < dist ? want : dist + (want - dist) * k(4);
       camera.position.copy(pivot).addScaledVector(back, dist); look.copy(pivot).addScaledVector(back, -4); camera.lookAt(look);
       const gap = Math.hypot(camera.position.x - p.x, camera.position.z - p.z); fade(crouch ? THREE.MathUtils.clamp((gap - 0.45) / 0.5, 0, 1) : THREE.MathUtils.clamp((gap - 0.62) / 0.5, 0, 1));
     },
