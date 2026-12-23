@@ -1,0 +1,68 @@
+diff --git a/server/server.mjs b/server/server.mjs
+index 9c1a2cc..c670055 100644
+--- a/server/server.mjs
++++ b/server/server.mjs
+@@ -31,6 +31,10 @@ const mentionsRegister = (ai && ai.mentionsRegister) || (() => false);
+ // Reply budget: past this the scripted line answers, so the thinking beat stays ~3 s.
+ const NPC_BUDGET_MS = Number(process.env.NPC_BUDGET_MS || 3000);
+ 
++// Voices for what the model makes up on the spot. Needs voice/setup.sh run once; without it the browser's own voice reads those lines.
++let voices = null;
++if (process.env.VOICE !== 'off') Promise.all([import('../voice/voice.mjs'), import('../voice/apart.mjs')]).then(async ([v, a]) => { voices = v.createVoiceStore(await a.voiceApart({ home: process.env.VOICE_HOME })); console.log('[voice] ready'); }).catch((e) => console.warn('[voice] off:', String(e.message).split('\n')[0]));
++
+ // ---------- game constants ----------
+ const ROUND_SECONDS = Number(process.env.ROUND_SECONDS || 45 * 60);
+ // How long a dropped player's seat (role cards, position, identity) is held for a resume.
+@@ -381,7 +385,7 @@ async function nightSay(room, player, npc, text) {
+   }
+   // The round may have ended or restarted while the model was thinking: a stale reply is dropped.
+   if (out && room.na === na && room.phase === 'playing') {
+-    broadcast(room, { t: 'event', event: { kind: 'npc_reply', npc, reply: out.reply, mood: 'neutral', by: player.name, byId: player.id, grants: [], hangup: false, reveal: null, source: out.source } });
++    broadcast(room, { t: 'event', event: { kind: 'npc_reply', npc, reply: out.reply, mood: 'neutral', by: player.name, byId: player.id, grants: [], hangup: false, reveal: null, source: out.source, voice: out.source === 'model' ? voices?.add(npc, out.reply) : undefined } });
+   }
+   broadcast(room, { t: 'event', event: { kind: 'npc_typing', npc, on: false } });
+ }
+@@ -461,10 +465,11 @@ function welcomeMsg(room, p, extra = {}) {
+ }
+ 
+ // ---------- http ----------
+-const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
++const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.ico': 'image/x-icon', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.m4a': 'audio/mp4' };
+ const server = http.createServer((req, res) => {
+   try {
+     const u = new URL(req.url, 'http://x');
++    if (voices && u.pathname.startsWith('/v/')) { voices.handle(req, res).catch(() => { try { res.writeHead(500); res.end(); } catch {} }); return; }
+     if (u.pathname === '/health') {
+       res.writeHead(200, { 'Content-Type': 'application/json' });
+       const all = [...rooms.values()].flatMap(r => [...r.players.values()]);
+diff --git a/voice/apart.mjs b/voice/apart.mjs
+new file mode 100644
+index 0000000..0cca920
+--- /dev/null
++++ b/voice/apart.mjs
+@@ -0,0 +1,25 @@
++// Runs the voice in a process of its own. Making a line keeps a processor busy for most of a second, and in the game server that would freeze everybody.
++//   const voice = await voiceApart({ home });   // the same say(who, text) as createVoice; give it to createVoiceStore
++import { fork } from 'node:child_process';
++import { fileURLToPath } from 'node:url';
++const me = fileURLToPath(import.meta.url);
++export function voiceApart({ home } = {}) {
++  return new Promise((ready, no) => {
++    const kid = fork(me, ['--voice', home || ''], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'inherit', 'ipc'] }), jobs = new Map(); let n = 0, gone = false;
++    const end = (why) => { gone = true; no(new Error(why)); for (const j of jobs.values()) j(null); jobs.clear(); };
++    kid.on('error', (e) => end(e.message)); kid.on('exit', (code) => end('the voice process ended (' + code + ')'));
++    kid.on('message', (m) => {
++      if (m.failed) return end(m.failed);
++      if (m.ready) return ready({ say: (who, text) => new Promise((done) => { if (gone) return done(null); const id = ++n; jobs.set(id, done); kid.send({ id, who, text }); }), stop: () => kid.kill() });
++      jobs.get(m.id)?.(m.wav ? { wav: Buffer.from(m.wav), seconds: m.seconds } : null); jobs.delete(m.id);
++    });
++  });
++}
++if (process.argv[2] === '--voice' && process.send) {
++  process.on('disconnect', () => process.exit()); // never outlives the game server
++  try {
++    const { createVoice } = await import('./voice.mjs'), voice = await createVoice({ home: process.argv[3] || undefined });
++    process.on('message', async ({ id, who, text }) => { const r = await voice.say(who, text).catch(() => null); process.send({ id, wav: r?.wav, seconds: r?.seconds }); });
++    process.send({ ready: true });
++  } catch (e) { process.send({ failed: String(e.message).split('\n')[0] }, () => process.exit()); }
++}
