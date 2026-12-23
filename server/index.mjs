@@ -18,7 +18,8 @@ let store = null; if (reply && existsSync(join(root, 'voice', 'node_modules'))) 
 // --- the page ---
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.m4a': 'audio/mp4', '.svg': 'image/svg+xml' };
 const http = createServer((req, res) => {
-  const path = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (path === '/healthz') return res.end(JSON.stringify({ ok: true, rooms: rooms.size, players: [...rooms.values()].reduce((n, r) => n + r.members.size, 0) }));
+  let path; try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (path.includes('\0')) throw 0; } catch { res.writeHead(400); return res.end('bad address'); } // one bad address must not take the building down either
+  if (path === '/healthz') return res.end(JSON.stringify({ ok: true, rooms: rooms.size, players: [...rooms.values()].reduce((n, r) => n + r.members.size, 0) }));
   if (store && path.startsWith('/v/')) return void store.handle(req, res);
   const file = normalize(join(dist, path === '/' ? 'play.html' : path)); if (!file.startsWith(dist + sep) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404); return res.end('not found'); }
   const size = statSync(file).size, head = { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : extname(file) === '.html' ? 'no-cache' : 'public, max-age=3600', 'accept-ranges': 'bytes' };

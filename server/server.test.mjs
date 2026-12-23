@@ -1,19 +1,7 @@
-// Plays a whole game over real connections, ten times faster than life, and tries the awkward things: secrets, cheats, a lost connection.
+// Plays a whole game over real connections and tries the awkward things: secrets, cheats, a lost connection.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { WebSocket } from 'ws';
-import '../src/motel/office.js';
-import { SPOTS } from '../src/rules/rules.js';
+import { client, PORT, server, sleep } from './testkit.mjs';
 
-setTimeout(() => { console.error('the network test took over a minute'); process.exit(1); }, 60000).unref();
-const PORT = 18000 + Math.floor(Math.random() * 2000), sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const server = spawn(process.execPath, [new URL('./index.mjs', import.meta.url).pathname], { env: { ...process.env, PORT, ROOM13_SPEED: 10, ROOM13_REPLY: '' }, stdio: ['ignore', 'pipe', 'inherit'] }); process.on('exit', () => server.kill());
-await new Promise((r) => server.stdout.on('data', (d) => /Night Audit on/.test(d) && r()));
-function client(name, room = '', extra = {}) {
-  const c = { log: [], ev: [], ws: new WebSocket(`ws://localhost:${PORT}/ws`), say: (d) => c.ws.send(typeof d === 'string' ? d : JSON.stringify(d)), act: (type, more = {}) => c.say({ t: 'act', a: { type, ...more } }), go: (id, dx = 0, dz = 0) => { const s = SPOTS[id] || id; c.say({ t: 'pos', p: [4 - s.x + dx, 7.4 - s.z + dz, 0, 0] }); } };
-  c.ws.on('open', () => c.say({ t: 'join', name, room, ...extra })); c.ws.on('message', (m) => { const d = JSON.parse(m); c.log.push(d); if (d.state) c.state = d.state; if (d.t === 'joined') Object.assign(c, { code: d.code, id: d.id, key: d.key }); if (d.t === 'begin') c.begin = d; if (d.t === 'ev') c.ev.push(...d.events); });
-  c.until = async (f, what, ms = 9000) => { const t = Date.now(); while (!f()) { if (Date.now() - t > ms) throw new Error(`${name}: waited too long for ${what}. Last: ${JSON.stringify(c.log.slice(-3)).slice(0, 700)}`); await sleep(15); } }; return c;
-}
 let done = 0; const ok = (m) => { done++; console.log('ok', m); };
 const a = client('Hana<b>'); await a.until(() => a.code, 'a code'); assert.match(a.code, /^[A-Z]{4}$/); const b = client('Ravi', a.code.toLowerCase()); await b.until(() => b.id, 'joining'); await a.until(() => a.log.some((d) => d.t === 'lobby' && d.players.length === 2), 'the lobby');
 assert.ok(!JSON.stringify(a.log).includes('<b>')); const x = client('Lost', 'ZZZZ'); await x.until(() => x.log.some((d) => d.t === 'bad'), 'a refusal'); x.ws.close(); ok('open a room, join it, wrong code is refused');
@@ -32,5 +20,5 @@ a.go('wall'); a.act('read', { id: 'wall' }); c.go('register'); c.act('read', { i
 assert.ok(!JSON.stringify([a.log, c.log]).includes('"secret"')); c.go('safe'); c.act('safe', { code }); await c.until(() => c.state.ledger, 'the safe'); ok('the code comes only from putting two people\'s halves together');
 await a.until(() => a.state.ownerHere, 'the owner'); a.act('useDoor', { id: 'laundry' }); a.act('useDoor', { id: 'hatchLaundry' }); a.go('dryer'); a.act('hold', { id: 'dryer' }); c.go('grate'); await sleep(60); a.act('release'); c.act('hold', { id: 'grate' }); await a.until(() => a.state.doors.grate, 'the grate'); a.go('grate', 0, 1); a.act('hold', { id: 'grate' }); await sleep(40); c.act('release'); c.go('crankB'); a.act('release'); a.go('crankA'); await sleep(60); a.act('hold', { id: 'crankA' }); c.act('hold', { id: 'crankB' }); let on = true; const stop = Date.now() + 15000; while (!a.state.doors.gate) { assert.ok(Date.now() < stop, 'the gate'); const last = a.ev.filter((e) => e.type === 'yard').at(-1)?.phase; if (on && last && last !== 'clear') { a.act('release'); c.act('release'); on = false; } else if (!on && last === 'clear') { a.act('hold', { id: 'crankA' }); c.act('hold', { id: 'crankB' }); on = true; } await sleep(10); }
 assert.ok(a.ev.some((e) => /far crank/.test(e.text || ''))); assert.ok(!c.ev.some((e) => /far crank/.test(e.text || '')), 'only the near one sees him come'); a.act('release'); c.act('release'); a.go('car'); c.go('car'); await sleep(60); a.act('vote', { seat: 'dolores' }); c.act('vote', { seat: 'dolores' }); await c.until(() => c.ev.some((e) => e.type === 'end') && a.ev.some((e) => e.type === 'end'), 'the end'); assert.equal(a.ev.find((e) => e.type === 'end').ending, 'dolores_held'); assert.equal(a.ev.find((e) => e.type === 'end').lines.length, 4); ok('two people finish the whole game over the network');
-const h = await (await fetch(`http://localhost:${PORT}/healthz`)).json(); assert.equal(h.ok, true); for (const p of ['/../package.json', '/%2e%2e/package.json', '/..%2fpackage.json']) assert.equal((await fetch(`http://localhost:${PORT}${p}`)).status, 404); ok('it serves the game and nothing else');
+const h = await (await fetch(`http://localhost:${PORT}/healthz`)).json(); assert.equal(h.ok, true); for (const p of ['/%', '/%E0%A4%A', '/%00']) assert.equal((await fetch(`http://localhost:${PORT}${p}`)).status, 400); for (const p of ['/../package.json', '/%2e%2e/package.json', '/..%2fpackage.json']) assert.equal((await fetch(`http://localhost:${PORT}${p}`)).status, 404); ok('it serves the game and nothing else');
 a.ws.close(); c.ws.close(); console.log(done + ' passed over the network'); process.exit(0);

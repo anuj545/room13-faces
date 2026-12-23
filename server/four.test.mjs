@@ -1,0 +1,19 @@
+// Three and four people: seats, cards, secrets, and what happens when the host walks out half way.
+import assert from 'node:assert/strict';
+import { client, sleep } from './testkit.mjs';
+let done = 0; const ok = (m) => { done++; console.log('ok', m); };
+async function table(n) { const a = client('One'); await a.until(() => a.code, 'a code'); const all = [a]; for (let i = 1; i < n; i++) { const c = client('P' + (i + 1), a.code); await c.until(() => c.id, 'joining'); all.push(c); } await a.until(() => a.log.some((d) => d.t === 'lobby' && d.players.length === n), 'the lobby'); return all; }
+async function lights([a, b]) { a.go('lid'); b.go('switches'); a.act('hold', { id: 'lid' }); await a.until(() => a.state.holds[a.id] === 'lid', 'the lid'); for (const n of [3, 1, 4, 2]) b.act('switch', { n }); await b.until(() => b.state.power, 'power'); a.act('release'); }
+async function three() {
+  const [a, b, c] = await table(3); a.say({ t: 'start' }); await c.until(() => c.begin, 'the start'); await b.until(() => b.begin, 'the start'); await a.until(() => a.begin, 'the start');
+  const cards = [a, b, c].map((p) => p.begin.cards); assert.ok(cards.every((k) => k.length >= 1)); assert.equal(new Set(cards.flat()).size, 4); await lights([b, c]); await a.until(() => a.state.power, 'power for the one who watched'); ok('three people: everybody holds a card, all four are dealt, any two can do the lights');
+}
+async function four() {
+  const [a, b, c, d] = await table(4), e = client('Fifth', a.code); await e.until(() => e.log.some((m) => m.t === 'bad'), 'a refusal'); e.ws.close(); a.say({ t: 'start' }); for (const p of [a, b, c, d]) await p.until(() => p.begin, 'the start');
+  const cards = [a, b, c, d].map((p) => p.begin.cards); assert.ok(cards.every((k) => k.length === 1)); assert.equal(new Set(cards.flat()).size, 4); const at = Object.values(a.begin.at).map((q) => q.join()); assert.equal(new Set(at).size, 4, 'nobody stands inside somebody else'); ok('four people: one card each, a place each, a fifth is refused');
+  await lights([a, b]); c.go('keyrack'); c.act('read', { id: 'keyrack' }); await c.until(() => c.ev.some((m) => m.type === 'document'), 'the rack'); await sleep(60); assert.ok(![a, b, d].some((p) => p.ev.some((m) => m.type === 'document'))); ok('what one reads, the other three do not get');
+  a.act('hold', { id: 'lid' }); await sleep(60); a.go('thaw'); a.act('release'); a.act('hold', { id: 'thaw' }); await b.until(() => b.state.holds[a.id] === 'thaw', 'the switch'); await b.until(() => [b, c, d].every((p) => p.ev.some((m) => /coughs/.test(m.text || ''))), 'the cough'); assert.ok(!a.ev.some((m) => /coughs/.test(m.text || ''))); assert.ok(a.ev.some((m) => /pipes/.test(m.text || ''))); assert.ok(![b, c, d].some((p) => p.ev.some((m) => /hear the pipes/.test(m.text || '')))); ok('the cough reaches three, the excuse reaches one');
+  a.ws.close(); await b.until(() => b.log.some((m) => m.t === 'lobby' && m.players.some((p) => p.id === a.id && !p.here)), 'the host leaving'); await b.until(() => !b.state.holds[a.id], 'hands off'); b.go('tape'); b.act('playTape'); await d.until(() => d.state.clues.tape, 'the tape'); b.go('dolores'); b.act('talk', { npc: 'dolores' }); b.act('show', { npc: 'dolores', clue: 'tape' }); b.act('show', { npc: 'dolores', clue: 'keyrack' }); await d.until(() => d.state.doors['office-corridor'], 'the corridor'); ok('the host walks out, whatever they held is let go, and the other three play on');
+  const a2 = client('One', a.code, { id: a.id, key: a.key }); await a2.until(() => a2.begin, 'coming back'); assert.ok(a2.begin.state.doors['office-corridor']); assert.ok(a2.begin.state.players.includes(a.id)); ok('and can come back');
+}
+await Promise.all([three(), four()]); console.log(done + ' passed with three and four'); process.exit(0);

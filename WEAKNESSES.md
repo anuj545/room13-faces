@@ -9,6 +9,8 @@ Updated overnight. The order is how much it matters to somebody playing.
 - **Slow laptops.** Drawing cost is down by about two thirds, but it has only been measured on one fast Mac.
 - **The sound mix.** Levels were set by measurement, not by ear.
 
+- **Three and four players.** Joining, cards, secrets, a player leaving and coming back all pass in automated tests. A whole game has only been finished by two.
+
 ## Weak today
 
 - **The characters' voices** are recorded for all 117 scripted lines. Nobody has listened to them critically yet, and synthetic voices are flat where a line needs feeling.
