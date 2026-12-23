@@ -12,13 +12,14 @@ Updated overnight. The order is how much it matters to somebody playing.
 ## Weak today
 
 - **The camera indoors.** With a wall behind you, your own head fills the picture. It cost the newcomer over a minute in the ice room.
-- **The characters' voices** are the browser's built-in ones. They change from one computer to another and they sound like it.
+- **The characters' voices** in the live game are still the browser's built-in ones. Recorded voices for all 107 scripted lines are in this repository and need wiring in. Nobody has listened to them critically yet, and synthetic voices are flat where a line needs feeling.
 - **The link is temporary.** It stops if the Mac mini restarts or the tunnel drops, and a restart ends every game in progress.
 - **Phones and tablets** do not work.
 - **Hands.** Nobody visibly touches anything. Doors, switches and the ledger respond, but no arm reaches for them.
 - **Dolores and Voss stay put** until the last scene. They turn and gesture, but never cross a room.
-- **The office is the most finished room**, and the laundry and ice room are the least. The laundry has no reason to be there except the hatch.
-- **One solution.** The safe code changes each time, the rest does not. It is a game to play once, and then to watch friends play.
+- **The office is the most finished room**, and the laundry and ice room are the least. The dryer now gives the laundry a job, once the client has it.
+- **One solution.** The safe code and the phone line change each time, the rest does not. It is a game to play once, and then to watch friends play.
+- **The phone puzzle and the dryer are not in the live game.** Rules, objects, sounds and recordings are done and tested. `INTEGRATION.md` lists what the client still needs.
 
 ## Known and small
 

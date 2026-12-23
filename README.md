@@ -1,4 +1,13 @@
-# Room 13 faces: Rocketbox facial avatars + lip-sync for Three.js
+# Room 13: motel, rules, characters and voices for Night Audit
+
+A co-operative 3D escape room for 2 to 4 people in a browser. This repository holds the building, the rules and story, the faces and the voices. The live client and server are kept separately.
+
+- **Wiring any of it into the game: `INTEGRATION.md`.** Start there.
+- Rules and story: `src/rules`. `npm test` plays the whole game with 2, 3 and 4 players.
+- Voices (Kokoro-82M, Apache 2.0): `voice/setup.sh` once, then `npm run voices` after changing any line. The tests fail if a line has no recording.
+- `DESIGN.md` for the space and puzzles, `PLAYTEST.md` for running a game with people, `WEAKNESSES.md` for what is not good yet.
+
+## Faces: Rocketbox avatars and lip-sync for Three.js
 
 What is here
 
