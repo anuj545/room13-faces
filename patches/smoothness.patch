@@ -1,4 +1,4 @@
-From 92bce9a325cfc50a10a4d24d0e085a2a51cc759a Mon Sep 17 00:00:00 2001
+From 4d18ba016c5a54bdc3ee4ea8e67ce1b80598f4cd Mon Sep 17 00:00:00 2001
 From: anuj545 <318222617+anuj545@users.noreply.github.com>
 Date: Wed, 23 Dec 2026 15:22:56 +0530
 Subject: [PATCH] Smoothness: shadows only near the office, office lights out
@@ -6,14 +6,14 @@ Subject: [PATCH] Smoothness: shadows only near the office, office lights out
 
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 ---
- scripts/perf-tour.mjs | 35 ++++++++++++++++++++++++
+ scripts/perf-tour.mjs | 39 +++++++++++++++++++++++++++
  src/main.ts           | 10 +++++++
  src/pacer.d.ts        |  1 +
  src/pacer.js          | 18 +++++++++++++
  src/pacer.test.mjs    |  7 +++++
  src/smooth.ts         | 62 +++++++++++++++++++++++++++++++++++++++++++
  src/world.ts          |  1 +
- 7 files changed, 134 insertions(+)
+ 7 files changed, 138 insertions(+)
  create mode 100644 scripts/perf-tour.mjs
  create mode 100644 src/pacer.d.ts
  create mode 100644 src/pacer.js
@@ -22,10 +22,10 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 
 diff --git a/scripts/perf-tour.mjs b/scripts/perf-tour.mjs
 new file mode 100644
-index 0000000..21728fe
+index 0000000..c595fb7
 --- /dev/null
 +++ b/scripts/perf-tour.mjs
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,39 @@
 +// Frame cost on a real GPU, muted: node scripts/perf-tour.mjs [--root .] [--port 8981] [--scale 2]. About 35 s.
 +// Prints for each place: longest frame on arrival, then average ms per frame with the frame cap off, and draw calls.
 +import { chromium } from 'playwright'; import { spawn } from 'node:child_process'; import path from 'node:path'; import { CHROME } from './e2e-helpers.mjs';
@@ -50,6 +50,10 @@ index 0000000..21728fe
 +    const r = await p.evaluate(async ([x, z, y]) => { const raf = () => new Promise((r) => requestAnimationFrame(r)); const s0 = window.__sh; window.__late = []; window.__long = 0; window.__r13.teleport(x, z); window.__r13.setView(y, 0.05); const t0 = performance.now(); while (performance.now() - t0 < 900) await raf(); const first = window.__long; const c0 = window.__c, t = performance.now(); let n = 0; while (performance.now() - t < 1400) { await raf(); n++; } return { first, ms: (performance.now() - t) / n, calls: (window.__c - c0) / n, sh: window.__sh - s0 }; }, [x, z, y]);
 +    console.log(name.padEnd(13), 'arrive', String(Math.round(r.first)).padStart(4), 'ms |', r.ms.toFixed(1).padStart(5), 'ms a frame |', String(Math.round(r.calls)).padStart(5), 'draws |', r.sh, 'new shaders'); if (r.sh && process.argv.includes('--why')) console.log('   ', (await p.evaluate(() => window.__late)).join('\n    ').slice(0, 900));
 +  }
++  for (const [key, what] of [['f', 'punch'], ['g', 'kick'], [' ', 'jump']]) { // the first of each, in play
++    await p.evaluate(() => { document.activeElement?.blur?.(); window.__long = 0; window.__late = []; }); await p.keyboard.press(key); await p.waitForTimeout(900);
++    const [ms, late] = await p.evaluate(() => [window.__long, window.__late.length]); console.log(('first ' + what).padEnd(13), 'longest frame', Math.round(ms), 'ms |', late, 'new shaders');
++  }
 +  if (arg('shots')) for (const [name, x, z, y] of [['office', 0, 2.6, 0], ['desk', -1, 1, -0.6], ['corridor', -8, 3.2, 1.57], ['room-11', -13, -0.4, 1.57], ['real-13', -19, -3, -1], ['lot', -18, -14, 3.14]]) { await p.evaluate(([x, z, y]) => { window.__r13NoFlash = true; window.__r13.teleport(x, z); window.__r13.setView(y, 0.05); }, [x, z, y]); await p.waitForTimeout(700); await p.locator('#scene canvas').screenshot({ path: `${arg('shots')}/${name}.png`, scale: 'css' }); }
 +  if (arg('lights')) for (const [name, x, z, y] of [['11 to corridor', -13, 1.2, 3.14], ['11 bed', -13, -0.4, 1.57], ['11 window', -13, -0.4, 0], ['false 13', -20.3, 0.9, 0], ['13 to corridor', -20.3, 1.2, 3.14], ['real 13', -19, -3, -1], ['room 12', -24.5, 6, 2], ['lot to motel', -18, -14, 3.14], ['lot to office', -14, -10, -1.57]]) {
 +    const shot = async (on) => { await p.evaluate(([x, z, y, on]) => { window.__r13Office = on; window.__r13NoFlash = true; window.__r13.teleport(x, z); window.__r13.setView(y, 0.05); }, [x, z, y, on]); await p.waitForTimeout(500); return (await p.locator('#scene canvas').screenshot({ scale: 'css' })).toString('base64'); };
@@ -62,10 +66,10 @@ index 0000000..21728fe
 +  clearInterval(beat); two.close();
 +} finally { await b.close(); srv.kill(); }
 diff --git a/src/main.ts b/src/main.ts
-index 03b3a2e..6598620 100644
+index 43beecb..9601c9e 100644
 --- a/src/main.ts
 +++ b/src/main.ts
-@@ -8,6 +8,7 @@ import { buildWorld } from './world';
+@@ -9,6 +9,7 @@ import { buildWorld } from './world';
  import { loadDolores, type DoloresRig } from './dolores';
  import type { World } from './world';
  import { createCharacter, preloadRocketbox, preloadMoves } from './character-glb';
@@ -73,7 +77,7 @@ index 03b3a2e..6598620 100644
  import { cast as motelCast, VOSS_CLOSE_UP, furniture as motelFurniture } from './areas/motel';
  import type { Character, Palette } from './character-glb';
  import { Net } from './net';
-@@ -108,6 +109,8 @@ composer.addPass(new RenderPass(scene, camera));
+@@ -110,6 +111,8 @@ composer.addPass(new RenderPass(scene, camera));
  const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.28, 0.55, 0.86);
  composer.addPass(bloomPass);
  composer.addPass(new OutputPass());
@@ -82,7 +86,7 @@ index 03b3a2e..6598620 100644
  
  window.addEventListener('resize', () => {
    const w = window.innerWidth, h = window.innerHeight;
-@@ -1625,6 +1628,7 @@ window.addEventListener('load', () => {
+@@ -1724,6 +1727,7 @@ window.addEventListener('load', () => {
  let lastTime = performance.now();
  function frame(now: number): void {
    requestAnimationFrame(frame);
@@ -90,7 +94,7 @@ index 03b3a2e..6598620 100644
    const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
    lastTime = now;
    elapsedTotal += dt;
-@@ -1659,12 +1663,18 @@ function frame(now: number): void {
+@@ -1758,12 +1762,18 @@ function frame(now: number): void {
      try { doloresRig.update(dt, { dialogOpen: dlgNpc === 'dolores', suspicion: meters.dolores.suspicion, trust: meters.dolores.trust }); } catch {}
    }
  
