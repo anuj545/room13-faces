@@ -19,7 +19,7 @@ Updated overnight. The order is how much it matters to somebody playing.
 - **Dolores and Voss stay put** until the last scene. They turn and gesture, but never cross a room.
 - **The office is the most finished room**, and the laundry and ice room are the least. The dryer now gives the laundry a job, once the client has it.
 - **One solution.** The safe code and the phone line change each time, the rest does not. It is a game to play once, and then to watch friends play.
-- **The phone puzzle and the dryer are not in the live game.** Rules, objects, sounds and recordings are done and tested. `INTEGRATION.md` lists what the client still needs.
+- **The phone puzzle, the dryer and the owner's search are not in the live game.** In the live version nothing chases anybody after the headlights. Rules, objects, sounds and recordings are done and tested. `INTEGRATION.md` lists what the client still needs.
 
 ## Known and small
 

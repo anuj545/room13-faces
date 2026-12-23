@@ -1,6 +1,6 @@
 // node src/rules/rules.test.mjs
 import assert from 'node:assert/strict';
-import { createGame, act, tick, leave, goal, nudge, npcBrief, publicState, SPOTS, TUNE, MINUTES } from './rules.js';
+import { createGame, act, tick, leave, goal, nudge, npcBrief, publicState, ownerPos, ownerSees, SPOTS, TUNE, MINUTES } from './rules.js';
 import * as story from './story.js';
 let passed = 0; const test = (n, f) => { f(); passed++; console.log('ok  ' + n); };
 const at = (id) => ({ x: SPOTS[id].x, z: SPOTS[id].z }), room = { room11: { x: 4 - 18, z: 7.4 - 9 }, decoy13: { x: 4 - 25, z: 7.4 - 7 } };
@@ -8,7 +8,7 @@ const at = (id) => ({ x: SPOTS[id].x, z: SPOTS[id].z }), room = { room11: { x: 4
 function table(n, seed = 7, opts = {}) {
   const P = Array.from({ length: n }, (_, i) => 'p' + (i + 1)), w = { now: 0, pos: Object.fromEntries(P.map((p) => [p, { x: 0, z: 3 }])), s: null, log: [] }; w.s = createGame(P, { now: 0, seed, ...opts });
   w.go = (p, spot) => { w.pos[p] = typeof spot === 'string' ? at(spot) : spot; }; w.do = (p, a) => { const r = act(w.s, p, a, w); w.log.push(...r.events); return r; };
-  w.wait = (sec) => { for (let i = 0; i < sec * 4; i++) { w.now += 0.25; w.log.push(...tick(w.s, w.now).events); } }; w.ok = (p, a) => { const r = w.do(p, a); assert.ok(r.ok, `${p} ${JSON.stringify(a)}: ${JSON.stringify(r.why)}`); return r; }; w.had = (t) => w.log.some((e) => e.type === t); return w;
+  w.wait = (sec) => { for (let i = 0; i < sec * 4; i++) { w.now += 0.25; w.log.push(...tick(w.s, w.now, { pos: w.pos }).events); } }; w.ok = (p, a) => { const r = w.do(p, a); assert.ok(r.ok, `${p} ${JSON.stringify(a)}: ${JSON.stringify(r.why)}`); return r; }; w.had = (t) => w.log.some((e) => e.type === t); return w;
 }
 const steps = {
   power(w, a = 'p1', b = 'p2') { w.go(a, 'lid'); w.ok(a, { type: 'hold', id: 'lid' }); w.go(b, 'switches'); for (const n of [3, 1, 4, 2]) w.ok(b, { type: 'switch', n }); w.ok(a, { type: 'release' }); },
@@ -70,7 +70,7 @@ test('the cards give nobody the whole answer, and nobody the brother', () => { c
 test('reading the log changes the goal, and says who to take it to', () => { const w = upTo(table(2), 'ice'); const before = goal(w.s); w.go('p1', 'housekeeping'); w.ok('p1', { type: 'read', id: 'housekeeping' }); assert.notEqual(goal(w.s), before); assert.match(goal(w.s), /Dolores/); assert.ok(story.nudges[goal(w.s)]); });
 test('Room 11 answers when you try the connecting door, differently the second time', () => { const w = upTo(table(2), 'ice'); w.ok('p2', { type: 'useDoor', id: 'room11' }); const t = [0, 1].map(() => { assert.ok(!w.do('p2', { type: 'useDoor', id: 'wardrobe' }).ok); return w.log.filter((e) => e.type === 'line').pop().text; }); assert.match(t[0], /somebody/); assert.notEqual(t[0], t[1]); assert.equal(story.spotLabel('wardrobe', w.s), 'Try the connecting door'); });
 test('the cards are pointed out once, when they are first needed', () => { const w = table(2); w.go('p1', 'lid'); for (let i = 0; i < 2; i++) { w.ok('p1', { type: 'hold', id: 'lid' }); w.ok('p1', { type: 'release' }); } assert.equal(w.log.filter((e) => /private cards/.test(e.text || '')).length, 1); });
-const FULL = { phones: true, dryer: true };
+const FULL = { phones: true, dryer: true, owner: true };
 for (const n of [2, 3, 4]) test(`${n} players can finish the full game`, () => { const w = upTo(table(n, n * 17, FULL), 'car'); assert.equal(w.s.over.won, true); assert.equal(w.s.noise, 0); });
 test('Voss picks up only when one rings and another stands in 13', () => {
   const w = upTo(table(2, 5, FULL), 'key13'), L = w.s.secret.line13; assert.equal(goal(w.s), 'Thirteen is empty. Look again'); w.go('p1', 'phone'); w.go('p2', { x: 0, z: 0 }); w.ok('p1', { type: 'ring', n: L }); assert.ok(!w.s.clues.answered); assert.ok(w.log.some((e) => e.text === 'dead_line'));
@@ -78,7 +78,17 @@ test('Voss picks up only when one rings and another stands in 13', () => {
 });
 test('Dolores objects to one line only, and only once', () => { const w = upTo(table(2, 5, FULL), 'dolores'); w.go('p1', 'phone'); for (const n of [1, 2, 3, 4, 5, 4, 5]) { w.ok('p1', { type: 'ring', n }); w.wait(6); } assert.equal(w.log.filter((e) => e.text === 'dead_line').length, 1); });
 test('which blank line is 13 changes from game to game, and clients are never told', () => { const seen = new Set(); for (let i = 1; i < 40; i++) { const s = table(2, i * 101, FULL).s; seen.add(s.secret.line13); assert.ok(!JSON.stringify(publicState(s)).includes('line13')); } assert.deepEqual([...seen].sort(), [4, 5]); });
-test('the count is not offered before the phone, and is after', () => { const w = upTo(table(2, 5, FULL), 'key13'); assert.equal(story.spotLabel('count', w.s), null); steps.count(w); assert.ok(w.s.clues.short); });
+test('count first or ring first: both work, but nobody gets in until Voss has spoken to them', () => {
+  const w = upTo(table(2, 5, FULL), 'key13'); assert.ok(story.spotLabel('count', w.s)); w.go('p1', room.room11); w.go('p2', room.decoy13); w.ok('p1', { type: 'count', room: 'room11', n: 14 }); w.ok('p2', { type: 'count', room: 'decoy13', n: 6 }); steps.reveal(w); assert.ok(!w.s.doors.wardrobe); assert.equal(goal(w.s), 'It is bolted from the inside'); assert.ok(story.nudges[goal(w.s)]);
+  w.go('p2', room.decoy13); w.go('p1', 'phone'); w.ok('p1', { type: 'ring', n: w.s.secret.line13 }); assert.ok(w.had('bolt')); steps.reveal(w); assert.ok(w.s.doors.wardrobe);
+});
+test('two catches pulled far apart say so', () => { const w = upTo(table(2), 'count'); w.go('p1', 'catchLeft'); w.go('p2', 'catchRight'); w.ok('p1', { type: 'hold', id: 'catchLeft' }); w.now += 5; assert.match(w.ok('p2', { type: 'hold', id: 'catchRight' }).events.map((e) => e.text).join(' '), /one came late/); });
+test('the owner: a warning, the office, then a round of the corridor that you can get behind', () => {
+  const w = upTo(table(2, 5, FULL), 'safe'); w.go('p1', { x: 0, z: 0 }); w.go('p2', { x: -25, z: -3 }); w.wait(TUNE.ownerDelay + 1); assert.equal(ownerPos(w.s, w.now), null); w.wait(TUNE.ownerInside - 15); assert.ok(w.log.some((e) => e.text === 'his_key')); assert.ok(!w.had('seen')); const t0 = w.s.t0; w.wait(20); assert.equal(w.log.filter((e) => e.type === 'seen').length, 1); assert.equal(w.s.t0, t0 - TUNE.seenCost);
+  w.go('p1', { x: -25, z: -3 }); w.wait(60); assert.equal(w.s.ownerIn, 'corridor'); assert.equal(w.log.filter((e) => e.type === 'seen').length <= 2, true); let behind = 0, front = 0; for (let i = 0; i < 400; i++) { const o = ownerPos(w.s, w.now + i / 4); assert.ok(o.x <= -5 && o.x >= -30 && Math.abs(o.z - 2.95) < 0.01, JSON.stringify(o)); if (o.walking) { behind += ownerSees(o, { x: o.x - Math.sin(o.h) * 3, z: 2.95 }); front += ownerSees(o, { x: o.x + Math.sin(o.h) * 3, z: 2.95 }); } } assert.equal(behind, 0); assert.ok(front > 100); assert.equal(ownerSees(ownerPos(w.s, w.now), { x: -25, z: -3 }), false);
+});
+test('the gate brings him running, and the last minutes are short', () => { const w = upTo(table(2, 5, FULL), 'out'); assert.ok(w.s.doors.gate); const left = MINUTES * 60 - (w.now - w.s.t0); assert.ok(left <= TUNE.lastMinutes && left > 100, String(left)); w.go('p1', 'car'); w.go('p2', 'car'); w.ok('p1', { type: 'vote', seat: 'voss' }); assert.match(w.ok('p2', { type: 'vote', seat: 'dolores' }).events.map((e) => e.text).join(' '), /do not agree/); w.wait(200); assert.equal(w.s.over.ending, 'owner'); });
+test('a missing owner costs nothing: with the switch off he never comes in', () => { const w = upTo(table(2), 'safe'); w.wait(400); assert.equal(ownerPos(w.s, w.now), null); assert.ok(!w.had('seen')); });
 test('a quiet grate costs time, a loud drum covers it, and the drum runs down', () => {
   const w = upTo(table(2, 5, FULL), 'safe'); w.wait(TUNE.ownerDelay + 1); const t0 = w.s.t0; w.go('p1', 'grate'); assert.equal(w.do('p1', { type: 'hold', id: 'grate' }).why, 'too loud'); assert.equal(w.s.t0, t0 - TUNE.noiseCost); assert.ok(!w.s.doors.grate); assert.ok(story.nudges[goal(w.s)]);
   w.ok('p2', { type: 'useDoor', id: 'laundry' }); w.go('p2', 'dryer'); w.ok('p2', { type: 'hold', id: 'dryer' }); w.wait(40); w.ok('p2', { type: 'release' }); w.wait(20); w.ok('p1', { type: 'hold', id: 'grate' }); w.wait(20); assert.ok(w.s.doors.grate); assert.equal(w.s.drum, 0); w.ok('p1', { type: 'release' }); assert.ok(!w.do('p1', { type: 'hold', id: 'grate' }).ok);

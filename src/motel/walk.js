@@ -1,4 +1,5 @@
 // Walkable test of the full motel. Not the game: no networking, no puzzles. It exists to judge space, light and flow.
+import { createOwner } from './owner.js';
 import { createFollowCamera } from './camera.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
@@ -91,6 +92,7 @@ async function film(prefix = 'walk', fps = 24, from = 0) {
   }
   auto = true; return (window.__film = { frames: n, lost });
 }
-window.__motel = { follow, camera, scene, furnished, reveal, film, act, cast, get voss() { return voss; }, ready, motel, dress, keys, player, step, render, canvas: renderer.domElement, info: renderer.info, manual(v = true) { auto = !v; },
+let boss; const bossReady = createOwner(scene, { occluders: () => motel.occluders }).then((o) => (boss = o));
+window.__motel = { get boss() { return boss; }, bossReady, follow, camera, scene, furnished, reveal, film, act, cast, get voss() { return voss; }, ready, motel, dress, keys, player, step, render, canvas: renderer.domElement, info: renderer.info, manual(v = true) { auto = !v; },
   save(name) { return new Promise((r) => renderer.domElement.toBlob((b) => fetch('/__capture?name=' + name, { method: 'POST', body: b }).then(r), 'image/jpeg', 0.9)); },
   shot(x, z, h, p = 0.12) { auto = false; player.position.set(x, 0, z); player.rotation.y = yaw = h; pitch = p; for (let i = 0; i < 30; i++) step(1 / 30, true); render(); } , look(h, p) { yaw = h; if (p !== undefined) pitch = p; } };

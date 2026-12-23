@@ -51,12 +51,14 @@ export const lines = { // sent by the rules as { type: 'line', text: id }
   // At the car, each argues for the other. The rules send atTheCar first: bring both of them out into the rain.
   voss_at_car: ['Take the book. If there is one seat, it is hers. She only signed because I was at school, and her signing paid for it.'],
   voss_at_car_burned: ['So it is gone. Then there is nothing to keep her here. The seat is hers.'],
-  dolores_at_car: ['Don\'t you listen to him. He can\'t go back in that wall. Take him. And if that book is still in your hands, burn it before he talks you out of it.'],
+  dolores_at_car: ['Don\'t you listen to him. He can\'t go back in that wall. Take him. And if that book is still in your hands, burn it before he talks you out of it. I brought the matches.'],
   where_he_wrote_it: ['That is what he banked. What he wrote down is in her register, out front. She keeps things in order. I never did.'], // Voss, the first time somebody reads the wall
   voss_on_slips: ['What he banked. Now find what he wrote. Her register, night takings.'],
   voss_on_register: ['That is his version. Hold it up against my wall.'],
   voss_on_log: ['Every night. She never once asked me to stop.'],
   voss_on_tape: ['Tonight. Then we have less time than I thought.'],
+  voss_after_safe: ['You have the book. Stop showing me paper, and go.'],
+  his_key: ['That\'s his key in the door. Out of my office, hon. Go.'], // Dolores, twenty seconds before he comes in
   voss_shrug: ['That is not the part that matters.'],
   dead_line: ['That line\'s been dead for years, hon. Leave it be.'], // she says nothing about the others. That is the tell
   on_answered: ['A crossed line. Old wires, in weather like this.'],
@@ -97,12 +99,14 @@ export const nudges = {
   'Somebody left a message': ['room', 'A red light blinks on the desk.', 'Play the answering machine.'],
   'Keys 11 and 13 are not on the rack': ['room', 'Two hooks on the key rack are empty.', 'Look at the ice machine, and read what is stuck to it.'],
   'Dolores says he left on Tuesday': ['dolores', 'Stop looking at my register.', 'The tape, the register, the key rack. Show Dolores two of them.'],
+  'Room 13 is down that corridor, and locked': ['room', 'Every room key should be on the rack behind the counter.', 'Look at the key rack, then at the ice machine. Read what is stuck to it.'],
   'Key 11 is frozen solid': ['room', 'Something is frozen in the ice tray.', 'One of you holds the ICE switch at the breaker. The other waits by the machine.'],
   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
   'Dolores signs for two towels a night. Who for?': ['dolores', 'You\'ve been at my cart.', 'Talk to Dolores and show the housekeeping log.'],
   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
   'Thirteen is empty. Look again': ['room', 'Somebody has painted over a phone cord.', 'Follow the phone cord along the back wall of 13.'],
   'Where does the phone cord go?': ['room', 'The office phone has five lines. Two have lost their labels.', 'One of you waits in 13. The other rings the two blank lines from the office phone.'],
+  'It is bolted from the inside': ['room', 'Somebody in there is frightened, and has no reason to open.', 'Follow the phone cord in 13. Then one of you waits in 13 while the other rings the two blank lines from the office.'],
   'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the squares, wall to wall.'],
   'Thirteen is four metres short': ['voss', 'Both. Or not at all.', 'One in the wardrobe, one behind the chairs in thirteen. On three.'],
   'He did his sums on the wall': ['voss', 'He writes one number and banks another.', 'Read my wall out loud to somebody at the register. Take one from the other, in thousands, oldest night first.'],
@@ -119,7 +123,7 @@ const OPENINGS = {
   corridor: ['Lights are on, so you\'ve been busy. Mind your step, and keep your voices down.', 'Hm. The hallway\'s lit again. I didn\'t do that.'],
   evidence: ['You\'ve been reading things that aren\'t yours. Go on, then. Ask.', 'Careful, hon. Paper has a way of coming back on whoever carries it.'],
   room13: ['Wet feet? Good. Now you know why I said storage.'] /* the line on the housekeeping log says storage first */,
-  wardrobe: ['...You went into Eleven. Sit down, hon. No. Don\'t. Tell me he\'s been eating.', 'Nobody was meant to find that. Say what you think you know.'],
+  wardrobe: ['...You went into Eleven. Sit down, hon. No. Don\'t. Tell me he is all right.', 'Nobody was meant to find that. Say what you think you know.'],
   ledger: ['I know what that is. Give it here. Please.'],
   owner: ['That is his car. Go. Out the back, hon, and do not stop.', 'He\'s home early. Tell me what you want to be true by morning.'],
 };
@@ -135,7 +139,7 @@ export function spotLabel(id, s) {
   if (id === 'phone') return s.features?.phones && s.power ? 'Ring a room: lines 1 to 5' : null;
   if (id === 'cord' || id === 'read:cord') return s.features?.phones && s.doors.room13 && !s.doors.wardrobe ? 'Look at the cord' : null;
   if (id === 'dryer') return s.features?.dryer && s.doors.laundry ? 'Hold: start the dryer' : null;
-  if (id === 'count') return s.doors.room11 && s.doors.room13 && !s.clues.short && (!s.features?.phones || s.clues.answered) ? 'Pace out the room' : null;
+  if (id === 'count') return s.doors.room11 && s.doors.room13 && !s.clues.short ? 'Pace out the room' : null;
   return undefined; // no opinion: use your own label
 }
 

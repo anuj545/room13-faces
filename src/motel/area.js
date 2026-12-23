@@ -20,6 +20,7 @@ export { loadMoves, addMoves } from './moves.js';
 export { createSound } from './sound.js';
 export { createVoices } from './voices.js';
 export { createFollowCamera } from './camera.js';
+export { createOwner } from './owner.js'; // createOwner(ctx.root)
 
 export default {
   id: 'motel',

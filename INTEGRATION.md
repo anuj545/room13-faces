@@ -55,9 +55,21 @@ It costs about 0.1 ms a frame. It changes the opacity of `body`, so do not share
 - `state.drum` is the seconds of noise left. `sound.setDrum(state.drum > 0)`; the machine turns by itself from `area.update`.
 - Event `noise`: play `grate`, flash the clock, take the time from `state.t0`.
 
+## 5. The owner comes in (`{ owner: true }`)
+
+Until now nothing happened after the headlights, and both blind testers strolled out. With this on, Dolores warns people 55 seconds after he arrives. Twenty seconds later he is in the office, and then he walks the corridor with a torch. You can go behind his back. Being seen costs 45 seconds.
+
+- **Pass positions to `tick`:** `tick(state, now, { pos })`, the same `pos` that `act` gets. Without it he sees nobody.
+- `createOwner(area.root, { occluders: () => area.occluders })` once at the start. Each frame: `owner.update(dt, ownerPos(state, serverNow))`, where `serverNow` is `state.last` plus the time since that state arrived.
+- Event `ownerIn` with `area`: play `chain` for the office, `door` for the corridor. Event `seen`: flash the clock, for that player only.
+- Event `hurry`: the gate has opened and the clock is now three minutes at most. Show it.
+- His route through the office is `ROUND_IN` in `rules.js`, in host coordinates. Check it against your furniture and your front door, and move the points if he walks through anything.
+
+The wardrobe is also bolted until Voss has spoken to somebody on the phone, when `phones` is on. Event `bolt` has the place to play the sound `catch`.
+
 Do not turn a switch on until its spots work, or players will be stuck.
 
-## 5. Still waiting
+## 6. Still waiting
 
 - `opening(npc, state, said)` as the first line whenever a conversation opens.
 - `area.needsCrouch(x, z)`: crouch for the player.
