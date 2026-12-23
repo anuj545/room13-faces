@@ -1,0 +1,260 @@
+diff --git a/index.html b/index.html
+index 4cf6497..81e09de 100644
+--- a/index.html
++++ b/index.html
+@@ -45,6 +45,7 @@
+         <div id="lobby-code" class="code-big">----</div>
+         <button id="btn-copy" class="btn ghost small">COPY LINK</button>
+       </div>
++      <div id="lobby-free" hidden style="margin:14px 0;padding:12px 14px;border:1px solid #e8a33d;border-radius:8px;text-align:left;line-height:1.45"><b style="color:#ffc46b">This is free roam, not the game.</b><br>Every door is open, with no puzzles and no clock. Everybody who joins this room gets the same.<br><a id="lobby-real" href="/" style="color:#ffc46b;font-weight:600">Play the real game instead</a></div>
+       <div id="lobby-players" class="lobby-players"></div>
+       <div class="lobby-actions">
+         <button id="btn-start" class="btn primary">LOCK THE DOOR &amp; BEGIN</button>
+diff --git a/scripts/e2e-free.mjs b/scripts/e2e-free.mjs
+new file mode 100644
+index 0000000..4f22c66
+--- /dev/null
++++ b/scripts/e2e-free.mjs
+@@ -0,0 +1,18 @@
++// Free roam must say so, to everybody in the room, and the plain address must always lead to the real game.
++//   node scripts/e2e-free.mjs [--port 8957]
++import { chromium } from 'playwright'; import { spawn } from 'node:child_process'; import assert from 'node:assert/strict';
++const i = process.argv.indexOf('--port'), PORT = i > 0 ? process.argv[i + 1] : '8957', U = `http://127.0.0.1:${PORT}`; if (PORT === '8090') throw new Error('never the live port');
++const srv = spawn('node', ['server/server.mjs'], { env: { ...process.env, PORT, OPENCODE_GO_API_KEY: '', ROOM13_MODE: 'night_audit', VOICE: 'off' }, stdio: ['ignore', 'pipe', 'inherit'] }); await new Promise((r) => srv.stdout.on('data', (d) => /server on/.test(String(d)) && r()));
++const b = await chromium.launch({ executablePath: process.env.CHROME || undefined, args: ['--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] }); let bad = 0;
++const say = (n, ok, x = '') => { console.log(ok ? 'PASS' : 'FAIL', n, x); if (!ok) bad++; };
++const join = async (p, u, name) => { await p.goto(u); await p.fill('#name-input', name); await p.click('#btn-join, button:has-text("CHECK IN")'); await p.waitForSelector('#lobby-code:visible'); await p.waitForFunction(() => /^[A-Z0-9]{4}$/.test(document.getElementById('lobby-code').textContent)); await p.waitForTimeout(400); return p.textContent('#lobby-code'); };
++const note = (p) => p.locator('#lobby-free').isVisible();
++try {
++  const a = await (await b.newContext()).newPage(), f = await (await b.newContext()).newPage();
++  const free = await join(a, `${U}/?mode=free`, 'Ada'); say('the lobby says it is free roam', await note(a)); say('and the button does not promise a game', (await a.textContent('#btn-start')) === 'LOOK AROUND'); if (process.env.SHOT) await a.screenshot({ path: process.env.SHOT });
++  await join(f, a.url(), 'Ben'); say('a friend with the shared link is told too', await note(f), a.url().replace(U, ''));
++  await a.goto(U); await a.waitForTimeout(1200); say('the plain address in the same tab does not go back into free roam', await a.locator('#name-input').isVisible());
++  const real = await join(a, U, 'Ada'); say('and leads to a real room', real !== free && !(await note(a)) && /BEGIN/.test(await a.textContent('#btn-start')));
++  await f.click('#lobby-real'); await f.waitForSelector('#name-input:visible', { timeout: 5000 }); const again = await join(f, f.url(), 'Ben'); say('so does the button in the lobby', again !== free && !(await note(f)));
++} catch (e) { say('ran to the end', false, e.message); }
++await b.close(); srv.kill(); console.log(bad ? `${bad} FAILED` : 'ALL PASS'); process.exit(bad ? 1 : 0);
+diff --git a/src/areas/motel/actors.js b/src/areas/motel/actors.js
+index a289cdf..253bbeb 100644
+--- a/src/areas/motel/actors.js
++++ b/src/areas/motel/actors.js
+@@ -2,6 +2,7 @@
+ import * as THREE from 'three';
+ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+ import { createLipSync } from '../../lipsync.js';
++import { createGaze } from '../../gaze.js';
+ 
+ // Motel coordinates. face is the point the actor looks towards when idle.
+ export const actors = { voss: { url: '/characters/voss.glb', x: 24.7, z: 9.55, face: [21.2, 9.0], clips: { idle: 'm_idle_neutral_01', nervous: 'm_idle_nervous_01', talk: 'm_gestic_talk_neutral_01', listen: 'm_gestic_listen_neutral_01', sit: 'm_sit_chair_idle_nervous_01' } } };
+@@ -10,12 +11,16 @@ export async function loadActor(name, loader = new GLTFLoader()) {
+   const a = actors[name], g = await loader.loadAsync(a.url), root = new THREE.Group(); root.name = name; root.add(g.scene);
+   g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.material.metalness = 0; o.material.roughnessMap = null; o.material.roughness = 0.75; } });
+   root.position.set(a.x, 0, a.z); root.rotation.y = Math.atan2(a.face[0] - a.x, a.face[1] - a.z);
+-  const mixer = new THREE.AnimationMixer(g.scene), acts = {}; let cur = null;
++  const gaze = createGaze(root), mixer = new THREE.AnimationMixer(g.scene), acts = {}; let cur = null;
+   for (const [k, n] of Object.entries(a.clips)) { const c = g.animations.find((q) => q.name === n); if (c) acts[k] = mixer.clipAction(c); }
+   const setState = (s, instant = false) => { const n = acts[s]; if (!n || (n === cur && !instant)) return; if (instant) { cur?.stop(); n.reset(); n.setEffectiveWeight(1); n.play(); cur = n; return; } n.reset().fadeIn(0.35).play(); cur?.fadeOut(0.35); cur = n; };
+   setState('nervous', true);
+   // mouth: set by the host, says how open it is right now from the voice being played, [jaw, wide], or null when silent. He blinks either way.
+-  const lips = createLipSync(root, null), actor = { root, setState, mouth: null, states: Object.keys(acts), update: (dt) => { mixer.update(dt); const m = actor.mouth?.(); if (m) lips.drive(m[0], m[1]); else lips.stopDrive(); lips.update(dt); } };
++  // look: set by the host, the point in the world he should look at, or null.
++  let met = false, quiet = 0; const lips = createLipSync(root, null), actor = { root, setState, mouth: null, look: null, gaze, states: Object.keys(acts), update: (dt) => { const m = actor.mouth?.(), to = actor.look?.() ?? null;
++    // once he has spoken, his body follows the talk: hands while he speaks, still while he listens, restless when left alone
++    if (m) { met = true; quiet = 0; setState('talk'); } else if (met && (quiet += dt) > 0.7) setState(to ? 'listen' : 'nervous');
++    mixer.update(dt); gaze.update(dt, to); if (m) lips.drive(m[0], m[1]); else lips.stopDrive(); lips.update(dt); } };
+   return actor;
+ }
+ 
+diff --git a/src/areas/motel/area.d.ts b/src/areas/motel/area.d.ts
+index 6fee75c..b151785 100644
+--- a/src/areas/motel/area.d.ts
++++ b/src/areas/motel/area.d.ts
+@@ -8,7 +8,7 @@ export const registerThirteen: { title: string; cols: number[]; rows: string[][]
+ export function planCanvas(): HTMLCanvasElement;
+ export function booksDoc(id: 'wall' | 'register', pages: { day: number; banked?: number; written?: number }[]): { title: string; cols: number[]; rows: string[][]; foot: string };
+ export function paper(doc: any, w?: number, h?: number): THREE.Mesh;
+-export interface Actor { root: THREE.Group; setState(s: 'nervous' | 'listen' | 'talk' | 'idle' | 'sit', instant?: boolean): void; update(dt: number): void; states: string[]; /** How open the mouth is right now, from the voice being played. */ mouth: (() => [number, number] | null) | null; }
++export interface Actor { root: THREE.Group; setState(s: 'nervous' | 'listen' | 'talk' | 'idle' | 'sit', instant?: boolean): void; update(dt: number): void; states: string[]; /** How open the mouth is right now, from the voice being played. */ mouth: (() => [number, number] | null) | null; /** The point in the world to look at, or null. */ look: (() => THREE.Vector3 | null) | null; gaze: { readonly weight: number; off(t: THREE.Vector3): number }; }
+ export function loadActor(name: 'voss'): Promise<Actor>;
+ export const revealShot: { seconds: number; keys: { t: number; pos: [number, number, number]; look: [number, number, number]; fov: number }[] };
+ export const vossCloseUp: { pos: [number, number, number]; look: [number, number, number]; fov: number };
+diff --git a/src/dolores.ts b/src/dolores.ts
+index 5731c3c..c741b28 100644
+--- a/src/dolores.ts
++++ b/src/dolores.ts
+@@ -3,6 +3,7 @@
+ import * as THREE from 'three';
+ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+ import { createLipSync } from './lipsync.js';
++import { createGaze } from './gaze.js';
+ 
+ export type DoloresExpr = 'neutral' | 'suspicious' | 'pleased' | 'alarmed';
+ type ClipName = 'f_idle_neutral_01' | 'f_gestic_talk_neutral_01' | 'f_gestic_listen_neutral_01' | 'f_idle_nervous_01';
+@@ -18,7 +19,7 @@ export interface DoloresRig {
+   /** mouth: how open it is right now, from the voice being played; without it the lips just flap. */
+   startSpeaking(mouth?: () => [number, number] | null): void;
+   stopSpeaking(): void;
+-  update(dt: number, s: { dialogOpen: boolean; suspicion: number; trust: number }): void;
++  update(dt: number, s: { dialogOpen: boolean; suspicion: number; trust: number; look?: THREE.Vector3 | null }): void;
+   debug(): { morphs: Record<string, number>; mode: string; speaking: boolean };
+ }
+ 
+@@ -42,7 +43,7 @@ export async function loadDolores(scene: THREE.Scene, anchor: { x: number; z: nu
+   });
+   scene.add(root);
+ 
+-  const mixer = new THREE.AnimationMixer(root);
++  const gaze = createGaze(root), mixer = new THREE.AnimationMixer(root);
+   const byName: Record<string, THREE.AnimationAction> = {};
+   for (const clip of gltf.animations || []) byName[clip.name] = mixer.clipAction(clip);
+   const has = (n: string) => !!byName[n];
+@@ -101,7 +102,7 @@ export async function loadDolores(scene: THREE.Scene, anchor: { x: number; z: nu
+         mode = want;
+         play(mode === 'talk' ? 'f_gestic_talk_neutral_01' : mode === 'listen' ? 'f_gestic_listen_neutral_01' : mode === 'nervous' ? 'f_idle_nervous_01' : 'f_idle_neutral_01');
+       }
+-      mixer.update(dt);
++      mixer.update(dt); gaze.update(dt, s.look ?? null);
+ 
+       // lip flap for speechSynthesis (not tappable): syllable-ish envelope ~9 Hz with pauses
+       const open = speaking && mouth ? mouth() || [0, 0] : null;
+diff --git a/src/gaze.d.ts b/src/gaze.d.ts
+new file mode 100644
+index 0000000..dd8b663
+--- /dev/null
++++ b/src/gaze.d.ts
+@@ -0,0 +1,2 @@
++import type * as THREE from 'three';
++export function createGaze(root: THREE.Object3D): { readonly weight: number; off(target: THREE.Vector3): number; update(dt: number, target: THREE.Vector3 | null): void };
+diff --git a/src/gaze.js b/src/gaze.js
+new file mode 100644
+index 0000000..6eb0a72
+--- /dev/null
++++ b/src/gaze.js
+@@ -0,0 +1,28 @@
++// Somebody you talk to looks at you. Turns the neck, the head and then the eyes towards a point, on top of whatever clip is playing.
++//   const gaze = createGaze(root);           // before the first clip has played: the rest pose says which way each bone faces
++//   gaze.update(dt, target);                 // every frame after mixer.update; target is a THREE.Vector3 in the world, or null
++import * as THREE from 'three';
++
++const LIMIT = 1.05, GIVE_UP = 1.75; // a head turns about 60 degrees; past 100 they stop trying and look ahead
++export function createGaze(root) {
++  const bone = (n) => { let b = null; root.traverse((o) => { if (!b && o.isBone && o.name.replace(/[ _]/g, '').toLowerCase() === 'bip01' + n) b = o; }); return b; };
++  const q = new THREE.Quaternion(), turn = new THREE.Quaternion(), up = new THREE.Quaternion(), ahead = new THREE.Vector3(), face = new THREE.Vector3(), at = new THREE.Vector3(), want = new THREE.Vector3(), eased = new THREE.Vector3(); let weight = 0, started = false;
++  root.updateWorldMatrix(true, true); ahead.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(q));
++  const part = (n, share, reach, rest) => { const b = bone(n); return b && { b, share, reach, rest: rest ? b.quaternion.clone() : null, front: ahead.clone().applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert()) }; };
++  const parts = [part('neck', 0.35, 0.5), part('head', 0.85, 0.9), part('leye', 1, 0.3, true), part('reye', 1, 0.3, true)].filter(Boolean), head = parts.find((p) => p.share === 0.85);
++  return {
++    get weight() { return weight; },
++    /** Degrees between where the head points and the target, for tests. */
++    off(target) { head.b.getWorldPosition(at); return THREE.MathUtils.radToDeg(face.copy(head.front).applyQuaternion(head.b.getWorldQuaternion(q)).angleTo(want.copy(target).sub(at))); },
++    update(dt, target) {
++      if (!head) return; root.updateWorldMatrix(true, true); ahead.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(q)); let go = 0;
++      if (target) { want.copy(target).sub(head.b.getWorldPosition(at)).normalize(); const a = ahead.angleTo(want); go = a < GIVE_UP ? 1 : 0; if (a > LIMIT) want.lerpVectors(ahead, want, LIMIT / a).normalize(); if (go) { if (!started || weight < 0.02) eased.copy(want); started = true; eased.lerp(want, 1 - Math.exp(-dt * 7)).normalize(); } }
++      weight += (go - weight) * (1 - Math.exp(-dt * 3.5)); if (weight < 0.005) { for (const p of parts) if (p.rest) p.b.quaternion.copy(p.rest); return; }
++      for (const p of parts) {
++        if (p.rest) p.b.quaternion.copy(p.rest); p.b.getWorldQuaternion(q); face.copy(p.front).applyQuaternion(q);
++        const angle = face.angleTo(eased); if (angle < 1e-3) continue; turn.setFromUnitVectors(face, eased); up.identity().slerp(turn, Math.min(p.share, p.reach / angle) * weight);
++        q.premultiply(up); p.b.parent.getWorldQuaternion(turn); p.b.quaternion.copy(turn.invert().multiply(q)); p.b.updateWorldMatrix(false, true);
++      }
++    },
++  };
++}
+diff --git a/src/gaze.test.mjs b/src/gaze.test.mjs
+new file mode 100644
+index 0000000..7bcab52
+--- /dev/null
++++ b/src/gaze.test.mjs
+@@ -0,0 +1,8 @@
++import test from 'node:test'; import assert from 'node:assert/strict'; import * as THREE from 'three'; import { createGaze } from './gaze.js';
++function body(turned = 0) { // bones that lie on their sides, as this skeleton's do
++  const root = new THREE.Group(); root.rotation.y = turned; const mk = (name, up, tilt) => { const b = new THREE.Bone(); b.name = name; b.position.y = up; b.rotation.set(tilt, 0.4, -tilt); return b; };
++  const neck = mk('Bip01_Neck', 1.45, 1.2), head = mk('Bip01_Head', 0.1, -0.7), l = mk('Bip01_LEye', 0.05, 0.5), r = mk('Bip01_REye', 0.05, 0.3); root.add(neck); neck.add(head); head.add(l, r); const rest = [neck, head].map((b) => b.quaternion.clone());
++  return { root, frame: () => [neck, head].forEach((b, i) => b.quaternion.copy(rest[i])) }; } // what the clip does each frame
++const run = (b, g, to, n = 180) => { for (let i = 0; i < n; i++) { b.frame(); g.update(1 / 60, to); } b.root.updateWorldMatrix(true, true); };
++test('looks at whoever is in front, whichever way the body stands', () => { for (const t of [0, 2.4]) { const b = body(t), g = createGaze(b.root), to = new THREE.Vector3(0.9, 1.6, 1.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), t); run(b, g, to); assert.ok(g.off(to) < 8, String(g.off(to))); } });
++test('does not turn its head backwards, and looks ahead again when they leave', () => { const b = body(), g = createGaze(b.root), front = new THREE.Vector3(0, 1.6, 3); run(b, g, new THREE.Vector3(0.1, 1.6, -2)); assert.ok(g.weight < 0.05); run(b, g, new THREE.Vector3(1.5, 1.6, 1)); assert.ok(g.weight > 0.9); run(b, g, null); assert.ok(g.weight < 0.05); assert.ok(g.off(front) < 6); });
+diff --git a/src/main.ts b/src/main.ts
+index 745d77a..0944b07 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -191,7 +191,7 @@ net.on((m: any) => handleMessage(m));
+ const SESSION_KEY = 'r13_session';
+ // `ended` marks a seat whose round is over. Such a seat is resumed only when the page asks for that room by
+ // name (?room=CODE, i.e. a reload of the end screen). A page opened for a new room drops it instead.
+-type StoredSession = { room: string; token: string; name: string; ended?: boolean };
++type StoredSession = { room: string; token: string; name: string; ended?: boolean; free?: boolean };
+ function loadSession(): StoredSession | null {
+   try {
+     const s = JSON.parse(sessionStorage.getItem(SESSION_KEY) || 'null');
+@@ -298,7 +298,7 @@ async function handleMessage(m: any): Promise<void> {
+       freeRoam = !!m.free;
+       serverState = m.state;
+       resumeGraceSec = Number(m.resumeGraceSec) || resumeGraceSec;
+-      if (m.token) saveSession({ room: m.code, token: m.token, name: m.name });
++      if (m.token) saveSession({ room: m.code, token: m.token, name: m.name, free: !!m.free });
+       try { history.replaceState(null, '', `${location.pathname}?room=${encodeURIComponent(m.code)}`); } catch {}
+       voice.myId = myId;
+       net.enableReconnect(resumeGraceSec);
+@@ -485,7 +485,9 @@ function renderLobby(): void {
+   const isHost = myId === hostId;
+   startBtn.style.display = isHost ? '' : 'none';
+   startBtn.disabled = false;
+-  $('lobby-hint').textContent = isHost
++  startBtn.dataset.game ||= startBtn.textContent || ''; startBtn.textContent = freeRoam ? 'LOOK AROUND' : startBtn.dataset.game;
++  $('lobby-free').hidden = !freeRoam; ($('lobby-real') as HTMLAnchorElement).href = location.pathname; $('lobby-real').onclick = () => clearSession(); // the address in the bar no longer says which kind of room this is
++  $('lobby-hint').textContent = freeRoam ? 'Start alone or with friends. Nothing here can be solved.' : isHost
+     ? (playerList.length < 2
+       ? 'Waiting for others — share the link. Starting alone opens a solo preview (no second pair of hands).'
+       : `${playerList.length} players in. When everyone has the link, lock the door.`)
+@@ -1624,6 +1626,15 @@ let revealView = false;
+ let vossView = false;
+ const GAME_FOV = 58;
+ const bodiesHidden = () => revealView || vossView;
++/** Whose eyes somebody in the motel should meet: the camera in a close-up, otherwise the nearest player within a few steps. */
++const lookSpot = new THREE.Vector3(), lookFrom = new THREE.Vector3();
++function lookAtFrom(who: THREE.Object3D, close: boolean): THREE.Vector3 | null {
++  if (close) return lookSpot.copy(camera.position);
++  who.getWorldPosition(lookFrom); let best = 3.6, found = false; const y = 1.62;
++  const see = (x: number, h: number, z: number) => { const d = Math.hypot(x - lookFrom.x, z - lookFrom.z); if (d < best && d > 0.3) { best = d; found = true; lookSpot.set(x, h, z); } };
++  if (localChar && phase === 'game') see(localChar.x, crouched ? 1.05 : y, localChar.z); for (const r of remotes.values()) see(r.x, y, r.z);
++  return found ? lookSpot : null;
++}
+ function showBodies(): void {
+   if (localChar) localChar.char.group.visible = !bodiesHidden() && !(view.first && phase === 'game');
+   for (const [, r] of remotes) r.char.group.visible = !bodiesHidden();
+@@ -1741,7 +1752,7 @@ window.addEventListener('load', () => {
+   const urlRoom = (params.get('room') || '').toUpperCase();
+   // Reload of the same room reattaches. A bare URL reattaches only a round still in progress; a finished
+   // round's seat is dropped so this tab starts fresh instead of landing back on the old end screen.
+-  if (saved && (urlRoom ? urlRoom === saved.room : !saved.ended)) void resumeOnLoad(saved);
++  if (saved && (urlRoom ? urlRoom === saved.room : !saved.ended && !saved.free)) void resumeOnLoad(saved);
+   else if (saved) clearSession();
+   setTimeout(() => {
+     $('loading').classList.add('fade');
+@@ -1757,7 +1768,7 @@ function frame(now: number): void {
+   lastTime = now;
+   elapsedTotal += dt;
+ 
+-  if (motelCast.voss) motelCast.voss.mouth ||= () => sound.mouth('voss');
++  if (motelCast.voss) { const v = motelCast.voss; v.mouth ||= () => sound.mouth('voss'); v.look ||= () => lookAtFrom(v.root, vossView || revealView); }
+   if (phase === 'game' || phase === 'ended') {
+     setRevealView(phase === 'game' && night.revealing);
+     setVossView(phase === 'game' && !night.revealing && dlgNpc === 'voss' && night.active && !!night.state?.doors?.wardrobe && !!motelCast.voss);
+@@ -1785,7 +1796,7 @@ function frame(now: number): void {
+     if (world && world.update) world.update(dt, elapsedTotal, worldState());
+   } catch (e) { /* keep the game alive */ }
+   if (doloresRig) {
+-    try { doloresRig.update(dt, { dialogOpen: dlgNpc === 'dolores', suspicion: meters.dolores.suspicion, trust: meters.dolores.trust }); } catch {}
++    try { doloresRig.update(dt, { dialogOpen: dlgNpc === 'dolores', suspicion: meters.dolores.suspicion, trust: meters.dolores.trust, look: lookAtFrom(doloresRig.group, dlgNpc === 'dolores') }); } catch {}
+   }
+ 
+   // Once the real furniture and Voss are in, look at every room from the lobby so that nobody waits for one later.
+@@ -1809,7 +1820,7 @@ requestAnimationFrame(frame);
+   get cards() { return myCards; },
+   get bodies() { return { me: localChar?.char.body ?? null, remotes: [...remotes.entries()].map(([id, r]) => ({ id, body: r.char.body })) }; },
+   get dolores() { return doloresRig ? doloresRig.debug() : null; },
+-  get vossFace() { const out: Record<string, number> = {}; motelCast.voss?.root.traverse((o: any) => { if (o.morphTargetDictionary) for (const [k, i] of Object.entries(o.morphTargetDictionary) as [string, number][]) if (o.morphTargetInfluences[i] > 0.01) out[k] = o.morphTargetInfluences[i]; }); return { morphs: out, speaking: !!sound.mouth('voss') }; },
++  get vossFace() { const out: Record<string, number> = {}; motelCast.voss?.root.traverse((o: any) => { if (o.morphTargetDictionary) for (const [k, i] of Object.entries(o.morphTargetDictionary) as [string, number][]) if (o.morphTargetInfluences[i] > 0.01) out[k] = o.morphTargetInfluences[i]; }); return { morphs: out, speaking: !!sound.mouth('voss'), off: motelCast.voss ? motelCast.voss.gaze.off(camera.position) : null }; },
+   get remotes() { return [...remotes.entries()].map(([id, r]) => ({ id, x: r.x, z: r.z })); },
+   get voice() { return { ready: voice.micReady, err: voice.micError, peers: [...voice.peers.entries()].map(([id, p]) => ({ id, state: p.pc.connectionState, hasStream: !!p.stream })) }; },
+   get interact() { return currentInteract; },
