@@ -89,12 +89,12 @@ export function buildMotel({ office = true, ground = true } = {}) {
       const a = o.at - o.w / 2, b = o.at + o.w / 2, top = Math.min(h, o.sill + o.h);
       occluders.push(piece(cur, a, 0, h)); collide(cur, a, 0, h); trim(cur, a);
       occluders.push(piece(a, b, top, h)); occluders.push(piece(a, b, 0, o.sill)); collide(a, b, top, h);
-      if (o.kind === 'window') { collide(a, b, 0, top); piece(a, b, o.sill, top, glass, 0.02).castShadow = false; }
+      if (o.kind === 'window') { if (o.sill >= 0.98) trim(a, b); collide(a, b, 0, top); piece(a, b, o.sill, top, glass, 0.02).castShadow = false; }
       if (o.kind === 'door' || o.kind === 'hatch') {
-        piece(a - 0.05, a, 0, top, frameMat, T + 0.06); piece(b, b + 0.05, 0, top, frameMat, T + 0.06);
+        piece(a - 0.06, a + 0.015, 0, top + 0.06, frameMat, T + 0.1); piece(b - 0.015, b + 0.06, 0, top + 0.06, frameMat, T + 0.1); piece(a + 0.015, b - 0.015, top - 0.012, top + 0.06, frameMat, T + 0.1); // laps round the end of the wall: frame and wallpaper must never share a face, or they flicker
         const pivot = new THREE.Group(); pivot.userData.dynamic = true; // hinge on the start side
         pivot.position.set(alongX ? x1 + a : x1, 0, alongX ? z1 : z1 + a); if (!alongX) pivot.rotation.y = -Math.PI / 2;
-        const leaf = new THREE.Mesh(new THREE.BoxGeometry(o.w, o.h, 0.05), o.kind === 'hatch' ? frameMat : doorMat);
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(o.w - 0.034, o.h - 0.024, 0.05), o.kind === 'hatch' ? frameMat : doorMat);
         leaf.position.set(o.w / 2, o.h / 2 + 0.01, 0); leaf.castShadow = leaf.receiveShadow = true; pivot.add(leaf); occluders.push(leaf);
         if (o.kind === 'door') { const k = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), std({ color: 0xc9a86a, metalness: 0.9, roughness: 0.3 })); k.position.set(o.w - 0.1, 1.0, 0.05); pivot.add(k); const k2 = k.clone(); k2.position.z = -0.05; pivot.add(k2); }
         root.add(pivot); collide(a, b, 0, top, o.id);
