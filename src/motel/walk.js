@@ -1,4 +1,5 @@
 // Walkable test of the full motel. Not the game: no networking, no puzzles. It exists to judge space, light and flow.
+import { createFollowCamera } from './camera.js';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
@@ -46,17 +47,8 @@ addEventListener('mousemove', (e) => { if (document.pointerLockElement) { yaw -=
 const nearDoor = () => Object.values(motel.doors).map((d) => [d, Math.hypot(d.x - player.position.x, d.z - player.position.z)]).filter((x) => x[1] < 1.6).sort((a, b) => a[1] - b[1])[0]?.[0];
 function useDoor() { const d = nearDoor(); if (!d) return; if (d.dead) act('try_door_inwards', 5); else if (d.id === 'wardrobe' && !revealed) reveal(); else { motel.setDoor(d.id, !d.open); snd?.play(d.id === 'wardrobe' && d.open ? 'reveal' : 'door'); } if (d.dead) snd?.play('locked'); }
 
-const ray = new THREE.Raycaster(), head = new THREE.Vector3(), dir = new THREE.Vector3();
-function placeCamera(snap, dt) {
-  const low = crouched(); const top = low ? 0.95 : 1.55;
-  head.set(player.position.x, top, player.position.z);
-  dir.set(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-  const side = new THREE.Vector3(-Math.cos(yaw), 0, Math.sin(yaw)); ray.set(head, side); ray.far = 0.6;
-  const s = ray.intersectObjects(motel.occluders, false)[0]; head.addScaledVector(side, Math.min(0.4, s ? s.distance - 0.2 : 0.4));
-  ray.set(head, dir); ray.far = 3.2; const hit = ray.intersectObjects(motel.occluders, false)[0];
-  const want = Math.max(0.5, Math.min(low ? 1.4 : 2.8, hit ? hit.distance - 0.25 : 9)); camDist = snap || want < camDist ? want : camDist + (want - camDist) * Math.min(1, dt * 4);
-  camera.position.copy(head).addScaledVector(dir, camDist); camera.lookAt(head);
-}
+const follow = createFollowCamera(camera, { occluders: () => motel.occluders.concat(dress.occluders || []), body: () => player });
+function placeCamera(snap, dt) { if (snap) follow.reset(); follow.update(player.position, yaw, pitch, dt, { crouch: crouched() }); }
 let cut = -1, revealed = false; // cut: seconds into the reveal shot
 function reveal() { revealed = true; cut = 0; motel.setDoor('wardrobe', true); snd?.play('reveal'); voss?.setState('nervous'); setTimeout(() => voss?.setState('talk'), 3400); }
 let time = 0, busy = 0, once = '';
@@ -99,6 +91,6 @@ async function film(prefix = 'walk', fps = 24, from = 0) {
   }
   auto = true; return (window.__film = { frames: n, lost });
 }
-window.__motel = { camera, scene, furnished, reveal, film, act, cast, get voss() { return voss; }, ready, motel, dress, keys, player, step, render, canvas: renderer.domElement, info: renderer.info, manual(v = true) { auto = !v; },
+window.__motel = { follow, camera, scene, furnished, reveal, film, act, cast, get voss() { return voss; }, ready, motel, dress, keys, player, step, render, canvas: renderer.domElement, info: renderer.info, manual(v = true) { auto = !v; },
   save(name) { return new Promise((r) => renderer.domElement.toBlob((b) => fetch('/__capture?name=' + name, { method: 'POST', body: b }).then(r), 'image/jpeg', 0.9)); },
   shot(x, z, h, p = 0.12) { auto = false; player.position.set(x, 0, z); player.rotation.y = yaw = h; pitch = p; for (let i = 0; i < 30; i++) step(1 / 30, true); render(); } , look(h, p) { yaw = h; if (p !== undefined) pitch = p; } };

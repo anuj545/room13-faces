@@ -19,6 +19,7 @@ export { createOwnerSweep } from './sweep.js';
 export { loadMoves, addMoves } from './moves.js';
 export { createSound } from './sound.js';
 export { createVoices } from './voices.js';
+export { createFollowCamera } from './camera.js';
 
 export default {
   id: 'motel',

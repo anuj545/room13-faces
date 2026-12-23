@@ -11,7 +11,7 @@ Updated overnight. The order is how much it matters to somebody playing.
 
 ## Weak today
 
-- **The camera indoors.** With a wall behind you, your own head fills the picture. It cost the newcomer over a minute in the ice room.
+- **The camera indoors.** With a wall behind you, your own head fills the picture. It cost the newcomer over a minute in the ice room. A replacement is ready in `src/motel/camera.js` and not yet in the live game.
 - **The characters' voices** in the live game are still the browser's built-in ones. Recorded voices for all 107 scripted lines are in this repository and need wiring in. Nobody has listened to them critically yet, and synthetic voices are flat where a line needs feeling.
 - **The link is temporary.** It stops if the Mac mini restarts or the tunnel drops, and a restart ends every game in progress.
 - **Phones and tablets** do not work.
