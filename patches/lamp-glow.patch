@@ -1,0 +1,25 @@
+diff --git a/src/areas/motel/dress.js b/src/areas/motel/dress.js
+index 1740bea..d7dbee3 100644
+--- a/src/areas/motel/dress.js
++++ b/src/areas/motel/dress.js
+@@ -195,8 +195,10 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+     const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.075, 24, 16), new THREE.MeshStandardMaterial({ color: 0x9a7f58, roughness: 0.18, emissive: 0xffa851, emissiveIntensity: 0 })), flare = new THREE.Sprite(new THREE.SpriteMaterial({ map: halo, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, depthTest: false, opacity: 0 })); bulb.castShadow = false; bulb.scale.y = 1.15; for (const m of [bulb, flare]) { m.userData.dynamic = true; k.add(m); } flare.scale.setScalar(1.5); flare.position.z = s * 0.06;
+     return { door, k, bulb, flare, x, t: 9 };
+   });
++  // The other corridor lights sink while a lamp rings, so from either end one lamp is bright and it is plain which door it hangs over.
++  const hush = () => 1 - 0.8 * Math.min(1, 1.6 * Math.max(0, ...doorLamps.map((l) => 1 - l.t / 3)));
+   function lampStep(dt) {
+-    for (const l of doorLamps) { l.t += dt; const a = Math.max(0, 1 - l.t / 3), lit = corridorDark ? 0 : lights[4].on, f = a * (0.65 + 0.35 * Math.sin(l.t * 46)); l.bulb.material.emissiveIntensity = lit * (0.1 + 9 * f); l.flare.material.opacity = lit * f; l.flare.scale.setScalar(1.2 + 1.3 * f); l.k.position.x = l.x + Math.sin(l.t * 95) * 0.014 * a; }
++    for (const l of doorLamps) { l.t += dt; const a = Math.max(0, 1 - l.t / 3), lit = corridorDark ? 0 : lights[4].raw ?? 0, f = a * (0.65 + 0.35 * Math.sin(l.t * 46)); l.bulb.material.emissiveIntensity = lit * (0.1 + 9 * f); l.flare.material.opacity = lit * f; l.flare.scale.setScalar(0.55 + 0.4 * f); l.k.position.x = l.x + Math.sin(l.t * 95) * 0.014 * a; }
+   }
+   // The vent cover in the ice room is under the same ice as the key: it clears as the tray thaws
+   const frost = new THREE.Mesh(new THREE.BoxGeometry(0.05, 1.06, 1.1, 1, 16, 16), new THREE.MeshPhysicalMaterial({ color: 0xcfe6ee, roughness: 0.35, transparent: true, opacity: 0.86, clearcoat: 0.6 })); { const p = frost.geometry.attributes.position; for (let i = 0; i < p.count; i++) if (p.getX(i) < 0) p.setX(i, -0.03 - 0.05 * Math.abs(Math.sin(p.getY(i) * 17 + p.getZ(i) * 9) * Math.cos(p.getZ(i) * 23))); frost.geometry.computeVertexNormals(); } frost.position.set(15.87, 0.53, 2.35); frost.userData.dynamic = true; g.add(frost);
+@@ -213,7 +215,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+     // at: where the viewer is, in motel coordinates
+     update(dt, t, at = { x: 0, z: 0 }) {
+       ownerStep(dt); lampStep(dt); rooms.pianoStep(dt); leakStep(t); knockStep(dt); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of wheels) w.rotation.z += turning * dt * 2.4;
+-      for (const k of lights) { const lit = !(k.corridor && corridorDark) && (!k.mains || (on && since > k.delay)); let v = lit ? 1 : 0; if (lit && k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.on = v; }
++      const quiet = hush(); for (const k of lights) { const lit = !(k.corridor && corridorDark) && (!k.mains || (on && since > k.delay)); let v = lit ? 1 : 0; if (lit && k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.raw = v; k.on = k.corridor ? v * quiet : v; }
+       const blind = corridorDark && at.x > 10 && at.x < 34 && at.z > 3 && at.z < 5.4; // light has no walls here, so the rooms next door must not fill the dark corridor
+       const near = lights.filter((k) => !(blind && k.mains) && (office || !(k.x < 10 && k.z > 0 && k.z < 8)) && (forecourt || k.z > -0.5) && k.on > 0 && (!k.only || (at.x > k.only[0] && at.z > k.only[1] && at.x < k.only[2] && at.z < k.only[3]))).map((k) => [k, Math.hypot(k.x - at.x, k.z - at.z) / Math.sqrt(k.dist)]).sort((a, b) => a[1] - b[1]).slice(0, POOL).map((e) => e[0]);
+       for (const p of pool) if (p.k && !near.includes(p.k)) { p.l.intensity *= Math.max(0, 1 - dt * 8); if (p.l.intensity < 0.05) { p.k = null; p.l.intensity = 0; } }
