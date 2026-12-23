@@ -2,6 +2,7 @@
 // and calls setDoor(id, open). Everything returned is plain Three.js.
 import * as THREE from 'three';
 import { H, areas, walls } from './layout.js';
+import { surface, surfaceTime } from './surfaces.js';
 
 const T = 0.14; // wall thickness
 
@@ -48,6 +49,9 @@ export function buildMotel({ office = true, ground = true } = {}) {
   const stuccoMat = std({ map: noiseTexture(0xa8987e, 0.09), roughness: 0.97 }), tealMat = std({ map: noiseTexture(0x2c5254, 0.12), roughness: 0.85 });
   const trimMat = std({ color: 0x2a1d15, roughness: 0.6 });
   const dadoMat = { plaster: std({ map: noiseTexture(0x4a3626, 0.08, { lines: stripes(12, 0.25) }), roughness: 0.7 }), corridor: std({ map: noiseTexture(0x3d2a22, 0.08, { lines: stripes(12, 0.25) }), roughness: 0.75 }), room: std({ map: noiseTexture(0x33403d, 0.08, { lines: stripes(12, 0.2) }), roughness: 0.8 }) };
+  for (const m of ['plaster', 'corridor', 'room']) surface(wallMat[m], 'plaster', { size: 2.2, bump: 0.9, grain: 0.3 }); surface(wallMat.block, 'stucco', { size: 2, bump: 1.4, grain: 0.7 }); surface(wallMat.tile, 'plaster', { size: 3, bump: 0.15, grain: 0.15, wear: 0.6 });
+  surface(floorMat.office, 'lino', { size: 2, bump: 0.5, grain: 0.6, tile: 0.5 }); for (const m of ['corridor', 'room11', 'room13', 'decoy13']) surface(floorMat[m], 'carpet', { size: 0.9, bump: 1.1, grain: 0.6 }); for (const m of ['ice', 'laundry']) surface(floorMat[m], 'lino', { size: 2, bump: 0.3, grain: 0.5, tile: 1 / 6 }); surface(floorMat.crawl, 'asphalt', { size: 2.5, bump: 1, grain: 0.6 });
+  surface(asphalt, 'asphalt', { size: 3, bump: 1.1, grain: 0.75, dirt: 0, wet: 1 }); surface(ceilMat, 'plaster', { size: 2, bump: 0.6, grain: 0.3 }); surface(stuccoMat, 'stucco', { size: 2, bump: 1.2, grain: 0.5 }); surface(tealMat, 'stucco', { size: 2, bump: 1, grain: 0.6 }); for (const m of Object.values(dadoMat)) surface(m, 'wood', { size: 1.6, bump: 0.6, grain: 0.55 }); surface(trimMat, 'wood', { size: 1.2, bump: 0.5, grain: 0.5, dirt: 0.5 });
   const glass = new THREE.MeshPhysicalMaterial({ color: 0x9fb4c4, roughness: 0.08, transparent: true, opacity: 0.18, depthWrite: false });
 
   const colliders = []; // axis-aligned { x1, z1, x2, z2, y1, y2, door? }
@@ -113,10 +117,11 @@ export function buildMotel({ office = true, ground = true } = {}) {
   }
   if (ground) box(140, 0.1, 120, asphalt, 14, -0.12, 8, false);
 
+  let clock = 0; // rain rings in the puddles
   return {
-    root, colliders, doors, occluders: occluders.filter(Boolean),
+    root, colliders, doors, asphalt, occluders: occluders.filter(Boolean),
     setDoor(id, open) { const d = doors[id]; if (d && !d.dead) d.open = open; },
-    update(dt) { for (const d of Object.values(doors)) { const to = d.open ? 1 : 0; d.t += (to - d.t) * Math.min(1, dt * 5); d.pivot.rotation.y = d.base - d.t * 1.75; } },
+    update(dt) { surfaceTime((clock += dt)); for (const d of Object.values(doors)) { const to = d.open ? 1 : 0; d.t += (to - d.t) * Math.min(1, dt * 5); d.pivot.rotation.y = d.base - d.t * 1.75; } },
     areaAt(x, z) { return areas.find((a) => x >= a.rect[0] && x <= a.rect[2] && z >= a.rect[1] && z <= a.rect[3] && !a.outdoor) || areas.find((a) => a.outdoor && x >= a.rect[0] && x <= a.rect[2] && z >= a.rect[1] && z <= a.rect[3]); },
     // Push a circle of radius r and height h out of the walls. Mutates and returns p {x, z}.
     collide(p, r = 0.28, h = 1.7) {

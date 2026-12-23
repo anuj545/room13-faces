@@ -1,4 +1,5 @@
 // Dressing, light, weather and the power state for the motel.
+import { surface } from './surfaces.js';
 import * as THREE from 'three';
 import { documents, paper } from './documents.js';
 
@@ -23,12 +24,12 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
     if (h > 0.31 && y - h / 2 < 0.6) { const c = Math.abs(Math.cos(ry)), q = Math.abs(Math.sin(ry)), hx = (w * c + d * q) / 2, hz = (w * q + d * c) / 2; colliders.push({ x1: x - hx, x2: x + hx, z1: z - hz, z2: z + hz, y1: y - h / 2, y2: y + h / 2 }); }
     const m = add(new THREE.BoxGeometry(w, h, d), mat, x, y, z, ry); if (h > 1.5) occluders.push(m); return m; // tall furniture also stops the camera
   };
-  const wood = std(0x5a3d28, 0.55), dark = std(0x17181c, 0.5, 0.3), steel = std(0x9aa0a3, 0.35, 0.85), cream = std(0xe6dcc6, 0.8), linen = std(0x9c8f7c, 1), red = std(0x7b2430, 1);
+  const wood = std(0x5a3d28, 0.55), dark = std(0x17181c, 0.5, 0.3), steel = std(0x9aa0a3, 0.35, 0.85), cream = std(0xe6dcc6, 0.8), linen = std(0x9c8f7c, 1), red = std(0x7b2430, 1); surface(wood, 'wood', { size: 1.4, bump: 0.6, grain: 0.7, dirt: 0.6 }); surface(cream, 'plaster', { size: 1, bump: 0.3, grain: 0.3, dirt: 0.5 }); surface(red, 'carpet', { size: 0.5, bump: 0.8, grain: 0.4 }); surface(steel, 'plaster', { size: 1.3, bump: 0.12, grain: 0.3, dirt: 0.7 });
 
   if (office) {
   for (let y = 0.96; y < 2.2; y += 0.085) { const b = add(new THREE.BoxGeometry(3.55, 0.008, 0.07), cream, 6.4, y, 0.12); b.rotation.x = 0.5; } // blinds, so passing headlights throw bars
   // Office: counter, key board, desk, waiting chairs, breaker, plant
-  B(4.2, 1.08, 0.7, wood, 6.6, 0.54, 4.6); B(4.4, 0.05, 0.85, std(0xd9d2c4, 0.25), 6.6, 1.1, 4.6); B(0.7, 1.08, 2.6, wood, 8.6, 0.54, 6.2 - 0.3);
+  B(4.2, 1.08, 0.7, wood, 6.6, 0.54, 4.6); B(4.4, 0.05, 0.85, surface(std(0xb9ae98, 0.38), 'lino', { size: 0.8, bump: 0.35, grain: 0.7 }), 6.6, 1.1, 4.6); B(0.7, 1.08, 2.6, wood, 8.6, 0.54, 6.2 - 0.3);
   B(2.4, 1.1, 0.05, dark, 6.4, 1.75, 7.9); for (let i = 0; i < 16; i++) B(0.06, 0.12, 0.02, std(0xc9a86a, 0.3, 0.9), 5.4 + (i % 8) * 0.29, 1.95 - Math.floor(i / 8) * 0.45, 7.86);
   B(1.7, 0.75, 0.75, wood, 1.2, 0.375, 7.3); B(0.5, 0.32, 0.03, dark, 1.2, 0.98, 7.45); B(0.45, 0.7, 0.18, std(0x59646a, 0.5, 0.6), 0.2, 1.5, 4.6, Math.PI / 2);
   for (const z of [1.6, 2.5]) { B(0.7, 0.42, 0.7, red, 9.4, 0.28, z - 0.4); B(0.14, 0.6, 0.7, red, 9.75, 0.65, z - 0.4); }
