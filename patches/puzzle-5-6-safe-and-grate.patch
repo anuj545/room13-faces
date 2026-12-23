@@ -1,0 +1,736 @@
+diff --git a/scripts/e2e-night-polish.mjs b/scripts/e2e-night-polish.mjs
+index 0376a0d..787f286 100644
+--- a/scripts/e2e-night-polish.mjs
++++ b/scripts/e2e-night-polish.mjs
+@@ -241,7 +241,11 @@ try {
+   const regP = docOf(A, 'register'); await act(A, at('register'), { type: 'read', id: 'register' }); const reg = await regP; await A.page.keyboard.press('Escape');
+   await act(B, null, { type: 'endTalk' });
+   const safeCode = reg.pages.map((p, i) => String((p.written - wall.pages[i].banked) / 1000)).join('');
+-  await act(A, at('safe'), { type: 'safe', code: safeCode });
++  await step('safe tape', async () => { // the rule is written on the safe, and again over the wheels
++    await place(A, SPOTS.safe.x, SPOTS.safe.z + 0.1, 0, 0.6); await frames(A, 30); await shot(A, '09-safe-tape.png'); await A.page.bringToFront(); await A.page.keyboard.press('KeyE'); await A.page.waitForSelector('.digit-tape', { timeout: 4000 });
++    const tape = await text(A, '.digit-tape'); ok(/share, in thousands/i.test(tape) && reg.pages.every((p) => tape.includes(String(p.day))), 'the tape over the wheels names the three nights', tape); const cols = await A.page.evaluate(() => { const mid = (e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; }; return [[...document.querySelectorAll('.digit-tape-wheels span')].map(mid), [...document.querySelectorAll('.digit-box')].map(mid)]; }); ok(cols[0].length === 3 && cols[0].every((x, i) => Math.abs(x - cols[1][i]) < 6), 'each date sits over its own wheel', JSON.stringify(cols)); await shot(A, '09b-safe-pad.png');
++  });
++  await act(A, at('safe'), { type: 'safe', code: safeCode }); await A.page.waitForFunction(() => document.querySelector('#code-modal').classList.contains('hidden'));
+   const owner = ev(A, 'ownerArrives'); await advance(A, 26); await owner;
+   // 8. open low hatch tells you to hold C, and holding C actually crouches
+   await step('open hatch', async () => {
+@@ -267,14 +271,16 @@ try {
+     const c = await st(); ok(c.crouched && c.cam.y < 0.95 && c.cam.z < D.hatch13.z, 'crawled through the hatch, eyes low', JSON.stringify(c.cam)); await shot(B, '10b-crawl-inside.png');
+     const y0 = c.yaw; await B.page.keyboard.down('ArrowLeft'); await B.page.waitForFunction((y) => window.__r13.view.yaw > y + 1.45, y0, { timeout: 8000 }); await B.page.keyboard.up('ArrowLeft'); await frames(B, 20);
+     const t = await st(); ok(Math.hypot(t.cam.x - c.cam.x, t.cam.z - c.cam.z) < 0.05, 'left arrow turns without stepping', `${y0.toFixed(2)} -> ${t.yaw.toFixed(2)}`); await shot(B, '10c-crawl-along.png');
+-    await act(A, [D.grate.x, D.grate.z - 0.9], { type: 'hold', id: 'grate' });
++    await place(B, D.grate.x, D.grate.z + 0.75, 0, 0.0); await frames(B, 20); await B.page.keyboard.press('KeyE'); await B.page.waitForFunction(() => /drops the moment you let go/i.test(document.body.innerText), null, { timeout: 4000 }); ok(!(await B.page.evaluate(() => window.__r13.night.state.doors.grate)), 'the grate drops without something under it'); await shot(B, '10c2-grate-drops.png');
++    await place(A, ...at('rail', 1.0, 0), Math.PI / 2, 0.15); await frames(A, 30); await A.page.bringToFront(); await A.page.waitForFunction(() => /clothes rail/i.test(document.querySelector('#prompt-text').textContent), null, { timeout: 4000 }); await shot(A, '10c3-rail.png'); await A.page.keyboard.press('KeyE'); await A.page.waitForFunction(() => !!window.__r13.night.state.items.rail, null, { timeout: 4000 }); await frames(A, 20); ok(await A.page.evaluate(() => /You have the clothes rail/.test(document.body.innerText)), 'taking the rail says so'); await shot(A, '10c4-rail-taken.png');
++    await act(A, [D.grate.x + 0.5, D.grate.z + 0.6], { type: 'prop' }); await B.page.bringToFront();
+     await place(B, D.grate.x, D.grate.z + 0.6, 0, 0.05); await frames(B, 30); await shot(B, '10d-crawl-grate-open.png');
+     await B.page.keyboard.press('KeyT'); await frames(B, 40); ok(!(await st()).first, 'T switches to third person while crouched'); await shot(B, '10e-crawl-third-person.png');
+     await B.page.keyboard.press('KeyT'); await frames(B, 40); ok((await st()).first, 'T switches back');
+     await place(A, D.grate.x + 1.6, D.grate.z - 0.9).catch(() => {});
+     await B.page.keyboard.down('KeyW'); await past(D.grate.z - 0.8); await B.page.keyboard.up('KeyW'); await B.page.keyboard.up('KeyC'); await frames(B, 40);
+     const o = await st(); ok(!o.crouched && o.cam.y > 1.4, 'out of the grate and standing', JSON.stringify(o.cam)); await shot(B, '10f-crawl-out.png');
+-    await act(A, null, { type: 'release' }).catch(() => {});
++    await place(B, D.grate.x + 0.6, D.grate.z - 2.6, Math.PI, 0.25); await frames(B, 30); await shot(B, '10g-grate-propped.png');
+   });
+   await act(A, at('crankA'), { type: 'hold', id: 'crankA' }); await act(B, at('crankB'), { type: 'hold', id: 'crankB' });
+   const gate = ev(A, 'door', (e) => e.id === 'gate'); await advance(A, 7); await gate;
+diff --git a/server/night-audit/README.md b/server/night-audit/README.md
+index 8437511..63bea6a 100644
+--- a/server/night-audit/README.md
++++ b/server/night-audit/README.md
+@@ -9,7 +9,7 @@ run unchanged in shape behind `adapter.mjs`; `server.mjs` only routes sockets to
+ - Office spots moved onto the host interact points (breaker -5.3,-2.6; answering -1.7,-2.8; safe -0.45,-2.8; Dolores 4.2,-1.1).
+   Register (3.3,-1.5) and key rack (4.55,-1.5) are standable guest-side points at the counter; the staff side is closed by the swing gate.
+ - `near()` threw a TypeError for unknown ids (talk/show with an unlisted npc).
+-- `hold` while already holding something else silently dropped the first hold (grate stayed open, lid kept its sequence): now `hands full`.
++- `hold` while already holding something else silently dropped the first hold (lid kept its sequence): now `hands full`.
+ 
+ Not patched, worth an upstream look: `useDoor` has no location check (the adapter adds one from the host door positions);
+ `playTape` mid-tape restarts the timer; `talking` never ends on its own (the adapter ends it on range/disconnect).
+@@ -47,14 +47,15 @@ Client → server: `{ t: 'night_action', rid?: int, action: { type, ...fields }
+ 
+ | type | fields |
+ |---|---|
+-| hold | id: lid, grate, crankA, crankB |
++| hold | id: lid, crankA, crankB |
+ | release, playTape, endTalk, burnLedger | none |
+ | feed | none. Flips the change-over by the breaker between corridor lights and ice room; it stays where it is left |
+ | switch | n: integer 1-4 |
+ | talk | npc: dolores, voss |
+ | read | id: register, keyrack, housekeeping, wall, plan |
+ | show | npc: dolores, voss; clue: tape, register, keyrack, log, wall, voss, short, empty13 |
+-| take | id: key11 |
++| take | id: key11; rail (the clothes rail, once the wardrobe is open) |
++| prop | none: stands the rail under the grate, for good. Without the rail the grate drops (`grateDrops`) |
+ | useDoor | id: front, office-corridor, room11, room13, wardrobe, laundry, hatch13, hatchLaundry, grate (gate refused: no host geometry); must be within 2.6 m of the door |
+ | knock | none: the server works out the wall from where the seat stands |
+ | hook | n: 1-4 |
+diff --git a/server/night-audit/adapter.mjs b/server/night-audit/adapter.mjs
+index d823a46..2b22955 100644
+--- a/server/night-audit/adapter.mjs
++++ b/server/night-audit/adapter.mjs
+@@ -20,7 +20,7 @@ const DOOR_IDS = ['front', 'office-corridor', 'room10', 'room11', 'room12', 'roo
+ const CLUES = ['tape', 'register', 'keyrack', 'log', 'wall', 'voss', 'short', 'empty13'];
+ // type -> { field: validator }. Exactly these fields, nothing else.
+ export const ACTIONS = {
+-  hold: { id: oneOf('lid', 'grate', 'crankA', 'crankB') },
++  hold: { id: oneOf('lid', 'crankA', 'crankB') },
+   release: {},
+   feed: {},
+   switch: { n: int(1, 4) },
+@@ -29,7 +29,8 @@ export const ACTIONS = {
+   endTalk: {},
+   read: { id: oneOf('register', 'keyrack', 'housekeeping', 'wall', 'plan') },
+   show: { npc: oneOf('dolores', 'voss'), clue: oneOf(...CLUES) },
+-  take: { id: oneOf('key11') },
++  take: { id: oneOf('key11', 'rail') },
++  prop: {},
+   useDoor: { id: oneOf(...DOOR_IDS) },
+   knock: {},
+   hook: { n: int(1, 4) },
+diff --git a/server/night-audit/adapter.test.mjs b/server/night-audit/adapter.test.mjs
+index d374250..6ba0e12 100644
+--- a/server/night-audit/adapter.test.mjs
++++ b/server/night-audit/adapter.test.mjs
+@@ -9,12 +9,12 @@ const at = (id) => ({ x: SPOTS[id].x, z: SPOTS[id].z });
+ test('allowlist: unknown types, prototype keys, extra fields and wrong types are refused', () => {
+   for (const bad of [null, 1, 'hold', [], {}, { type: 'constructor' }, { type: '__proto__' }, { type: 'toString' }, { type: 'hold' }, { type: 'hold', id: 'lid', pos: { x: 0, z: 0 } },
+     { type: 'hold', id: 'lid', by: 'p2' }, { type: 'switch', n: '3' }, { type: 'switch', n: 5 }, { type: 'switch', n: 2.5 }, { type: 'talk', npc: 'owner' }, { type: 'talk', npc: 'toString' },
+-    { type: 'safe', code: 574 }, { type: 'safe', code: '57' }, { type: 'safe', code: '5744' }, { type: 'hook', n: 5 }, { type: 'hook' }, { type: 'useDoor', id: 'door:room11' }, { type: 'vote', seat: 'owner' },
++    { type: 'safe', code: 574 }, { type: 'safe', code: '57' }, { type: 'safe', code: '5744' }, { type: 'hook', n: 5 }, { type: 'hook' }, { type: 'hold', id: 'grate' }, { type: 'prop', id: 'rail' }, { type: 'useDoor', id: 'door:room11' }, { type: 'vote', seat: 'owner' },
+     { type: 'show', npc: 'dolores', clue: 'secret' }, { type: 'release', id: 'lid' }])
+     assert.equal(validateAction(bad).ok, false, JSON.stringify(bad));
+   assert.deepEqual(validateAction({ type: 'switch', n: 3 }), { ok: true, action: { type: 'switch', n: 3 } });
+   assert.deepEqual(validateAction({ type: 'safe', code: '574' }).action, { type: 'safe', code: '574' });
+-  assert.equal(Object.keys(ACTIONS).length, 16);
++  assert.equal(Object.keys(ACTIONS).length, 17);
+ });
+ test('only an event addressed to a seat is private: the change-over switch also has a `to`', () => {
+   const na = createNightAudit(['p1', 'p2'], { now: 0, seed: 7 }); na.s.power = true;
+diff --git a/server/night-audit/geometry.test.mjs b/server/night-audit/geometry.test.mjs
+index 478f9c8..4141b13 100644
+--- a/server/night-audit/geometry.test.mjs
++++ b/server/night-audit/geometry.test.mjs
+@@ -64,7 +64,7 @@ test('rules use the same motel-to-host transform as the host (MOTEL_SHIFT_X 0.17
+   assert.match(ts, /MOTEL_SHIFT_X = 0\.17;/);
+   assert.equal(SPOTS.key11.x, +(4 - 0.17 - 12.9).toFixed(2)); assert.equal(SPOTS.car.z, +(7.4 - 23).toFixed(2));
+ });
+-const MOTEL = { key11: 'ice', housekeeping: 'corridor', voss: 'room13', wall: 'room13', plan: 'corridor', hooks: 'room11', crankA: 'lot', crankB: 'lot', car: 'lot' };
++const MOTEL = { key11: 'ice', housekeeping: 'corridor', voss: 'room13', wall: 'room13', plan: 'corridor', hooks: 'room11', rail: 'room11', crankA: 'lot', crankB: 'lot', car: 'lot' };
+ test('motel spots land in the right host room (0.17 m shift applied)', () => {
+   for (const [id, area] of Object.entries(MOTEL)) assert.ok(inRect(SPOTS[id].x, SPOTS[id].z, hostRect(area)), `${id} not in ${area}`);
+   assert.ok(Math.abs(SPOTS.grate.z - (7.4 - 13.6)) < 1e-6, 'grate sits on the crawlspace outer wall (z 13.6 motel)');
+diff --git a/server/night-audit/rules.js b/server/night-audit/rules.js
+index ef6444a..334e6e4 100644
+--- a/server/night-audit/rules.js
++++ b/server/night-audit/rules.js
+@@ -17,7 +17,7 @@ export const SPOTS = {
+   // register and keyrack sit on the guest side of the counter (collider z -2.6..-1.9), where a 0.3 m body can stand.
+   lid: { x: -5.3, z: -2.6, r: 1.9 }, switches: { x: -5.3, z: -2.6, r: 1.9 }, thaw: { x: -5.3, z: -2.6, r: 1.9 }, tape: { x: -1.7, z: -2.8, r: 1.6 }, register: { x: 3.3, z: -1.5, r: 1.6 }, keyrack: { x: 4.55, z: -1.5, r: 2.0 }, dolores: { x: 4.2, z: -1.1, r: 2.2 }, safe: { x: -0.45, z: -2.8, r: 1.6 },
+   key11: { ...H(12.9, 1.5), r: 1.4 }, housekeeping: { ...H(18.4, 4.1), r: 1.4 }, voss: { ...H(23.6, 9.6), r: 2.2 }, wall: { ...H(22.6, 10.6), r: 1.8 },
+-  plan: { ...H(24.2, 5.0), r: 1.1 }, hooks: { ...H(20.7, 7.85), r: 1.3 }, grate: { ...H(22.4, 13.6), r: 1.5 }, crankA: { ...H(29.2, 22), r: 1.6 }, crankB: { ...H(38.8, 22), r: 1.6 }, car: { ...H(24, 23), r: 3.5 },
++  plan: { ...H(24.2, 5.0), r: 1.1 }, hooks: { ...H(20.7, 7.85), r: 1.3 }, rail: { ...H(21.12, 9.0), r: 1.2 }, grate: { ...H(22.4, 13.6), r: 1.5 }, crankA: { ...H(29.2, 22), r: 1.6 }, crankB: { ...H(38.8, 22), r: 1.6 }, car: { ...H(24, 23), r: 3.5 },
+ };
+ const inRoom = { room11: [15, 5.4, 21.5, 12.4], decoy13: [21.5, 5.4, 28, 8.4], real13: [21.5, 8.4, 28, 12.4] };
+ const within = (p, [x1, z1, x2, z2]) => { const x = 4 - SHIFT_X - p.x, z = 7.4 - p.z; return x >= x1 && x <= x2 && z >= z1 && z <= z2; };
+@@ -48,7 +48,7 @@ export function createGame(players, { now = 0, seed = Math.floor(Math.random() *
+   const shuffle = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+   const breaker = shuffle(LOADS), draws = shuffle(AMPS), chart = LOADS.map((load, i) => ({ load, amps: draws[i] })), amps = (load) => chart.find((c) => c.load === load).amps;
+   const order = [1, 2, 3, 4].sort((a, b) => amps(breaker[a - 1]) - amps(breaker[b - 1]));
+-  return { breaker, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, hooks: [], crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
++  return { breaker, safeDays: days, propped: false, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, hooks: [], crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
+     doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books, chart, order, seed, tries: 0, knocks: hookOrder(seed, 0), knockAt: null, hookAt: null } };
+ }
+ 
+@@ -65,18 +65,16 @@ export function act(s, me, a, { now, pos = {} }) {
+   const done = () => ({ ok: true, events });
+ 
+   switch (a.type) {
+-    // Hold a thing with both hands: lid, grate, crankA, crankB. One each. The client pins the player until release.
++    // Hold a thing with both hands: lid, crankA, crankB. One each. The client pins the player until release.
+     case 'hold': {
+-      if (!['lid', 'grate', 'crankA', 'crankB'].includes(a.id)) return no('cannot hold that');
+-      if (s.holds[me] && s.holds[me] !== a.id) return no('hands full'); // ROOM13-PATCH: a second hold silently dropped the first (grate stayed open, lid kept its sequence)
++      if (!['lid', 'crankA', 'crankB'].includes(a.id)) return no('cannot hold that');
++      if (s.holds[me] && s.holds[me] !== a.id) return no('hands full'); // ROOM13-PATCH: a second hold silently dropped the first (lid kept its sequence)
+       if (!near(a.id)) return no('too far'); if (other(s, a.id, me)) return no('someone has it');
+-      if (a.id === 'grate' && !s.ownerHere) return no('rusted shut');
+       s.holds[me] = a.id; ev('hold', { id: a.id, by: me });
+       if (a.id === 'lid' && !s.power) ev('document', { id: 'chart', to: me, pages: s.secret.chart });
+-      if (a.id === 'grate') { s.doors.grate = true; ev('door', { id: 'grate', open: true }); }
+       return done();
+     }
+-    case 'release': { const id = s.holds[me]; if (!id) return no('holding nothing'); delete s.holds[me]; ev('release', { id, by: me }); if (id === 'lid' && !s.power) { s.seq = []; } if (id === 'grate' && !holder(s, 'grate').length) { s.doors.grate = false; ev('door', { id: 'grate', open: false }); } return done(); }
++    case 'release': { const id = s.holds[me]; if (!id) return no('holding nothing'); delete s.holds[me]; ev('release', { id, by: me }); if (id === 'lid' && !s.power) { s.seq = []; } return done(); }
+ 
+     // Step 1: one holds the lid, reads the chart inside it, another throws the switches from smallest load to largest.
+     case 'switch': {
+@@ -106,13 +104,23 @@ export function act(s, me, a, { now, pos = {} }) {
+     // Step 3: the key is in the ice. One feed for two places: the change-over by the breaker sends it to the corridor lights or to the
+     // ice room, and stays where it is left. The dark shows what the lights hide: somebody has a lamp on behind Room 13.
+     case 'feed': { if (!s.power) return no('no power'); if (!near('thaw')) return no('too far'); s.feed = s.feed === 'ice' ? 'corridor' : 'ice'; ev('feed', { to: s.feed, by: me }); ev('corridorDark', { dark: s.feed === 'ice' }); return done(); }
+-    case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(s.feed === 'ice' ? 'still frozen, but it has started to drip' : 'frozen solid. Nothing in this room has any power'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
++    // Step 10: the wardrobe rail. It is the only long, strong thing on the way out, and everybody has already pushed past it.
++    case 'take': {
++      if (a.id === 'rail') { if (!near('rail')) return no('too far'); if (!s.doors.wardrobe) return no('the rail is full of coats'); if (s.items.rail || s.propped) return no('gone'); s.items.rail = me; s.lastProgress = now; ev('item', { id: 'rail', by: me }); return done(); }
++      if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(s.feed === 'ice' ? 'still frozen, but it has started to drip' : 'frozen solid. Nothing in this room has any power'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done();
++    }
++    // Step 10: the grate lifts and drops. Not a hold: something has to go under it and stay there.
++    case 'prop': {
++      if (!near('grate')) return no('too far'); if (s.doors.grate) return no('open'); if (!s.ledger) return no('not without the books');
++      if (s.items.rail !== me) { ev('grateDrops', { by: me, rail: s.items.rail || null }); return done(); }
++      delete s.items.rail; s.propped = true; ev('propped', { by: me }); open('grate'); return done();
++    }
+     case 'useDoor': {
+-      const d = a.id; if (d === 'room10' || d === 'room12' || d === 'fire-exit' || d === 'hatchIce' || d === 'hatch12') return no('locked'); if (!(d in s.doors)) return no('no such door'); if (s.doors[d] && d !== 'grate') return no('open');
++      const d = a.id; if (d === 'room10' || d === 'room12' || d === 'fire-exit' || d === 'hatchIce' || d === 'hatch12') return no('locked'); if (!(d in s.doors)) return no('no such door'); if (s.doors[d]) return no('open');
+       if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); return done(); }
+       if (d === 'room13') { if (!s.items.key13) return no('locked'); open(d); clue('empty13'); return done(); }
+-      if (['laundry', 'hatch13', 'hatchLaundry'].includes(d)) { if (!s.ownerHere) return no('locked'); open(d); return done(); }
+-      return no({ 'office-corridor': 'Dolores has the buzzer', front: s.ownerHere ? 'the owner is out there' : 'chained', wardrobe: 'the back is solid', grate: 'it needs holding', gate: 'two cranks' }[d] || 'locked');
++      if (['laundry', 'hatch13', 'hatchLaundry'].includes(d)) { if (!s.ledger) return no(d === 'hatch13' ? 'not without the books' : 'locked'); open(d); return done(); } // the laundry key is in the safe, and Voss will not let anybody leave without the ledger
++      return no({ 'office-corridor': 'Dolores has the buzzer', front: s.ownerHere ? 'the owner is out there' : 'chained', wardrobe: 'the back is solid', grate: s.ledger ? 'it drops again' : 'not without the books', gate: 'two cranks' }[d] || 'locked');
+     }
+     // Step 6: the fire plan draws 11 and 13 as twins, and one of them stops short. Any wall can be knocked on. One knocks back.
+     case 'knock': {
+@@ -157,13 +165,13 @@ export function tick(s, now, pos = {}) {
+     if (now - (s.secret.knockAt ?? -99) >= TUNE.knockEvery) { const hears = s.players.filter((q) => pos[q] && within(pos[q], inRoom.decoy13)); if (hears.length) { s.secret.knockAt = now; for (const to of hears) ev('knocks', { to, n: s.secret.knocks[s.hooks.length] }); } }
+   }
+   if (s.ownerAt !== null && !s.ownerHere && now >= s.ownerAt) { s.ownerHere = true; s.lastProgress = now; ev('ownerArrives'); }
+-  if (!s.doors.gate && s.ownerHere) { const a = holder(s, 'crankA')[0], b = holder(s, 'crankB')[0]; s.crank = a && b && a !== b ? s.crank + dt : Math.max(0, s.crank - dt * 2); if (s.crank >= TUNE.crankSeconds) { s.doors.gate = true; s.lastProgress = now; ev('door', { id: 'gate', open: true }); } }
++  if (!s.doors.gate && s.ledger) { const a = holder(s, 'crankA')[0], b = holder(s, 'crankB')[0]; s.crank = a && b && a !== b ? s.crank + dt : Math.max(0, s.crank - dt * 2); if (s.crank >= TUNE.crankSeconds) { s.doors.gate = true; s.lastProgress = now; ev('door', { id: 'gate', open: true }); } }
+   if (now - s.t0 >= MINUTES * 60) { s.over = { won: false, ending: 'owner', found: Object.keys(s.clues), seconds: MINUTES * 60 }; ev('end', s.over); }
+   return { ok: true, events };
+ }
+ 
+ // If somebody disconnects their hands come off everything, and votes only wait for the people still here.
+-export function leave(s, me) { delete s.holds[me]; delete s.talking[me]; delete s.votes[me]; for (const k of ['key11', 'key13', 'ledger']) if (s.items[k] === me) s.items[k] = s.players.find((q) => q !== me) || null; s.players = s.players.filter((q) => q !== me); if (!holder(s, 'grate').length) s.doors.grate = false; }
++export function leave(s, me) { delete s.holds[me]; delete s.talking[me]; delete s.votes[me]; for (const k of ['key11', 'key13', 'ledger', 'rail']) if (s.items[k] === me) s.items[k] = s.players.find((q) => q !== me) || null; s.players = s.players.filter((q) => q !== me); }
+ export function rejoin(s, me) { if (!s.players.includes(me)) s.players.push(me); }
+ 
+ // One line for the screen. Never the whole list.
+diff --git a/server/night-audit/rules.test.mjs b/server/night-audit/rules.test.mjs
+index 8d093b9..a617a2f 100644
+--- a/server/night-audit/rules.test.mjs
++++ b/server/night-audit/rules.test.mjs
+@@ -23,7 +23,8 @@ const steps = {
+   // one listens in 13, the other pulls in 11: the number only ever comes from the knocks that reach the listener
+   reveal(w, a = 'p1', b = 'p2') { w.go(a, 'hooks'); w.go(b, wall13); for (let i = 0; i < 4; i++) w.ok(a, { type: 'hook', n: w.hear(b) }); },
+   safe(w, a = 'p1', b = 'p2') { w.go(a, 'wall'); const banked = w.ok(a, { type: 'read', id: 'wall' }).events.find((e) => e.type === 'document').pages; const c = w.s.players.find((p) => p !== b && p !== a) || a; w.go(c, 'dolores'); w.ok(c, { type: 'talk', npc: 'dolores' }); w.go(b, 'register'); const written = w.ok(b, { type: 'read', id: 'register' }).events.find((e) => e.type === 'document').pages; const code = banked.map((x, i) => { assert.equal(x.day, written[i].day); return (written[i].written - x.banked) / 1000; }).join(''); w.go(b, 'safe'); w.ok(b, { type: 'safe', code }); assert.equal(w.s.ledger, 'held'); },
+-  out(w, a = 'p1', b = 'p2') { w.wait(TUNE.ownerDelay + 1); assert.ok(w.had('ownerArrives')); w.go(a, 'grate'); w.ok(a, { type: 'hold', id: 'grate' }); assert.ok(w.s.doors.grate); w.go(b, { x: SPOTS.grate.x, z: SPOTS.grate.z - 1 }); assert.ok(!w.do(b, { type: 'hold', id: 'grate' }).ok); w.ok(a, { type: 'release' }); w.ok(b, { type: 'hold', id: 'grate' }); w.ok(b, { type: 'release' }); w.go(a, 'crankA'); w.go(b, 'crankB'); w.ok(a, { type: 'hold', id: 'crankA' }); w.ok(b, { type: 'hold', id: 'crankB' }); w.wait(TUNE.crankSeconds + 1); assert.ok(w.s.doors.gate); w.ok(a, { type: 'release' }); w.ok(b, { type: 'release' }); },
++  // straight after the safe, with no wait for the owner: the rail comes out of the wardrobe, goes under the grate and stays there
++  out(w, a = 'p1', b = 'p2') { w.go(a, 'rail'); w.ok(a, { type: 'take', id: 'rail' }); w.go(a, 'grate'); w.ok(a, { type: 'prop' }); assert.ok(w.s.doors.grate && w.s.propped && !w.s.items.rail); w.wait(TUNE.ownerDelay + 1); assert.ok(w.had('ownerArrives')); assert.ok(w.s.doors.grate); w.go(a, 'crankA'); w.go(b, 'crankB'); w.ok(a, { type: 'hold', id: 'crankA' }); w.ok(b, { type: 'hold', id: 'crankB' }); w.wait(TUNE.crankSeconds + 1); assert.ok(w.s.doors.gate); w.ok(a, { type: 'release' }); w.ok(b, { type: 'release' }); },
+   car(w, seat = 'voss') { for (const p of w.s.players) { w.go(p, 'car'); w.ok(p, { type: 'vote', seat }); } },
+ };
+ const upTo = (w, last) => { for (const k of Object.keys(steps)) { steps[k](w); if (k === last) break; } return w; };
+@@ -41,6 +42,16 @@ test('the knocks reach only the people in 13, and the order is never public', ()
+   const w = upTo(table(3), 'short'); w.go('p1', wall13); w.go('p2', 'hooks'); w.go('p3', H(20, 4)); const got = w.wait(12).filter((e) => e.type === 'knocks');
+   assert.ok(got.length >= 2 && got.every((e) => e.to === 'p1' && e.n === w.s.secret.knocks[0])); assert.ok(!JSON.stringify(publicState(w.s)).includes('knocks'));
+ });
++test('the grate needs the rail, the rail needs the wardrobe, and nobody leaves without the books', () => {
++  let w = upTo(table(2), 'key13'); w.go('p1', 'rail'); assert.equal(w.do('p1', { type: 'take', id: 'rail' }).why, 'the rail is full of coats');
++  w = upTo(table(2), 'reveal'); w.go('p1', 'grate'); assert.equal(w.do('p1', { type: 'prop' }).why, 'not without the books'); assert.equal(w.do('p1', { type: 'useDoor', id: 'hatch13' }).why, 'not without the books'); assert.equal(w.do('p1', { type: 'useDoor', id: 'laundry' }).why, 'locked');
++  w = upTo(table(2), 'safe'); w.go('p1', 'grate'); assert.equal(w.ok('p1', { type: 'prop' }).events[0].type, 'grateDrops'); assert.ok(!w.s.doors.grate); for (const id of ['hatch13', 'laundry', 'hatchLaundry']) w.ok('p1', { type: 'useDoor', id });
++  w.go('p2', 'rail'); w.ok('p2', { type: 'take', id: 'rail' }); assert.equal(w.do('p2', { type: 'take', id: 'rail' }).why, 'gone'); assert.equal(w.ok('p1', { type: 'prop' }).events[0].rail, 'p2'); assert.ok(!w.s.doors.grate); // the right person has to carry it
++  assert.ok(!w.do('p1', { type: 'hold', id: 'grate' }).ok); leave(w.s, 'p2'); assert.equal(w.s.items.rail, 'p1'); w.ok('p1', { type: 'prop' }); assert.ok(w.s.doors.grate);
++});
++test('the safe says which wheel is which night, and nothing more', () => {
++  const w = table(2), pub = publicState(w.s); assert.deepEqual(pub.safeDays, w.s.secret.books.map((b) => b.day)); assert.ok(!JSON.stringify(pub).includes('banked') && !('code' in pub));
++});
+ test('hammering on the wall does not silence the answer', () => {
+   for (const gap of [0.5, 0.75, 1]) { const w = upTo(table(2), 'short'); w.wait(8); w.go('p1', wall13); let heard = 0; for (let t = 0; t < 20; t += gap) { w.ok('p1', { type: 'knock' }); heard += w.wait(gap).filter((e) => e.type === 'knocks').length; } assert.ok(heard >= 3, `${gap}s apart: ${heard} answers`); }
+ });
+diff --git a/server/night-audit/story.js b/server/night-audit/story.js
+index b3c4bc0..1c4790f 100644
+--- a/server/night-audit/story.js
++++ b/server/night-audit/story.js
+@@ -60,8 +60,8 @@ export const nudges = {
+   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
+   'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'The fire plan in the corridor says they are the same size. Look at thirteen, then knock on its far wall.'],
+   'Somebody is behind that wall. Get it open': ['voss', 'I am still knocking. Is anybody still listening?', 'One of you in thirteen, counting my knocks. One of you in eleven, at the coat hooks. Pull the number you are told.'],
+-  'What he wrote down against what he banked': ['voss', 'He writes one number and banks another.', 'Read my wall out loud to somebody at the register. Take one from the other, in thousands.'],
+-  'Get out the back': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together.'],
++  'What he wrote down against what he banked': ['voss', 'He writes one number and banks another. What is left is his share.', 'Read my wall out loud to somebody at the register. The safe wants his share of each night, in thousands.'],
++  'Get out the back': ['room', 'The grate at the end of the crawlspace will not stay up by itself.', 'The steel rail in the wardrobe lifts out. Stand it under the grate. Then two cranks, one at each end of the pool, together.'],
+   'Who gets the seat': ['room', 'The engine is running.', 'Say it out loud, then all choose the same.'],
+ };
+ export function nudgeLine(state, now) { const n = nudge(state, now), t = n && nudges[n.goal]; return t ? { who: t[0], text: n.strength === 'plain' ? t[2] : t[1] } : null; }
+diff --git a/src/areas/motel/area.js b/src/areas/motel/area.js
+index 4b42c4e..e085650 100644
+--- a/src/areas/motel/area.js
++++ b/src/areas/motel/area.js
+@@ -25,7 +25,7 @@ export default {
+     const dress = dressMotel(root, { office: false, forecourt: false, sky: false });
+     motel.colliders.push(...dress.colliders);
+     const flip = (c) => ({ minX: OFFSET.x - c.x2, maxX: OFFSET.x - c.x1, minZ: OFFSET.z - c.z2, maxZ: OFFSET.z - c.z1, minY: c.y1, maxY: c.y2, door: c.door });
+-    let power = null, knocked = 0, view = { x: 0, z: 0 };
++    let power = null, knocked = 0, tried = 0, view = { x: 0, z: 0 };
+     return {
+       furnish: (opts) => furnish(dress, { motel, ...opts }), // call once, not awaited: real furniture replaces the stand-ins when it has loaded
+       occluders: motel.occluders.concat(dress.occluders), // meshes the camera must not pass through
+@@ -36,7 +36,7 @@ export default {
+       areaAt: (x, z) => { const p = toMotel(x, z); return motel.areaAt(p.x, p.z); },
+       update(dt, elapsed, state = {}) {
+         const on = !!state.power; if (on !== power) { power = on; dress.power(on); }
+-        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA') && held.includes('crankB')); dress.setCorridorDark(state.feed === 'ice'); dress.setLeak(!state.doors?.wardrobe, !state.doors?.room13); dress.setHooks(state.hooks || []); if (state.knock && state.knock.id !== knocked) { knocked = state.knock.id; dress.knock(state.knock.n); }
++        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA') && held.includes('crankB')); dress.setCorridorDark(state.feed === 'ice'); dress.setLeak(!state.doors?.wardrobe, !state.doors?.room13); dress.setHooks(state.hooks || []); dress.rooms.setRail(state.rail || 'hung'); if (state.grateTry && state.grateTry !== tried) { tried = state.grateTry; motel.doors.grate.t = 0.4; } if (state.knock && state.knock.id !== knocked) { knocked = state.knock.id; dress.knock(state.knock.n); }
+         if (state.ownerHere) dress.ownerArrives(); motel.update(dt); dress.update(dt, elapsed, view); dress.batch?.show(motel.areaAt(view.x, view.z)?.id, (id) => motel.doors[id].t > 0.02 || motel.doors[id].open);
+       },
+     };
+diff --git a/src/areas/motel/build.js b/src/areas/motel/build.js
+index 3f230fc..678c1dc 100644
+--- a/src/areas/motel/build.js
++++ b/src/areas/motel/build.js
+@@ -112,6 +112,7 @@ export function buildMotel({ office = true, ground = true } = {}) {
+         }
+         leaf.position.set(o.w / 2, o.h / 2 + 0.01, 0); leaf.castShadow = leaf.receiveShadow = true; pivot.add(leaf); occluders.push(leaf);
+         if (o.kind === 'door') { const k = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), std({ color: 0xc9a86a, metalness: 0.9, roughness: 0.3 })); k.position.set(o.w - 0.1, 1.0, 0.05); pivot.add(k); const k2 = k.clone(); k2.position.z = -0.05; pivot.add(k2); }
++        if (o.id === 'grate') { pivot.position.y = o.h; for (const c of pivot.children) c.position.y -= o.h; } // hinged along the top: it lifts, and it drops
+         root.add(pivot); collide(a, b, 0, top, o.id);
+         doors[o.id] = { id: o.id, pivot, base: pivot.rotation.y, open: false, t: 0, dead: !!o.dead, kind: o.kind, x: alongX ? x1 + o.at : x1, z: alongX ? z1 : z1 + o.at };
+       }
+@@ -132,7 +133,7 @@ export function buildMotel({ office = true, ground = true } = {}) {
+   return {
+     root, colliders, doors, asphalt, occluders: occluders.filter(Boolean),
+     setDoor(id, open) { const d = doors[id]; if (d && !d.dead) d.open = open; },
+-    update(dt) { surfaceTime((clock += dt)); for (const d of Object.values(doors)) { const to = d.open ? 1 : 0; d.t += (to - d.t) * Math.min(1, dt * 5); d.pivot.rotation.y = d.base - d.t * 1.75; } },
++    update(dt) { surfaceTime((clock += dt)); for (const d of Object.values(doors)) { const to = d.open ? 1 : 0; d.t += (to - d.t) * Math.min(1, dt * 5); if (d.id === 'grate') d.pivot.rotation.x = -d.t * 1.5; else d.pivot.rotation.y = d.base - d.t * 1.75; } },
+     areaAt(x, z) { return areas.find((a) => x >= a.rect[0] && x <= a.rect[2] && z >= a.rect[1] && z <= a.rect[3] && !a.outdoor) || areas.find((a) => a.outdoor && x >= a.rect[0] && x <= a.rect[2] && z >= a.rect[1] && z <= a.rect[3]); },
+     // Push a circle of radius r and height h out of the walls. Mutates and returns p {x, z}.
+     collide(p, r = 0.28, h = 1.7) {
+diff --git a/src/areas/motel/rooms.js b/src/areas/motel/rooms.js
+index 0aea5ef..067390f 100644
+--- a/src/areas/motel/rooms.js
++++ b/src/areas/motel/rooms.js
+@@ -57,7 +57,7 @@ export function buildRooms({ room12 = false } = {}) { // room12: true once that
+ 
+   // Room 11: open wardrobe with clothes, curtains, a picture, a standing lamp that comes on with the power
+   const floorShade = cloth(0xd3cdc0, 0.35, { side: THREE.DoubleSide, emissive: 0xffb469, emissiveIntensity: 0 });
+-  for (const z of [8.5, 9.5]) soft(0.6, 2.1, 0.035, 0.006, walnut, 21.12, 1.05, z); soft(0.62, 0.035, 1.035, 0.006, walnut, 21.12, 2.11, 9.0); tube(0.012, 0.012, 0.97, steel, 21.12, 1.86, 9.0, group, 14).rotation.x = Math.PI / 2;
++  for (const z of [8.5, 9.5]) soft(0.6, 2.1, 0.035, 0.006, walnut, 21.12, 1.05, z); soft(0.62, 0.035, 1.035, 0.006, walnut, 21.12, 2.11, 9.0); const pole = tube(0.014, 0.014, 0.97, steel, 21.12, 1.86, 9.0, group, 14); pole.rotation.x = Math.PI / 2; pole.userData.dynamic = true; const coats = []; // the rail lifts out: see setRail
+   // Clothes on hangers: a loose tube of cloth that is flat at the shoulders and falls into folds, two sleeves, a collar and buttons.
+   const hang = (rows, cols, f) => { const p = [], uv = [], ix = []; for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) { p.push(...f(r / rows, (c / cols) * Math.PI * 2)); uv.push(c / cols * 2, r / rows * 2); } for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const a = r * (cols + 1) + c, b = a + cols + 1; ix.push(a, a + 1, b, b, a + 1, b + 1); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.setIndex(ix); q.computeVertexNormals();
+     const n = q.attributes.normal; for (let r = 0; r <= rows; r++) { const a = r * (cols + 1), b = a + cols; for (const k of ['X', 'Y', 'Z']) { const m = (n['get' + k](a) + n['get' + k](b)) / 2; n['set' + k](a, m); n['set' + k](b, m); } } return q; };
+@@ -69,7 +69,7 @@ export function buildRooms({ room12 = false } = {}) { // room12: true once that
+     if (buttons) for (let k = 0; k < buttons; k++) put(new THREE.CylinderGeometry(0.0085, 0.0085, 0.004, 14), black, 0.012, -0.2 - k * 0.11, 0.074 + k * 0.004, h).rotation.x = Math.PI / 2;
+     for (const d of [-1, 1]) { const b = tube(0.0055, 0.0055, w * 0.34, chrome, d * w * 0.16, -0.03, 0, h, 8); b.rotation.z = Math.PI / 2 + d * -0.2; } tube(0.003, 0.003, 0.05, chrome, 0, 0.012, 0, h, 8); put(new THREE.TorusGeometry(0.017, 0.0028, 8, 18, Math.PI * 1.35), chrome, 0, 0.054, 0, h).rotation.y = Math.PI / 2;
+   };
+-  for (const [z, mat, w, len, sl, ry, sd, bt] of [[8.63, cloth(0x44505a, 0.35, { side: THREE.DoubleSide }), 0.44, 1.0, 0.6, 0.1, 1, 4], [8.8, cloth(0xa79a86, 0.35, { side: THREE.DoubleSide }), 0.4, 0.7, 0.56, -0.12, 4, 0], [9.36, cloth(0x4d5a50, 0.35, { side: THREE.DoubleSide }), 0.44, 1.06, 0.6, 0.07, 7, 5]]) garment(at(21.12, 1.79, z, ry), mat, w, len, sl, sd, bt);
++  for (const [z, mat, w, len, sl, ry, sd, bt] of [[8.63, cloth(0x44505a, 0.35, { side: THREE.DoubleSide }), 0.44, 1.0, 0.6, 0.1, 1, 4], [8.8, cloth(0xa79a86, 0.35, { side: THREE.DoubleSide }), 0.4, 0.7, 0.56, -0.12, 4, 0], [9.36, cloth(0x4d5a50, 0.35, { side: THREE.DoubleSide }), 0.44, 1.06, 0.6, 0.07, 7, 5]]) { const c = at(21.12, 1.79, z, ry); c.userData.dynamic = true; garment(c, mat, w, len, sl, sd, bt); coats.push({ c, z, ry }); }
+   for (const x of [17.02, 19.38]) put(curtain(0.62, 2.18, 6, x), linen, x, 1.2, 12.24); tube(0.013, 0.013, 3.2, steel, 18.2, 2.31, 12.24, group, 14).rotation.z = Math.PI / 2; for (const x of [16.6, 19.8]) put(new THREE.SphereGeometry(0.026, 16, 12), steel, x, 2.31, 12.24);
+   const art = at(15.075, 1.86, 9.6, Math.PI / 2); put(new THREE.PlaneGeometry(1.24, 0.6), new THREE.MeshStandardMaterial({ roughness: 0.7, map: canvas(1240, 600, (g, w, h) => { g.fillStyle = '#cfc4ae'; g.fillRect(0, 0, w, h); for (const [c, x, y, r] of [['#b0683a', 760, 250, 150], ['#3f544f', 420, 460, 260], ['#d2a266', 1010, 520, 210], ['#26302f', 180, 560, 190]]) { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.fillStyle = '#cfc4ae'; g.fillRect(0, 540, w, 60); for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${i % 2 ? '255,255,255' : '0,0,0'},.05)`; g.fillRect((i * 733) % w, (i * 397) % h, 2, 2); } }) }), 0, 0, 0.006, art); for (const [w, h, x, y] of [[1.28, 0.025, 0, 0.31], [1.28, 0.025, 0, -0.31], [0.025, 0.62, 0.63, 0], [0.025, 0.62, -0.63, 0]]) box(w, h, 0.03, steel, x, y, 0.005, art);
+   { const l = at(20.9, 0, 5.85); tube(0.14, 0.14, 0.02, steel, 0, 0.01, 0, l, 32); tube(0.01, 0.01, 1.45, steel, 0, 0.74, 0, l, 12); put(new THREE.CylinderGeometry(0.15, 0.19, 0.24, 36, 1, true), floorShade, 0, 1.52, 0, l).castShadow = false; }
+@@ -117,7 +117,14 @@ export function buildRooms({ room12 = false } = {}) { // room12: true once that
+   function stack(p, x, y, z, n, turn) { for (let i = 0; i < n; i++) { const g = new THREE.Group(); g.position.set(x + Math.sin(i * 5) * 0.012, y + 0.028 + i * 0.054, z); g.rotation.y = turn + Math.sin(i * 7) * 0.05; p.add(g); soft(0.34, 0.054, 0.44, 0.024, towel, 0, 0, 0, g, 4); box(0.30, 0.003, 0.004, ash, 0, 0.004, 0.2205, g); } }
+   { const cart = at(18.6, 0, 3.5); stack(cart, 0.18, 1.06, -0.02, 4, Math.PI / 2 + 0.06); stack(cart, -0.02, 1.06, 0.0, 2, Math.PI / 2 - 0.05); }
+ 
+-  return { group, setLit(v, floor = 0) { floorShade.emissiveIntensity = 0.95 * floor; lit.color.copy(bright).multiplyScalar(0.02 + 0.98 * v); top.material.color.setScalar(0.03 + 0.85 * v); for (const t of tint) t.emissiveIntensity = 0.16 * v; }, async load(loader = modelLoader()) {
++  // hung: under the coats. taken: somebody has it, and the coats are on the wardrobe floor. propped: under the grate, on the lot side.
++  let rail = 'hung';
++  function setRail(v) {
++    if (v === rail) return; rail = v; pole.visible = v !== 'taken';
++    if (v === 'propped') { pole.position.set(22.03, 0.465, 14.34); pole.rotation.set(0.24, 0, 0); } else { pole.position.set(21.12, 1.86, 9.0); pole.rotation.set(Math.PI / 2, 0, 0); }
++    coats.forEach(({ c, z, ry }, i) => { if (v === 'hung') { c.position.set(21.12, 1.79, z); c.rotation.set(0, ry, 0); } else { c.position.set(20.98 + i * 0.03, 0.06 + i * 0.05, 8.72 + i * 0.27); c.rotation.set(-Math.PI / 2, 0, 1.3 + i * 0.35); } });
++  }
++  return { group, setRail, setLit(v, floor = 0) { floorShade.emissiveIntensity = 0.95 * floor; lit.color.copy(bright).multiplyScalar(0.02 + 0.98 * v); top.material.color.setScalar(0.03 + 0.85 * v); for (const t of tint) t.emissiveIntensity = 0.16 * v; }, async load(loader = modelLoader()) {
+     const names = ['modern_wooden_cabinet', 'coffee_table_round_01', 'side_table_01', 'steel_frame_shelves_02', 'wicker_basket_01', 'multi_cleaner_5_litre', 'plastic_crate_02'], kit = Object.fromEntries(await Promise.all(names.map(async (n) => [n, (await loader.loadAsync(`/fast/${n}.glb`)).scene])));
+     const stand = (n, x, y, z, turn = 0, k = 1) => { const o = kit[n].clone(true); const g = at(x, y, z, turn); Array.isArray(k) ? g.scale.set(...k) : g.scale.setScalar(k); o.traverse((m) => { if (m.isMesh) m.castShadow = m.receiveShadow = true; }); g.add(o); };
+     stand('modern_wooden_cabinet', 21.2, 0, 11.36, -Math.PI / 2, [0.62, 0.95, 0.95]); stand('coffee_table_round_01', 19.15, 0, 6.15, 0.4, [0.5, 0.95, 0.5]);
+diff --git a/src/areas/types.ts b/src/areas/types.ts
+index 770caa9..9c604d8 100644
+--- a/src/areas/types.ts
++++ b/src/areas/types.ts
+@@ -2,7 +2,7 @@ import type * as THREE from 'three';
+ 
+ /** minY/maxY (metres) are optional: absent = full height. `door` = id of the door leaf this box belongs to; skipped while state.doors[id] is true. */
+ export interface AABB { minX: number; maxX: number; minZ: number; maxZ: number; minY?: number; maxY?: number; door?: string; }
+-export interface WorldState { power: boolean; panelOpen: boolean; drawerOpen: boolean; safeOpen: boolean; doorOpen: boolean; tapePlaying: boolean; /** server-authoritative area doors, id -> open (no `door:` prefix) */ doors?: Record<string, boolean>; /** Night Audit: hands on holdables, and the owner is home (area runs the arrival) */ holds?: Record<string, string>; ownerHere?: boolean; /** what each breaker switch feeds, 1 to 4 */ breaker?: string[]; /** this player has the lid, so the switches are out of their sight */ lidMine?: boolean; /** where the change-over sends the power */ feed?: 'corridor' | 'ice'; /** coat hooks in 11 that are down */ hooks?: number[]; /** the last count knocked on the false wall, for the shake */ knock?: { n: number; id: number } | null; behindWall?: boolean; }
++export interface WorldState { power: boolean; panelOpen: boolean; drawerOpen: boolean; safeOpen: boolean; doorOpen: boolean; tapePlaying: boolean; /** server-authoritative area doors, id -> open (no `door:` prefix) */ /** Night Audit: the dates taped over the safe's wheels, where the wardrobe rail is, and a count of failed lifts of the grate */ safeDays?: string[]; rail?: 'hung' | 'taken' | 'propped'; grateTry?: number; doors?: Record<string, boolean>; /** Night Audit: hands on holdables, and the owner is home (area runs the arrival) */ holds?: Record<string, string>; ownerHere?: boolean; /** what each breaker switch feeds, 1 to 4 */ breaker?: string[]; /** this player has the lid, so the switches are out of their sight */ lidMine?: boolean; /** where the change-over sends the power */ feed?: 'corridor' | 'ice'; /** coat hooks in 11 that are down */ hooks?: number[]; /** the last count knocked on the false wall, for the shake */ knock?: { n: number; id: number } | null; behindWall?: boolean; }
+ export interface Interactable { id: string; label: string; x: number; z: number; r: number; }
+ 
+ /** Shared context handed to every area module. Coordinates: metres, Y up. The base office spans x -6..6, z -4.5..4.5; its front door is at z=+4.5 (x 0). */
+diff --git a/src/main.ts b/src/main.ts
+index 769b3ec..4b102b0 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -172,7 +172,7 @@ const night = createNightClient({
+   openDialogue: (npc) => openDialogue(npc),
+   converse: (npc, text, who = 'npc') => addDialogueRow(npc, who, text, NPC_NAMES[npc]),
+   dialogueOpen: () => dlgNpc,
+-  openPad: (label, digits, submit, minDigits) => { openCode('pad', digits, label); codePadSubmit = submit; codeMin = minDigits ?? digits; },
++  openPad: (label, digits, submit, minDigits, over) => { openCode('pad', digits, label, over); codePadSubmit = submit; codeMin = minDigits ?? digits; },
+   padFailed: () => { if (codeTarget) resetCodeOnFail(); },
+   closePad: () => closeCode(),
+   audio: () => { sound.ensure(); return sound.ctx; },
+@@ -1002,10 +1002,11 @@ let codeBuf = '';
+ let codeLock = false;
+ let enterGuardUntil = 0; // a pad closed recently: ignore Enter's fall-through to the chat box
+ 
+-function openCode(target: 'drawer' | 'safe' | 'pad', digits: number, label: string): void {
++let codeOver: { line: string; wheels: string[] } | null = null; // the strip of tape over the safe's wheels
++function openCode(target: 'drawer' | 'safe' | 'pad', digits: number, label: string, over?: { line: string; wheels: string[] }): void {
+   if (phase !== 'game') return;
+   codePadSubmit = null;
+-  codeTarget = target; codeDigits = digits; codeMin = digits; codeBuf = '';
++  codeTarget = target; codeDigits = digits; codeMin = digits; codeBuf = ''; codeOver = over || null;
+   $('code-title').textContent = label || (target === 'drawer' ? 'DESK DRAWER PADLOCK' : 'FLOOR SAFE');
+   $('code-modal').classList.remove('hidden');
+   renderCode();
+@@ -1022,7 +1023,8 @@ function closeCode(): void {
+ 
+ function renderCode(): void {
+   const disp = $('code-display');
+-  disp.innerHTML = '';
++  disp.innerHTML = ''; disp.classList.toggle('taped', !!codeOver);
++  if (codeOver) { const t = document.createElement('div'); t.className = 'digit-tape'; const l = document.createElement('div'); l.textContent = codeOver.line; const w = document.createElement('div'); w.className = 'digit-tape-wheels'; for (const x of codeOver.wheels) { const q = document.createElement('span'); q.textContent = x; w.appendChild(q); } t.append(l, w); disp.appendChild(t); }
+   for (let i = 0; i < codeDigits; i++) {
+     const b = document.createElement('div');
+     b.className = 'digit-box' + (i === codeBuf.length ? ' active' : '');
+diff --git a/src/night/README.md b/src/night/README.md
+index fb81a1e..2686667 100644
+--- a/src/night/README.md
++++ b/src/night/README.md
+@@ -35,7 +35,7 @@ These are the actions the client sends. Positions come from the existing `move`
+ 
+ | input | action |
+ |---|---|
+-| E down / E up, blur, hidden tab, pagehide | `{type:'hold', id}` / `{type:'release'}` for lid, grate, crankA, crankB |
++| E down / E up, blur, hidden tab, pagehide | `{type:'hold', id}` / `{type:'release'}` for lid, crankA, crankB |
+ | keys 1-4 or breaker buttons at the switches | `{type:'switch', n}` |
+ | E at the answering machine | `{type:'playTape'}` |
+ | E at Dolores / Voss, Esc closes | `{type:'talk', npc}` / `{type:'endTalk'}` |
+@@ -43,6 +43,7 @@ These are the actions the client sends. Positions come from the existing `move`
+ | "SHOW HER" chips in the Dolores dialogue | `{type:'show', npc:'dolores', clue}` |
+ | "Give her the ledger" chip | `{type:'burnLedger'}` |
+ | E at key 11 | `{type:'take', id:'key11'}` |
++| E at the wardrobe once the safe is open / E at the grate | `{type:'take', id:'rail'}` / `{type:'prop'}` |
+ | E at a motel door (not front, wardrobe or grate) | `{type:'useDoor', id}` |
+ | E beside a wall in Room 11 / the decoy 13 | `{type:'knock'}` |
+ | 1-4 at the coat hooks | `{type:'hook', n}` |
+diff --git a/src/night/bridge.ts b/src/night/bridge.ts
+index 7b9df67..31de00a 100644
+--- a/src/night/bridge.ts
++++ b/src/night/bridge.ts
+@@ -15,7 +15,7 @@ export type NightEvent = { type: string; [k: string]: any };
+ export interface NightState {
+   players: string[]; power: boolean; seq: number[]; breaker?: string[]; feed?: 'corridor' | 'ice'; hooks?: number[]; thaw: number; holds: Record<string, string>; talking: Record<string, string>;
+   clues: Record<string, { by: string | null; at: number }>; items: Record<string, string | null>; counts: Record<string, { by: string; n: number }>;
+-  doors: Record<string, boolean>; ownerHere: boolean; ownerAt: number | null; ledger: null | 'held' | 'burned'; votes: Record<string, string>;
++  doors: Record<string, boolean>; safeDays?: number[]; propped?: boolean; ownerHere: boolean; ownerAt: number | null; ledger: null | 'held' | 'burned'; votes: Record<string, string>;
+   shown?: Record<string, boolean>; over: null | { won: boolean; ending: string; seat?: string; seconds: number; found?: string[] }; goal: string;
+   tapeAt?: number | null; crank?: number;
+ }
+@@ -115,7 +115,8 @@ export const NIGHT_USES: NightUse[] = [
+   U('wall', 'wall', 'Read the wall of proof', 'read'),
+   U('plan', 'plan', 'Look at the fire plan', 'read'),
+   U('hooks', 'hooks', 'Coat hooks (1-4)', 'tap'),
+-  U('grate', 'grate', 'Hold the grate up', 'hold'),
++  U('rail', 'rail', 'Lift out the clothes rail', 'tap'),
++  U('grate', 'grate', 'Lift the grate', 'tap'),
+   U('crankA', 'crankA', 'Turn the west crank', 'hold'),
+   U('crankB', 'crankB', 'Turn the east crank', 'hold'),
+   U('car', 'car', 'The car: who gets the seat?', 'vote'),
+diff --git a/src/night/client.ts b/src/night/client.ts
+index cdac653..6ca9b3f 100644
+--- a/src/night/client.ts
++++ b/src/night/client.ts
+@@ -24,7 +24,7 @@ export interface NightDeps {
+   converse(npc: 'dolores' | 'voss', text: string, who?: 'npc' | 'sys'): void;
+   /** Which NPC dialogue is open on this client, if any. */
+   dialogueOpen(): string | null;
+-  openPad(label: string, digits: number, submit: (code: string) => void, minDigits?: number): void;
++  openPad(label: string, digits: number, submit: (code: string) => void, minDigits?: number, over?: { line: string; wheels: string[] }): void;
+   padFailed(): void;
+   closePad(): void;
+   audio(): AudioContext | null;
+@@ -53,7 +53,8 @@ export function endingLines(m: any): string[] {
+ const DOOR_NAME: Record<string, string> = { 'office-corridor': 'The corridor door', room10: 'Room 10', room11: 'Room 11', room12: 'Room 12', room13: 'Room 13', 'fire-exit': 'The fire exit', wardrobe: 'The back of the wardrobe', laundry: 'The laundry door', hatch13: 'The low hatch in 13', hatchIce: 'The ice-room service hatch', hatch12: 'The hatch into 12', hatchLaundry: 'The laundry hatch', grate: 'The grate', gate: 'The back gate', front: 'The front door' };
+ const HATCHES = new Set(['hatch13', 'hatchIce', 'hatch12', 'hatchLaundry']);
+ const KNOCK_GAP = 0.45; // seconds between knocks; dress.js shakes the picture on the same beat
+-const WHY: Record<string, string> = { 'too far': 'Get closer.', 'someone has it': 'Somebody already has hold of that.', 'the lid snaps shut unless someone holds it': 'The lid snaps shut. Someone else has to hold it open.' };
++const nth = (d: number) => d + (d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th');
++const WHY: Record<string, string> = { 'not without the books': 'Voss: "Not without his books. They are in the floor safe, and so is my name."', 'the rail is full of coats': 'A steel rail, full of coats.', 'too far': 'Get closer.', 'someone has it': 'Somebody already has hold of that.', 'the lid snaps shut unless someone holds it': 'The lid snaps shut. Someone else has to hold it open.' };
+ 
+ export function createNightClient(deps: NightDeps) {
+   const bridge = new NightBridge((o) => deps.send(o));
+@@ -64,6 +65,7 @@ export function createNightClient(deps: NightDeps) {
+   let lastDoc: { id: string; title: string } | null = null;
+   let vossFirst = '';                       // first Voss line for the reveal: server text if it sends one, else story.js firstSight[0]
+   let vossLanded = false;
++  let grateTry = 0;                         // counts up each time somebody lifts the grate and it drops
+   let knockFx: { n: number; id: number } | null = null; // the last count Voss knocked where this player could hear it
+   let endLines: string[] = [];              // from the rules' end event, for the end screen
+   const npcName = (n: string) => (n === 'voss' ? 'Voss' : 'Dolores');
+@@ -153,9 +155,9 @@ export function createNightClient(deps: NightDeps) {
+         case 'tape': deps.subtitle('TAPE', '(the answering machine clicks and the tape starts to roll)', (e.seconds || 14) * 1000); play('phone', { rings: 1, gain: 0.3 }); break;
+         case 'clue': deps.log(`Found: ${NIGHT_CLUE_LABEL[e.id] || e.id}${e.by && e.by !== me ? ` (${deps.name(e.by)})` : ''}`); if (e.id !== 'voss') deps.toast(NIGHT_CLUE_LABEL[e.id] || e.id); break;
+         case 'document': if ((!e.to || e.to === me) && e.id !== 'chart') showDoc(e.id, e.pages); break; // the lid's chart is drawn in the breaker panel
+-        case 'door': play('door'); deps.log(`${DOOR_NAME[e.id] || 'A door'} ${e.id === 'office-corridor' ? 'buzzes' : 'swings'} ${e.open ? 'open' : 'shut'}.`); break;
++        case 'door': if (e.id === 'grate' && e.open) break; play('door'); deps.log(`${DOOR_NAME[e.id] || 'A door'} ${e.id === 'office-corridor' ? 'buzzes' : 'swings'} ${e.open ? 'open' : 'shut'}.`); break;
+         case 'lieDead': { const t = deadText(e); if (t) npcLine(String(e.npc || 'dolores'), t, 6000); break; }
+-        case 'item': deps.log(`${e.by === me ? 'You have' : deps.name(e.by) + ' has'} ${e.id === 'key11' ? 'key 11' : e.id === 'key13' ? 'key 13' : 'the ledger'}.`); break;
++        case 'item': deps.log(`${e.by === me ? 'You have' : deps.name(e.by) + ' has'} ${e.id === 'key11' ? 'key 11' : e.id === 'key13' ? 'key 13' : e.id === 'rail' ? 'the clothes rail. The coats are on the floor' : 'the ledger'}.`); break;
+         case 'thawed': deps.toast('Water runs off the tray. The ice has let go of key 11.', 'big'); break;
+         case 'corridorDark': deps.log(e.dark ? 'The corridor goes black. Down the hall, something starts to hum.' : 'The corridor lights come back. The ice machine stops.'); play(e.dark ? 'powerDown' : 'powerUp', { gain: 0.5 }); break;
+         case 'line': {
+@@ -170,7 +172,9 @@ export function createNightClient(deps: NightDeps) {
+         case 'hooksUp': play('locked'); deps.toast(e.slipped ? 'TOO SLOW. THE HOOKS SLIDE BACK UP.' : `NOT HOOK ${e.n}. THEY ALL SPRING BACK UP.`, 'fail'); deps.log('The knocking starts over, in a new order.'); break;
+         case 'reveal': startReveal(e); break;
+         case 'safeWrong': play('locked'); if (e.by === me) deps.padFailed(); deps.log('The safe does not move.'); break;
+-        case 'safeOpen': deps.closePad(); deps.toast('Three bolts turn. Inside: the second set of books.', 'big'); break;
++        case 'safeOpen': deps.closePad(); deps.toast('Three bolts turn. Inside: the second set of books, and the laundry key.', 'big'); break;
++        case 'grateDrops': grateTry++; play('locked'); if (e.by === me) deps.toast(e.rail ? `It drops the moment you let go. ${deps.name(e.rail)} has the rail.` : 'It drops the moment you let go. It wants something long and strong under it.', 'fail'); break;
++        case 'propped': play('catch'); deps.log(`${e.by === me ? 'You stand' : deps.name(e.by) + ' stands'} the clothes rail under the grate. It holds.`); break;
+         case 'ledgerBurned': deps.toast('The ledger curls in Dolores\'s ashtray.', 'big'); break;
+         case 'ownerArrives': deps.headlights(true); deps.toast('HEADLIGHTS. THE OWNER IS HOME.', 'big'); play('ownerArrives'); break;
+         case 'vote': deps.log(`${e.by === me ? 'You say' : deps.name(e.by) + ' says'}: ${String(e.seat).toUpperCase()}.`); break;
+@@ -223,8 +227,9 @@ export function createNightClient(deps: NightDeps) {
+       if (u.id === 'key11' && st.items?.key11) continue;
+       if (u.id === 'wall' && !st.doors?.wardrobe) continue;
+       if (u.id === 'voss' && !st.doors?.wardrobe) continue; // only a voice until the reveal: no prompt, no spoiler
+-      if (u.id === 'grate' && !st.ownerHere) continue;
+-      if ((u.id === 'crankA' || u.id === 'crankB') && (!st.ownerHere || st.doors?.gate)) continue;
++      if (u.id === 'rail' && (!st.doors?.wardrobe || !st.ledger || st.items?.rail || st.propped)) continue; // no prompt while the way through is still the news
++      if (u.id === 'grate') { if (!st.doors?.grate) offer(d, { key: 'E', text: st.items?.rail === deps.myId() ? 'Stand the rail under the grate' : 'Lift the grate', use: u }); continue; }
++      if ((u.id === 'crankA' || u.id === 'crankB') && (!st.ledger || st.doors?.gate)) continue;
+       if (u.id === 'car' && !st.doors?.gate) continue;
+       if (u.id === 'tape' && !st.power) { offer(d, { key: 'E', text: 'Answering machine (dead)', use: u }); continue; }
+       if (u.id === 'hooks') { if (st.doors?.room11 && !st.doors?.wardrobe) offer(d, { key: '1-4', text: st.hooks?.length ? `Coat hooks: ${st.hooks.length} of 4 down` : 'Pull a coat hook, 1 to 4', use: u }); continue; }
+@@ -235,7 +240,7 @@ export function createNightClient(deps: NightDeps) {
+     }
+     for (const it of deps.doorInteractables()) {
+       const d = Math.hypot(p.x - it.x, p.z - it.z); if (d > it.r) continue;
+-      const id = it.id.slice(5); if (id === 'front' || id === 'wardrobe' || id === 'grate') continue; // wardrobe = the coat hooks; grate = hold
++      const id = it.id.slice(5); if (id === 'front' || id === 'wardrobe' || id === 'grate') continue; // wardrobe = the coat hooks; grate = the rail
+       const open = !!st.doors?.[id], hatch = HATCHES.has(id);
+       offer(d + 0.2, { key: open && hatch ? 'C' : 'E', text: open ? (hatch ? 'Hold C to crawl through' : `${it.label} (open)`) : `Try: ${it.label}`, door: id });
+     }
+@@ -254,7 +259,9 @@ export function createNightClient(deps: NightDeps) {
+       case 'key11': bridge.act({ type: 'take', id: 'key11' }); return;
+       case 'hooks': deps.toast('Four hooks, numbered. Keys 1 to 4 pull them.'); return;
+       case 'switches': deps.toast(bridge.holderOf('lid').length ? 'Keys 1 to 4 throw the switches.' : 'The lid springs shut. Somebody has to hold it open.'); return;
+-      case 'safe': deps.openPad('FLOOR SAFE', 3, (code) => bridge.act({ type: 'safe', code })); return;
++      case 'safe': { const days = bridge.state?.safeDays; deps.openPad('FLOOR SAFE', 3, (code) => bridge.act({ type: 'safe', code }), undefined, days && { line: 'My share, in thousands. D.M.', wheels: days.map(nth) }); return; }
++      case 'rail': bridge.act({ type: 'take', id: 'rail' }); return;
++      case 'grate': bridge.act({ type: 'prop' }); return;
+       case 'dolores': case 'voss': bridge.act({ type: 'talk', npc: u.id }); dlgNpc = u.id; deps.openDialogue(u.id); renderChips(u.id); return;
+       case 'car': vote.classList.remove('hidden'); renderVote(bridge.state); document.exitPointerLock?.(); return;
+     }
+@@ -303,11 +310,11 @@ export function createNightClient(deps: NightDeps) {
+     },
+     notebook(): string[] {
+       const st = bridge.state; if (!st) return [];
+-      return Object.keys(st.clues || {}).map((c) => NIGHT_CLUE_LABEL[c] || c).concat(st.items?.key11 ? ['Key 11'] : [], st.items?.key13 ? ['Key 13'] : [], st.ledger === 'held' ? ['The ledger (' + deps.name(st.items?.ledger) + ')'] : [], st.ledger === 'burned' ? ['The ledger is ash'] : []);
++      return Object.keys(st.clues || {}).map((c) => NIGHT_CLUE_LABEL[c] || c).concat(st.items?.key11 ? ['Key 11'] : [], st.items?.key13 ? ['Key 13'] : [], st.items?.rail ? ['The clothes rail (' + deps.name(st.items.rail) + ')'] : [], st.ledger === 'held' ? ['The ledger (' + deps.name(st.items?.ledger) + ')'] : [], st.ledger === 'burned' ? ['The ledger is ash'] : []);
+     },
+     worldPatch(): Record<string, any> | null {
+       const st = bridge.state; if (!st) return null; const held = Object.values(st.holds || {});
+-      return { power: !!st.power, panelOpen: held.includes('lid') && !st.power, tapePlaying: st.tapeAt != null, safeOpen: !!st.ledger, drawerOpen: false, doorOpen: !!st.doors?.front, doors: { ...(st.doors || {}) }, holds: { ...(st.holds || {}) }, ownerHere: !!st.ownerHere, breaker: st.breaker, lidMine: st.holds?.[deps.myId()] === 'lid', feed: st.feed, hooks: st.hooks, knock: knockFx, behindWall: !!st.clues?.short && !st.doors?.wardrobe };
++      return { power: !!st.power, panelOpen: held.includes('lid') && !st.power, tapePlaying: st.tapeAt != null, safeOpen: !!st.ledger, drawerOpen: false, doorOpen: !!st.doors?.front, doors: { ...(st.doors || {}) }, holds: { ...(st.holds || {}) }, ownerHere: !!st.ownerHere, breaker: st.breaker, lidMine: st.holds?.[deps.myId()] === 'lid', feed: st.feed, hooks: st.hooks, safeDays: st.safeDays?.map(nth), rail: st.propped ? 'propped' : st.items?.rail ? 'taken' : 'hung', grateTry, knock: knockFx, behindWall: !!st.clues?.short && !st.doors?.wardrobe };
+     },
+     /** Per frame: ambience by area, and the reveal camera. Returns true while this client owns the camera. */
+     frame(dt: number, camera: THREE.PerspectiveCamera): boolean {
+@@ -326,7 +333,7 @@ export function createNightClient(deps: NightDeps) {
+     car: { x: NIGHT_USES.find((u) => u.id === 'car')!.x, z: NIGHT_USES.find((u) => u.id === 'car')!.z },
+     debugReveal() { startReveal(); },
+   };
+-  function label(id: string): string { return ({ lid: 'breaker lid', grate: 'grate', crankA: 'west crank', crankB: 'east crank' } as Record<string, string>)[id] || id; }
++  function label(id: string): string { return ({ lid: 'breaker lid', crankA: 'west crank', crankB: 'east crank' } as Record<string, string>)[id] || id; }
+ }
+ function esc(s: string): string { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string)); }
+ function cap(s: string): string { return s ? s[0].toUpperCase() + s.slice(1) + (/[.!?]$/.test(s) ? '' : '.') : ''; }
+diff --git a/src/night/rules.d.ts b/src/night/rules.d.ts
+index e679440..b2e6301 100644
+--- a/src/night/rules.d.ts
++++ b/src/night/rules.d.ts
+@@ -1,6 +1,6 @@
+ // Types for the vendored rules (anuj545/room13-faces @2331b50 src/rules/rules.js). Client uses SPOTS/TUNE only.
+ export const MINUTES: number;
+-export const SPOTS: Record<'lid' | 'switches' | 'thaw' | 'tape' | 'register' | 'keyrack' | 'dolores' | 'safe' | 'key11' | 'housekeeping' | 'voss' | 'wall' | 'plan' | 'hooks' | 'grate' | 'crankA' | 'crankB' | 'car', { x: number; z: number; r: number }>;
++export const SPOTS: Record<'lid' | 'switches' | 'thaw' | 'tape' | 'register' | 'keyrack' | 'dolores' | 'safe' | 'key11' | 'housekeeping' | 'voss' | 'wall' | 'plan' | 'hooks' | 'rail' | 'grate' | 'crankA' | 'crankB' | 'car', { x: number; z: number; r: number }>;
+ export const TUNE: { tapeSeconds: number; thawSeconds: number; knockEvery: number; hookHold: number; crankSeconds: number; ownerDelay: number };
+ export function createGame(players: string[], o?: { now?: number; seed?: number }): any;
+ export function act(s: any, me: string, a: any, o: { now: number; pos?: Record<string, { x: number; z: number }> }): { ok: boolean; why?: string; events: any[] };
+diff --git a/src/night/rules.js b/src/night/rules.js
+index 06537eb..f8963a7 100644
+--- a/src/night/rules.js
++++ b/src/night/rules.js
+@@ -17,7 +17,7 @@ export const SPOTS = {
+   // register and keyrack sit on the guest side of the counter (collider z -2.6..-1.9), where a 0.3 m body can stand.
+   lid: { x: -5.3, z: -2.6, r: 1.9 }, switches: { x: -5.3, z: -2.6, r: 1.9 }, thaw: { x: -5.3, z: -2.6, r: 1.9 }, tape: { x: -1.7, z: -2.8, r: 1.6 }, register: { x: 3.3, z: -1.5, r: 1.6 }, keyrack: { x: 4.55, z: -1.5, r: 2.0 }, dolores: { x: 4.2, z: -1.1, r: 2.2 }, safe: { x: -0.45, z: -2.8, r: 1.6 },
+   key11: { ...H(12.9, 1.5), r: 1.4 }, housekeeping: { ...H(18.4, 4.1), r: 1.4 }, voss: { ...H(23.6, 9.6), r: 2.2 }, wall: { ...H(22.6, 10.6), r: 1.8 },
+-  plan: { ...H(24.2, 5.0), r: 1.1 }, hooks: { ...H(20.7, 7.85), r: 1.3 }, grate: { ...H(22.4, 13.6), r: 1.5 }, crankA: { ...H(29.2, 22), r: 1.6 }, crankB: { ...H(38.8, 22), r: 1.6 }, car: { ...H(24, 23), r: 3.5 },
++  plan: { ...H(24.2, 5.0), r: 1.1 }, hooks: { ...H(20.7, 7.85), r: 1.3 }, rail: { ...H(21.12, 9.0), r: 1.2 }, grate: { ...H(22.4, 13.6), r: 1.5 }, crankA: { ...H(29.2, 22), r: 1.6 }, crankB: { ...H(38.8, 22), r: 1.6 }, car: { ...H(24, 23), r: 3.5 },
+ };
+ const inRoom = { room11: [15, 5.4, 21.5, 12.4], decoy13: [21.5, 5.4, 28, 8.4], real13: [21.5, 8.4, 28, 12.4] };
+ const within = (p, [x1, z1, x2, z2]) => { const x = 4 - SHIFT_X - p.x, z = 7.4 - p.z; return x >= x1 && x <= x2 && z >= z1 && z <= z2; };
+@@ -48,7 +48,7 @@ export function createGame(players, { now = 0, seed = Math.floor(Math.random() *
+   const shuffle = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+   const breaker = shuffle(LOADS), draws = shuffle(AMPS), chart = LOADS.map((load, i) => ({ load, amps: draws[i] })), amps = (load) => chart.find((c) => c.load === load).amps;
+   const order = [1, 2, 3, 4].sort((a, b) => amps(breaker[a - 1]) - amps(breaker[b - 1]));
+-  return { breaker, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, hooks: [], crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
++  return { breaker, safeDays: days, propped: false, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, hooks: [], crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
+     doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books, chart, order, seed, tries: 0, knocks: hookOrder(seed, 0), knockAt: null, hookAt: null } };
+ }
+ 
+@@ -65,18 +65,16 @@ export function act(s, me, a, { now, pos = {} }) {
+   const done = () => ({ ok: true, events });
+ 
+   switch (a.type) {
+-    // Hold a thing with both hands: lid, grate, crankA, crankB. One each. The client pins the player until release.
++    // Hold a thing with both hands: lid, crankA, crankB. One each. The client pins the player until release.
+     case 'hold': {
+-      if (!['lid', 'grate', 'crankA', 'crankB'].includes(a.id)) return no('cannot hold that');
+-      if (s.holds[me] && s.holds[me] !== a.id) return no('hands full'); // ROOM13-PATCH: a second hold silently dropped the first (grate stayed open, lid kept its sequence)
++      if (!['lid', 'crankA', 'crankB'].includes(a.id)) return no('cannot hold that');
++      if (s.holds[me] && s.holds[me] !== a.id) return no('hands full'); // ROOM13-PATCH: a second hold silently dropped the first (lid kept its sequence)
+       if (!near(a.id)) return no('too far'); if (other(s, a.id, me)) return no('someone has it');
+-      if (a.id === 'grate' && !s.ownerHere) return no('rusted shut');
+       s.holds[me] = a.id; ev('hold', { id: a.id, by: me });
+       if (a.id === 'lid' && !s.power) ev('document', { id: 'chart', to: me, pages: s.secret.chart });
+-      if (a.id === 'grate') { s.doors.grate = true; ev('door', { id: 'grate', open: true }); }
+       return done();
+     }
+-    case 'release': { const id = s.holds[me]; if (!id) return no('holding nothing'); delete s.holds[me]; ev('release', { id, by: me }); if (id === 'lid' && !s.power) { s.seq = []; } if (id === 'grate' && !holder(s, 'grate').length) { s.doors.grate = false; ev('door', { id: 'grate', open: false }); } return done(); }
++    case 'release': { const id = s.holds[me]; if (!id) return no('holding nothing'); delete s.holds[me]; ev('release', { id, by: me }); if (id === 'lid' && !s.power) { s.seq = []; } return done(); }
+ 
+     // Step 1: one holds the lid, reads the chart inside it, another throws the switches from smallest load to largest.
+     case 'switch': {
+@@ -106,13 +104,23 @@ export function act(s, me, a, { now, pos = {} }) {
+     // Step 3: the key is in the ice. One feed for two places: the change-over by the breaker sends it to the corridor lights or to the
+     // ice room, and stays where it is left. The dark shows what the lights hide: somebody has a lamp on behind Room 13.
+     case 'feed': { if (!s.power) return no('no power'); if (!near('thaw')) return no('too far'); s.feed = s.feed === 'ice' ? 'corridor' : 'ice'; ev('feed', { to: s.feed, by: me }); ev('corridorDark', { dark: s.feed === 'ice' }); return done(); }
+-    case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(s.feed === 'ice' ? 'still frozen, but it has started to drip' : 'frozen solid. Nothing in this room has any power'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
++    // Step 10: the wardrobe rail. It is the only long, strong thing on the way out, and everybody has already pushed past it.
++    case 'take': {
++      if (a.id === 'rail') { if (!near('rail')) return no('too far'); if (!s.doors.wardrobe) return no('the rail is full of coats'); if (s.items.rail || s.propped) return no('gone'); s.items.rail = me; s.lastProgress = now; ev('item', { id: 'rail', by: me }); return done(); }
++      if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(s.feed === 'ice' ? 'still frozen, but it has started to drip' : 'frozen solid. Nothing in this room has any power'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done();
++    }
++    // Step 10: the grate lifts and drops. Not a hold: something has to go under it and stay there.
++    case 'prop': {
++      if (!near('grate')) return no('too far'); if (s.doors.grate) return no('open'); if (!s.ledger) return no('not without the books');
++      if (s.items.rail !== me) { ev('grateDrops', { by: me, rail: s.items.rail || null }); return done(); }
++      delete s.items.rail; s.propped = true; ev('propped', { by: me }); open('grate'); return done();
++    }
+     case 'useDoor': {
+-      const d = a.id; if (d === 'room10' || d === 'room12' || d === 'fire-exit' || d === 'hatchIce' || d === 'hatch12') return no('locked'); if (!(d in s.doors)) return no('no such door'); if (s.doors[d] && d !== 'grate') return no('open');
++      const d = a.id; if (d === 'room10' || d === 'room12' || d === 'fire-exit' || d === 'hatchIce' || d === 'hatch12') return no('locked'); if (!(d in s.doors)) return no('no such door'); if (s.doors[d]) return no('open');
+       if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); return done(); }
+       if (d === 'room13') { if (!s.items.key13) return no('locked'); open(d); clue('empty13'); return done(); }
+-      if (['laundry', 'hatch13', 'hatchLaundry'].includes(d)) { if (!s.ownerHere) return no('locked'); open(d); return done(); }
+-      return no({ 'office-corridor': 'Dolores has the buzzer', front: s.ownerHere ? 'the owner is out there' : 'chained', wardrobe: 'the back is solid', grate: 'it needs holding', gate: 'two cranks' }[d] || 'locked');
++      if (['laundry', 'hatch13', 'hatchLaundry'].includes(d)) { if (!s.ledger) return no(d === 'hatch13' ? 'not without the books' : 'locked'); open(d); return done(); } // the laundry key is in the safe, and Voss will not let anybody leave without the ledger
++      return no({ 'office-corridor': 'Dolores has the buzzer', front: s.ownerHere ? 'the owner is out there' : 'chained', wardrobe: 'the back is solid', grate: s.ledger ? 'it drops again' : 'not without the books', gate: 'two cranks' }[d] || 'locked');
+     }
+     // Step 6: the fire plan draws 11 and 13 as twins, and one of them stops short. Any wall can be knocked on. One knocks back.
+     case 'knock': {
+@@ -157,13 +165,13 @@ export function tick(s, now, pos = {}) {
+     if (now - (s.secret.knockAt ?? -99) >= TUNE.knockEvery) { const hears = s.players.filter((q) => pos[q] && within(pos[q], inRoom.decoy13)); if (hears.length) { s.secret.knockAt = now; for (const to of hears) ev('knocks', { to, n: s.secret.knocks[s.hooks.length] }); } }
+   }
+   if (s.ownerAt !== null && !s.ownerHere && now >= s.ownerAt) { s.ownerHere = true; s.lastProgress = now; ev('ownerArrives'); }
+-  if (!s.doors.gate && s.ownerHere) { const a = holder(s, 'crankA')[0], b = holder(s, 'crankB')[0]; s.crank = a && b && a !== b ? s.crank + dt : Math.max(0, s.crank - dt * 2); if (s.crank >= TUNE.crankSeconds) { s.doors.gate = true; s.lastProgress = now; ev('door', { id: 'gate', open: true }); } }
++  if (!s.doors.gate && s.ledger) { const a = holder(s, 'crankA')[0], b = holder(s, 'crankB')[0]; s.crank = a && b && a !== b ? s.crank + dt : Math.max(0, s.crank - dt * 2); if (s.crank >= TUNE.crankSeconds) { s.doors.gate = true; s.lastProgress = now; ev('door', { id: 'gate', open: true }); } }
+   if (now - s.t0 >= MINUTES * 60) { s.over = { won: false, ending: 'owner', found: Object.keys(s.clues), seconds: MINUTES * 60 }; ev('end', s.over); }
+   return { ok: true, events };
+ }
+ 
+ // If somebody disconnects their hands come off everything, and votes only wait for the people still here.
+-export function leave(s, me) { delete s.holds[me]; delete s.talking[me]; delete s.votes[me]; for (const k of ['key11', 'key13', 'ledger']) if (s.items[k] === me) s.items[k] = s.players.find((q) => q !== me) || null; s.players = s.players.filter((q) => q !== me); if (!holder(s, 'grate').length) s.doors.grate = false; }
++export function leave(s, me) { delete s.holds[me]; delete s.talking[me]; delete s.votes[me]; for (const k of ['key11', 'key13', 'ledger', 'rail']) if (s.items[k] === me) s.items[k] = s.players.find((q) => q !== me) || null; s.players = s.players.filter((q) => q !== me); }
+ export function rejoin(s, me) { if (!s.players.includes(me)) s.players.push(me); }
+ 
+ // One line for the screen. Never the whole list.
+diff --git a/src/night/rules.test.mjs b/src/night/rules.test.mjs
+index 677d21b..b2fe0de 100644
+--- a/src/night/rules.test.mjs
++++ b/src/night/rules.test.mjs
+@@ -23,7 +23,8 @@ const steps = {
+   // one listens in 13, the other pulls in 11: the number only ever comes from the knocks that reach the listener
+   reveal(w, a = 'p1', b = 'p2') { w.go(a, 'hooks'); w.go(b, wall13); for (let i = 0; i < 4; i++) w.ok(a, { type: 'hook', n: w.hear(b) }); },
+   safe(w, a = 'p1', b = 'p2') { w.go(a, 'wall'); const banked = w.ok(a, { type: 'read', id: 'wall' }).events.find((e) => e.type === 'document').pages; const c = w.s.players.find((p) => p !== b && p !== a) || a; w.go(c, 'dolores'); w.ok(c, { type: 'talk', npc: 'dolores' }); w.go(b, 'register'); const written = w.ok(b, { type: 'read', id: 'register' }).events.find((e) => e.type === 'document').pages; const code = banked.map((x, i) => { assert.equal(x.day, written[i].day); return (written[i].written - x.banked) / 1000; }).join(''); w.go(b, 'safe'); w.ok(b, { type: 'safe', code }); assert.equal(w.s.ledger, 'held'); },
+-  out(w, a = 'p1', b = 'p2') { w.wait(TUNE.ownerDelay + 1); assert.ok(w.had('ownerArrives')); w.go(a, 'grate'); w.ok(a, { type: 'hold', id: 'grate' }); assert.ok(w.s.doors.grate); w.go(b, { x: SPOTS.grate.x, z: SPOTS.grate.z - 1 }); assert.ok(!w.do(b, { type: 'hold', id: 'grate' }).ok); w.ok(a, { type: 'release' }); w.ok(b, { type: 'hold', id: 'grate' }); w.ok(b, { type: 'release' }); w.go(a, 'crankA'); w.go(b, 'crankB'); w.ok(a, { type: 'hold', id: 'crankA' }); w.ok(b, { type: 'hold', id: 'crankB' }); w.wait(TUNE.crankSeconds + 1); assert.ok(w.s.doors.gate); w.ok(a, { type: 'release' }); w.ok(b, { type: 'release' }); },
++  // straight after the safe, with no wait for the owner: the rail comes out of the wardrobe, goes under the grate and stays there
++  out(w, a = 'p1', b = 'p2') { w.go(a, 'rail'); w.ok(a, { type: 'take', id: 'rail' }); w.go(a, 'grate'); w.ok(a, { type: 'prop' }); assert.ok(w.s.doors.grate && w.s.propped && !w.s.items.rail); w.wait(TUNE.ownerDelay + 1); assert.ok(w.had('ownerArrives')); assert.ok(w.s.doors.grate); w.go(a, 'crankA'); w.go(b, 'crankB'); w.ok(a, { type: 'hold', id: 'crankA' }); w.ok(b, { type: 'hold', id: 'crankB' }); w.wait(TUNE.crankSeconds + 1); assert.ok(w.s.doors.gate); w.ok(a, { type: 'release' }); w.ok(b, { type: 'release' }); },
+   car(w, seat = 'voss') { for (const p of w.s.players) { w.go(p, 'car'); w.ok(p, { type: 'vote', seat }); } },
+ };
+ const upTo = (w, last) => { for (const k of Object.keys(steps)) { steps[k](w); if (k === last) break; } return w; };
+@@ -41,6 +42,16 @@ test('the knocks reach only the people in 13, and the order is never public', ()
+   const w = upTo(table(3), 'short'); w.go('p1', wall13); w.go('p2', 'hooks'); w.go('p3', H(20, 4)); const got = w.wait(12).filter((e) => e.type === 'knocks');
+   assert.ok(got.length >= 2 && got.every((e) => e.to === 'p1' && e.n === w.s.secret.knocks[0])); assert.ok(!JSON.stringify(publicState(w.s)).includes('knocks'));
+ });
++test('the grate needs the rail, the rail needs the wardrobe, and nobody leaves without the books', () => {
++  let w = upTo(table(2), 'key13'); w.go('p1', 'rail'); assert.equal(w.do('p1', { type: 'take', id: 'rail' }).why, 'the rail is full of coats');
++  w = upTo(table(2), 'reveal'); w.go('p1', 'grate'); assert.equal(w.do('p1', { type: 'prop' }).why, 'not without the books'); assert.equal(w.do('p1', { type: 'useDoor', id: 'hatch13' }).why, 'not without the books'); assert.equal(w.do('p1', { type: 'useDoor', id: 'laundry' }).why, 'locked');
++  w = upTo(table(2), 'safe'); w.go('p1', 'grate'); assert.equal(w.ok('p1', { type: 'prop' }).events[0].type, 'grateDrops'); assert.ok(!w.s.doors.grate); for (const id of ['hatch13', 'laundry', 'hatchLaundry']) w.ok('p1', { type: 'useDoor', id });
++  w.go('p2', 'rail'); w.ok('p2', { type: 'take', id: 'rail' }); assert.equal(w.do('p2', { type: 'take', id: 'rail' }).why, 'gone'); assert.equal(w.ok('p1', { type: 'prop' }).events[0].rail, 'p2'); assert.ok(!w.s.doors.grate); // the right person has to carry it
++  assert.ok(!w.do('p1', { type: 'hold', id: 'grate' }).ok); leave(w.s, 'p2'); assert.equal(w.s.items.rail, 'p1'); w.ok('p1', { type: 'prop' }); assert.ok(w.s.doors.grate);
++});
++test('the safe says which wheel is which night, and nothing more', () => {
++  const w = table(2), pub = publicState(w.s); assert.deepEqual(pub.safeDays, w.s.secret.books.map((b) => b.day)); assert.ok(!JSON.stringify(pub).includes('banked') && !('code' in pub));
++});
+ test('hammering on the wall does not silence the answer', () => {
+   for (const gap of [0.5, 0.75, 1]) { const w = upTo(table(2), 'short'); w.wait(8); w.go('p1', wall13); let heard = 0; for (let t = 0; t < 20; t += gap) { w.ok('p1', { type: 'knock' }); heard += w.wait(gap).filter((e) => e.type === 'knocks').length; } assert.ok(heard >= 3, `${gap}s apart: ${heard} answers`); }
+ });
+diff --git a/src/night/story.js b/src/night/story.js
+index 3b55054..a05b665 100644
+--- a/src/night/story.js
++++ b/src/night/story.js
+@@ -60,8 +60,8 @@ export const nudges = {
+   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
+   'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'The fire plan in the corridor says they are the same size. Look at thirteen, then knock on its far wall.'],
+   'Somebody is behind that wall. Get it open': ['voss', 'I am still knocking. Is anybody still listening?', 'One of you in thirteen, counting my knocks. One of you in eleven, at the coat hooks. Pull the number you are told.'],
+-  'What he wrote down against what he banked': ['voss', 'He writes one number and banks another.', 'Read my wall out loud to somebody at the register. Take one from the other, in thousands.'],
+-  'Get out the back': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together.'],
++  'What he wrote down against what he banked': ['voss', 'He writes one number and banks another. What is left is his share.', 'Read my wall out loud to somebody at the register. The safe wants his share of each night, in thousands.'],
++  'Get out the back': ['room', 'The grate at the end of the crawlspace will not stay up by itself.', 'The steel rail in the wardrobe lifts out. Stand it under the grate. Then two cranks, one at each end of the pool, together.'],
+   'Who gets the seat': ['room', 'The engine is running.', 'Say it out loud, then all choose the same.'],
+ };
+ export function nudgeLine(state, now) { const n = nudge(state, now), t = n && nudges[n.goal]; return t ? { who: t[0], text: n.strength === 'plain' ? t[2] : t[1] } : null; }
+diff --git a/src/style.css b/src/style.css
+index 797f905..87c88b8 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -153,6 +153,10 @@ html, body { margin: 0; padding: 0; background: #000; color: var(--ink); font-fa
+ .code-title { font-family: 'Share Tech Mono', monospace; font-size: 12px; letter-spacing: 0.24em; color: var(--amber); margin-bottom: 14px; }
+ .code-display { display: flex; gap: 10px; justify-content: center; margin-bottom: 18px; }
+ .digit-box { width: 52px; height: 64px; display: flex; align-items: center; justify-content: center; font-family: 'Share Tech Mono', monospace; font-size: 34px; color: #ffe6c2; background: rgba(0,0,0,0.55); border: 1px solid var(--line); border-radius: 3px; }
++.code-display.taped { display: grid; grid-template-columns: repeat(3, 52px); }
++.digit-tape { grid-column: 1 / -1; margin: 0 -22px; padding: 7px 22px 5px; background: #d9d0b4; color: #2a2522; font: 600 12px 'Courier New', monospace; text-align: center; white-space: nowrap; transform: rotate(-0.6deg); }
++.digit-tape > div:first-child { margin: 0 -20px; }
++.digit-tape-wheels { display: grid; grid-template-columns: repeat(3, 52px); gap: 10px; margin-top: 4px; font-size: 18px; }
+ .digit-box.active { border-color: var(--amber); box-shadow: 0 0 16px rgba(255, 179, 92, 0.3); }
+ .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 14px; }
+ .keypad button { background: rgba(255, 255, 255, 0.045); border: 1px solid rgba(255, 255, 255, 0.09); color: var(--ink); font-family: 'Share Tech Mono', monospace; font-size: 20px; padding: 13px 0; border-radius: 3px; cursor: pointer; }
+diff --git a/src/world.ts b/src/world.ts
+index 12eb492..76f2bb5 100644
+--- a/src/world.ts
++++ b/src/world.ts
+@@ -577,6 +577,7 @@ export function buildWorld(scene: THREE.Scene): World {
+   const mSafe = std(0x1b1c1f, 0.42, 0.55);
+   const mKey = std(0xd8aa30, 0.3, 0.5, { emissive: 0xffb020, emissiveIntensity: 0.0 });
+   const keyGlint = new THREE.Sprite(new THREE.SpriteMaterial({ map: T.softDot(), color: 0xffd070, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }));
++  let safeTape!: THREE.Mesh, safeTaped = '';
+   const safeLight = new THREE.PointLight(0xffc060, 0, 2.2, 2);
+   {
+     const SH = 0.8;
+@@ -620,6 +621,8 @@ export function buildWorld(scene: THREE.Scene): World {
+     box(safeDoor, 0.03, 0.1, 0.03, mSteelDark, 0.0, 0.62, 0.02);
+     box(safeDoor, 0.03, 0.1, 0.03, mSteelDark, 0.0, 0.18, 0.02);
+     plane(safeDoor, 0.2, 0.05, signMat(T.textTex('SENTINEL', { w: 256, h: 64, bg: null, fg: '#a8acb0', font: '"Helvetica Neue", Helvetica, Arial, sans-serif' })), 0.35, 0.7, 0.031);
++  // Night Audit: a strip of tape under the dial, in his hand. The nights are different every game.
++  safeTape = plane(safeDoor, 0.42, 0.14, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9 }), 0.35, 0.125, 0.033); safeTape.rotation.z = 0.02; safeTape.visible = false;
+     col(-0.8, -0.1, -4.3, -3.6);
+   }
+   // filing cabinet
+@@ -1412,6 +1415,11 @@ export function buildWorld(scene: THREE.Scene): World {
+     const night = !!state.breaker?.length; lidDigit.visible = !night; lidChart.visible = night; for (const m of tapes) m.visible = night && !state.lidMine; // behind the lid you see the chart, not the switches
+     changeOver.visible = !!state.feed; const onIce = state.feed === 'ice', live = !!state.power; feedLever.rotation.z = damp(feedLever.rotation.z, onIce ? -0.75 : 0.75, 14, Math.min(dt, 0.05));
+     feedLamps[0].color.setHex(live && !onIce ? 0xffb040 : 0x2a1a08); feedLamps[1].color.setHex(live && onIce ? 0x7fd4ff : 0x0c1c24);
++    if (state.safeDays && safeTaped !== state.safeDays.join()) {
++      safeTaped = state.safeDays.join(); const c = document.createElement('canvas'); c.width = 840; c.height = 280; const g = c.getContext('2d')!; g.fillStyle = '#d9d0b4'; g.fillRect(0, 0, 840, 280); g.fillStyle = '#2a2522'; g.textAlign = 'center';
++      g.font = 'bold 58px "Courier New", monospace'; g.fillText('MY SHARE, IN THOUSANDS', 420, 92); g.font = 'bold 96px "Courier New", monospace'; state.safeDays.forEach((d, i) => g.fillText(d, 160 + i * 260, 216));
++      const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const mt = safeTape.material as THREE.MeshStandardMaterial; mt.map?.dispose(); mt.map = t; mt.needsUpdate = true; safeTape.visible = true;
++    }
+     if (night && taped !== state.breaker!.join()) {
+       taped = state.breaker!.join();
+       tapes.forEach((m, i) => { const mt = m.material as THREE.MeshStandardMaterial; mt.map?.dispose(); mt.map = T.textTex(state.breaker![i].toUpperCase(), { w: 256, h: 64, bg: '#d9d0b4', fg: '#2a2522' }); mt.needsUpdate = true; });
