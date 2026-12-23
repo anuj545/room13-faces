@@ -1,7 +1,7 @@
 // Who you can be. `body` is the number in /models/rocketbox-v<body>.glb. The order is the order in the lobby.
 // Eight guests for four seats, so the last person in still has a choice. No imports, so the server can use this file too.
 // Use this for every load. The number goes up when the bodies change, so nobody keeps an old one from their browser's cache.
-export const bodyUrl = (body) => `/models/rocketbox-v${body}.glb?v=2`;
+export const bodyUrl = (body) => `/models/rocketbox-v${body}.glb?v=3`;
 export const GUESTS = [
   { body: 2, id: 'marcus', name: 'Marcus', line: 'Driving through the night to surprise somebody. Not like this.', height: 1.8 },
   { body: 0, id: 'claire', name: 'Claire', line: 'You notice when something has been moved.', height: 1.7 },
