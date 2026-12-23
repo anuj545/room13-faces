@@ -1,0 +1,1692 @@
+From af1502de62cfbeeba8da0df3808e5bc858f620e8 Mon Sep 17 00:00:00 2001
+From: anuj545 <318222617+anuj545@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 15:04:59 +0530
+Subject: [PATCH] Rooms 11 and 13: knock on the wall, pull the coat hooks as
+ called; no counting and no two-person hold
+
+The fire plan draws 11 and 13 as twins. Any wall can be knocked on and only the false one answers.
+Voss then knocks a number that only the player in 13 hears, and the other pulls that hook in 11.
+New hanging clothes for the wardrobe reveal and Room 12, and a test that builds the whole motel.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ scripts/e2e-berry.mjs                | 14 ++--
+ scripts/e2e-helpers.mjs              |  2 +-
+ scripts/e2e-lose.mjs                 |  2 +-
+ scripts/e2e-motel.mjs                |  2 +-
+ scripts/e2e-night-polish.mjs         | 97 +++++++++-------------------
+ scripts/e2e-night.mjs                | 33 ++++------
+ scripts/e2e-resume.mjs               |  2 +-
+ server/night-audit/README.md         | 11 ++--
+ server/night-audit/adapter.mjs       | 15 +++--
+ server/night-audit/adapter.test.mjs  |  8 ++-
+ server/night-audit/build.test.mjs    | 10 +++
+ server/night-audit/chat.mjs          |  4 +-
+ server/night-audit/geometry.test.mjs |  2 +-
+ server/night-audit/rules.js          | 68 +++++++++++--------
+ server/night-audit/rules.test.mjs    | 48 ++++++++------
+ server/night-audit/story.js          | 19 +++---
+ server/night-audit/ws-story.test.mjs | 25 +++----
+ server/server.mjs                    |  5 +-
+ src/areas/motel/area.d.ts            |  1 +
+ src/areas/motel/area.js              |  6 +-
+ src/areas/motel/documents.js         | 13 ++++
+ src/areas/motel/dress.js             | 41 +++++++++---
+ src/areas/motel/rooms.js             | 16 ++++-
+ src/areas/types.ts                   |  2 +-
+ src/main.ts                          |  2 +-
+ src/night/README.md                  | 15 +++--
+ src/night/bridge.ts                  | 10 +--
+ src/night/client.ts                  | 38 ++++++-----
+ src/night/rules.d.ts                 |  7 +-
+ src/night/rules.js                   | 68 +++++++++++--------
+ src/night/rules.test.mjs             | 44 ++++++++-----
+ src/night/story.js                   | 16 +++--
+ src/style.css                        |  3 +
+ 33 files changed, 361 insertions(+), 288 deletions(-)
+ create mode 100644 server/night-audit/build.test.mjs
+
+diff --git a/scripts/e2e-berry.mjs b/scripts/e2e-berry.mjs
+index f79f791..c687528 100644
+--- a/scripts/e2e-berry.mjs
++++ b/scripts/e2e-berry.mjs
+@@ -29,7 +29,7 @@ const srv = spawn('node', ['server/server.mjs'], { cwd: ROOT, env: { ...process.
+ let srvLog = ''; srv.stderr.on('data', (d) => { srvLog += d; });
+ await new Promise((res, rej) => { srv.stdout.on('data', (d) => { srvLog += d; if (/server on/.test(String(d))) res(); }); srv.on('exit', (c) => rej(new Error('server exited ' + c + '\n' + srvLog))); });
+ 
+-const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--no-sandbox', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
++const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--mute-audio', '--no-sandbox', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+ const parse = (f) => { try { return JSON.parse(typeof f.payload === 'string' ? f.payload : f.payload.toString()); } catch { return null; } };
+ const frame = (p, pred, timeout = 15000) => { const w = p.ws.waitForEvent('framereceived', { predicate: (f) => { const m = parse(f); return !!m && pred(m); }, timeout }).then(parse); w.catch(() => {}); return w; };
+ const frames = (p, n) => p.page.evaluate((n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
+@@ -61,7 +61,7 @@ async function act(p, pos, action) {
+   const out = await res; if (!out.ok) throw new Error(`${action.type} refused: ${out.why}`); return out;
+ }
+ const WEST = Math.PI / 2;
+-const R11 = [4 - 0.17 - 18, 7.4 - 9], R13 = [4 - 0.17 - 25, 7.4 - 7];
++const W13 = [4 - 0.17 - 24.2, 7.4 - 7.9];
+ 
+ const AFTER = LABEL === 'after';
+ const NARROW = { width: 918, height: 640 };
+@@ -166,12 +166,10 @@ try {
+     await place(A, -20.3, 0.2, WEST, 0.3); await frames(A, 30); await shot(A, '06-decoy13.png');
+   });
+ 
+-  await act(B, R13, { type: 'count', room: 'decoy13', n: 6 });
+-  await act(A, R11, { type: 'count', room: 'room11', n: 14 });
+-  const revA = ev(A, 'reveal');
+-  await place(A, ...at('catchLeft')); await place(B, ...at('catchRight')); // both in place first: the rules' catch window is short
+-  await Promise.all([act(A, null, { type: 'hold', id: 'catchLeft' }), act(B, null, { type: 'hold', id: 'catchRight' })]);
+-  await revA; await act(A, null, { type: 'release' }).catch(() => {}); await act(B, null, { type: 'release' }).catch(() => {});
++  const revA = ev(A, 'reveal', () => true, 60000);
++  await act(B, W13, { type: 'knock' }); await place(A, ...at('hooks'));
++  for (let i = 0; i < 4; i++) { const n = (await ev(B, 'knocks')).event.n; await act(A, null, { type: 'hook', n }); }
++  await revA;
+   for (const p of [A, B]) await p.page.waitForFunction(() => !window.__r13.night.revealing, null, { timeout: 15000 });
+ 
+   // ---- 6. the real 13 furnished ----
+diff --git a/scripts/e2e-helpers.mjs b/scripts/e2e-helpers.mjs
+index 663726c..05864a9 100644
+--- a/scripts/e2e-helpers.mjs
++++ b/scripts/e2e-helpers.mjs
+@@ -1,6 +1,6 @@
+ // Shared Playwright helpers. No fixed sleeps: waits are on game conditions or rendered frames.
+ import { spawn } from 'node:child_process';
+-export const CHROME = '/Users/mini/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
++export const CHROME = process.env.CHROME || '/Users/mini/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+ export const ARGS = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--no-sandbox', '--enable-unsafe-swiftshader'];
+ export async function startServer(port, env = {}) {
+   const srv = spawn('node', ['server/server.mjs'], { env: { ...process.env, PORT: String(port), ...env }, stdio: ['ignore', 'pipe', 'pipe'] });
+diff --git a/scripts/e2e-lose.mjs b/scripts/e2e-lose.mjs
+index e13b0ae..200c9a2 100644
+--- a/scripts/e2e-lose.mjs
++++ b/scripts/e2e-lose.mjs
+@@ -1,7 +1,7 @@
+ import { chromium } from 'playwright';
+ import { spawn } from 'node:child_process';
+ const PORT = 8898;
+-const CHROME = '/Users/mini/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
++const CHROME = process.env.CHROME || '/Users/mini/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+ const srv = spawn('node', ['server/server.mjs'], { env: { ...process.env, PORT: String(PORT), ROUND_SECONDS: '4' }, stdio: 'ignore' });
+ const wait = ms => new Promise(r => setTimeout(r, ms));
+ await wait(1000);
+diff --git a/scripts/e2e-motel.mjs b/scripts/e2e-motel.mjs
+index a6e541c..dbf9d51 100644
+--- a/scripts/e2e-motel.mjs
++++ b/scripts/e2e-motel.mjs
+@@ -15,7 +15,7 @@ const PORT = Number(arg('port', MODE === 'before' ? 8932 : 8931));
+ const OUT = path.resolve(arg('out', 'shots/motel'));
+ fs.mkdirSync(OUT, { recursive: true });
+ const BASE = `http://127.0.0.1:${PORT}`;
+-const CHROME = '/Users/mini/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
++const CHROME = process.env.CHROME || '/Users/mini/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+ 
+ const fails = [], errors = [];
+ const ok = (c, l, extra = '') => { console.log((c ? 'PASS ' : 'FAIL ') + l + (extra ? '  ' + extra : '')); if (!c) fails.push(l); };
+diff --git a/scripts/e2e-night-polish.mjs b/scripts/e2e-night-polish.mjs
+index ee8283d..0376a0d 100644
+--- a/scripts/e2e-night-polish.mjs
++++ b/scripts/e2e-night-polish.mjs
+@@ -32,7 +32,7 @@ const srv = spawn('node', ['server/server.mjs'], { cwd: ROOT, env: { ...process.
+ let srvLog = ''; srv.stderr.on('data', (d) => { srvLog += d; });
+ await new Promise((res, rej) => { srv.stdout.on('data', (d) => { srvLog += d; if (/server on/.test(String(d))) res(); }); srv.on('exit', (c) => rej(new Error('server exited ' + c + '\n' + srvLog))); });
+ 
+-const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--no-sandbox', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
++const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--mute-audio', '--no-sandbox', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+ const parse = (f) => { try { return JSON.parse(typeof f.payload === 'string' ? f.payload : f.payload.toString()); } catch { return null; } };
+ const frame = (p, pred, timeout = 15000) => { const w = p.ws.waitForEvent('framereceived', { predicate: (f) => { const m = parse(f); return !!m && pred(m); }, timeout }).then(parse); w.catch(() => {}); return w; };
+ const frames = (p, n) => p.page.evaluate((n) => new Promise((r) => { let k = 0; const f = () => (++k >= n ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); }), n);
+@@ -64,7 +64,7 @@ async function act(p, pos, action) {
+   const out = await res; if (!out.ok) throw new Error(`${action.type} refused: ${out.why}`); return out;
+ }
+ const WEST = Math.PI / 2;
+-const R11 = [4 - 0.17 - 18, 7.4 - 9], R13 = [4 - 0.17 - 25, 7.4 - 7];
++const R11 = [4 - 0.17 - 18, 7.4 - 9], R13 = [4 - 0.17 - 25, 7.4 - 7], W13 = [4 - 0.17 - 24.2, 7.4 - 7.9]; // the false wall of 13
+ 
+ try {
+   const A = await player('Alice'), B = await player('Bob');
+@@ -153,52 +153,23 @@ try {
+   await act(A, at('key11'), { type: 'take', id: 'key11' }); await act(B, at('thaw'), { type: 'feed' });
+   await act(A, [D.room11.x, D.room11.z + 0.8], { type: 'useDoor', id: 'room11' });
+ 
+-  // ---- 4. spoiler prompts: no count before 13 is open, no catches before "short", "Pace out the room" ----
++  // ---- 4. spoiler prompts: the hooks give nothing away before somebody has knocked ----
+   await step('spoilers', async () => {
+-    await place(A, ...R11, WEST); await frames(A, 20);
+-    const pre = await text(A, '#prompt-text'); const preVis = await visible(A, '#prompt');
+-    ok(!(preVis && /count|pace|square/i.test(pre)), 'no count prompt in 11 before 13 is open', preVis ? pre : '(none)');
+     await act(A, [D.room13.x, D.room13.z + 0.8], { type: 'useDoor', id: 'room13' });
+-    await place(A, ...at('catchLeft'), WEST, 0.1); await frames(A, 20);
+-    const cl = await text(A, '#prompt-text'); const clVis = await visible(A, '#prompt');
+-    ok(!(clVis && /catch/i.test(cl)), 'no catch prompt before 13 is known short', clVis ? cl : '(none)');
+-    await shot(A, '04-catch-hidden-before-short.png');
+-    await place(B, ...R13, WEST); await frames(B, 20);
+-    const cp = await text(B, '#prompt-text');
+-    ok(cp.trim() === 'Pace out the room', 'count prompt reads "Pace out the room"', cp);
+-    await shot(B, '05-pace-out-prompt.png');
++    await place(A, ...at('hooks'), WEST, 0.05); await frames(A, 20); await shot(A, '04-coat-hooks.png');
++    ok((await text(A, '#prompt-text')).trim() === 'Pull a coat hook, 1 to 4', 'the coat hooks have a prompt', await text(A, '#prompt-text'));
++    const loose = ev(A, 'hook', (e) => e.held === false); await A.page.keyboard.press('Digit2'); await loose; ok(true, 'a hook springs back before anybody has knocked');
++    await place(B, D.room13.x + 1.3, D.room13.z + 0.6, 0, 0.02); await frames(B, 20); ok(/fire plan/i.test(await text(B, '#prompt-text')), 'fire plan prompt', await text(B, '#prompt-text'));
++    await B.page.keyboard.press('KeyE'); await B.page.waitForSelector('#night-doc:not(.hidden) canvas'); await shot(B, '05-fire-plan.png'); await B.page.keyboard.press('Escape');
+   });
+ 
+-  // ---- 5. count: B types "6" + Enter, then "06"; A types 14 last, which gives "short" ----
+-  await step('count', async () => {
+-    const pad = async () => { await place(B, ...R13, WEST); await B.page.waitForFunction(() => document.querySelector('#prompt:not(.hidden)')); await B.page.keyboard.press('KeyE'); await B.page.waitForSelector('#code-modal:not(.hidden)'); };
+-    await pad();
+-    const c1 = ev(B, 'count', (e) => e.room === 'decoy13', 4000);
+-    await B.page.keyboard.press('6'); await frames(B, 10); await shot(B, '06-count-6-typed.png');
+-    await B.page.keyboard.press('Enter');
+-    const g1 = await c1.catch(() => null);
+-    ok(g1?.event?.n === 6, '"6" + Enter submits a count of 6', g1 ? `n=${g1.event.n}` : 'nothing sent');
+-    if (!g1) { await B.page.keyboard.press('Escape'); await B.page.waitForSelector('#code-modal.hidden', { state: 'attached' }); }
+-    await pad();
+-    const c2 = ev(B, 'count', (e) => e.room === 'decoy13', 4000);
+-    await B.page.keyboard.press('0'); await B.page.keyboard.press('6');
+-    const g2 = await c2.catch(() => null);
+-    ok(g2?.event?.n === 6, '"06" submits the same count of 6', g2 ? `n=${g2.event.n}` : 'nothing sent');
+-    await frames(B, 5);
+-    ok(await B.page.$eval('#code-modal', (e) => e.classList.contains('hidden')), 'count pad closes after the count');
+-    await B.page.keyboard.press('Enter'); await frames(B, 3);
+-    ok(await B.page.evaluate(() => document.activeElement?.id !== 'chat-input'), 'Enter right after a number pad closes does not focus the chat box');
+-    if (!g2) { await B.page.keyboard.press('Escape'); await act(B, R13, { type: 'count', room: 'decoy13', n: 6 }); }
+-    await place(A, ...R11, WEST); await A.page.waitForFunction(() => document.querySelector('#prompt:not(.hidden)'));
+-    await A.page.keyboard.press('KeyE'); await A.page.waitForSelector('#code-modal:not(.hidden)');
+-    ok(/DOOR TO FAR WALL/.test(await text(A, '#code-title')), 'count pad says which way to pace', await text(A, '#code-title')); await shot(A, '06a-count-pad.png');
+-    await A.page.keyboard.press('1'); await A.page.keyboard.press('3');
+-    for (const p of [A, B]) ok(await p.page.waitForFunction(() => /Those two do not add up\. Pace it again, from the door to the far wall\./.test(document.querySelector('#log').textContent), null, { timeout: 4000 }).then(() => true, () => false), `${p.name}: a wrong pair says to pace it again`);
+-    await frames(A, 10); await shot(A, '06b-wrong-count.png');
+-    await A.page.waitForSelector('#code-modal.hidden', { state: 'attached' }); await A.page.keyboard.press('KeyE'); await A.page.waitForSelector('#code-modal:not(.hidden)');
+-    const short = ev(A, 'clue', (e) => e.id === 'short'); await A.page.keyboard.press('1'); await A.page.keyboard.press('4'); await short;
+-    await frames(B, 10);
+-    ok(!(await visible(B, '#prompt')) || !/pace|count/i.test(await text(B, '#prompt-text')), 'count prompt gone once "short" is found');
++  // ---- 5. any wall can be knocked on; only the false one answers ----
++  await step('knock', async () => {
++    await place(B, 4 - 0.17 - 27, 7.4 - 6.4, -WEST, 0.1); await B.page.waitForFunction(() => /Knock on the wall/.test(document.querySelector('#prompt:not(.hidden)')?.textContent || ''));
++    const solid = ev(B, 'knock'); await B.page.keyboard.press('KeyE'); ok((await solid).event.sounds === 'solid', 'an outside wall is brick');
++    ok(!(await B.page.evaluate(() => window.__r13.night.state.clues.short)), 'brick proves nothing');
++    await place(B, ...W13, 0, 0.02); await frames(B, 20); const short = ev(A, 'clue', (e) => e.id === 'short'), said = ev(A, 'line', (e) => /coat hooks in eleven/.test(e.say || e.text || '')); await B.page.keyboard.press('KeyE'); await short; await said; ok(true, 'the false wall knocks back, and Voss speaks through it');
++    await frames(B, 10); await shot(B, '06-knocked-back.png');
+   });
+ 
+   // ---- 5b. Rooms 10 and 12 are dead doors: press E and hear locked, not Bad id ----
+@@ -219,33 +190,23 @@ try {
+     }
+   });
+ 
+-  // ---- 5c. both catches held but one late: says let go and count together ----
+-  await step('late-catches', async () => {
+-    await place(A, ...at('catchLeft'), WEST, 0.1); await place(B, ...at('catchRight'), WEST, 0.1);
+-    await A.page.waitForFunction(() => /catch/i.test(document.querySelector('#prompt-text').textContent));
+-    await A.page.keyboard.down('KeyE'); await ev(B, 'hold', (e) => e.id === 'catchLeft' && e.by === A.id);
+-    const advP = frame(A, (m) => m.t === 'night_test_advanced');
+-    await A.page.evaluate(() => window.__sock.send(JSON.stringify({ t: 'night_test_advance', seconds: 2.3 })));
+-    await advP;
+-    const lateP = ev(B, 'line', (e) => /out of step/i.test(e.say || e.text || e.textLine || ''));
+-    await B.page.keyboard.down('KeyE'); const late = await lateP;
+-    ok(/Let go.*Count together/i.test(late.event.say || late.event.text || ''), 'both catches held late: says let go and count together', late.event.say || late.event.text);
+-    ok(!(await A.page.evaluate(() => window.__r13.night.state.doors.wardrobe)), 'late catches do not open the wardrobe');
+-    await frames(A, 8); await shot(A, '06c-late-catches.png');
+-    const relA = ev(B, 'release', (e) => e.by === A.id), relB = ev(A, 'release', (e) => e.by === B.id);
+-    await A.page.keyboard.up('KeyE'); await B.page.keyboard.up('KeyE'); await Promise.all([relA, relB]);
++  // ---- 5c. a wrong hook drops them all ----
++  const heard = async () => (await ev(B, 'knocks', () => true, 15000)).event.n;
++  await step('wrong-hook', async () => {
++    await place(A, ...at('hooks'), WEST, 0.05); await place(B, ...W13, 0, 0.02);
++    let deaf = true; const leak = ev(A, 'knocks', () => true, 9000).then(() => (deaf = false), () => {});
++    const n = await heard(); await frames(B, 12); await shot(B, '06b-picture-jumps.png'); await leak; ok(deaf, 'the player in 11 never hears the count');
++    const up = ev(B, 'hooksUp', (e) => !e.slipped); await A.page.keyboard.press('Digit' + ((n % 4) + 1)); await up; ok(!(await A.page.evaluate(() => window.__r13.night.state.doors.wardrobe)), 'a wrong hook drops them all'); await frames(A, 8); await shot(A, '06c-wrong-hook.png');
+   });
+ 
+-  // ---- 6. reveal: catches appear, both clients hide bodies + HUD, first Voss line lands ----
++  // ---- 6. reveal: four hooks as called, both clients hide bodies + HUD, first Voss line lands ----
+   await step('reveal', async () => {
+-    await place(A, ...at('catchLeft'), WEST, 0.1); await place(B, ...at('catchRight'), WEST, 0.1);
+-    ok(/catch/i.test(await text(A, '#prompt-text')), 'catch prompt appears once "short" is found', await text(A, '#prompt-text'));
+-    const revA = ev(A, 'reveal'), revB = ev(B, 'reveal');
+-    await A.page.keyboard.down('KeyE'); await ev(B, 'hold', (e) => e.id === 'catchLeft');
+-    await B.page.keyboard.down('KeyE'); await Promise.all([revA, revB]);
++    await place(A, ...at('hooks'), WEST, 0.05); await place(B, ...W13, 0, 0.02);
++    const revA = ev(A, 'reveal', () => true, 60000), revB = ev(B, 'reveal', () => true, 60000);
++    for (let i = 0; i < 4; i++) { const n = await heard(); if (i === 3) await shot(A, '06d-three-hooks-down.png'); await A.page.keyboard.press('Digit' + n); }
++    await Promise.all([revA, revB]);
+     for (const p of [A, B]) await p.page.waitForFunction(() => window.__r13.night.revealing);
+-    await frames(A, 15); await shot(A, '06d-reveal-start-A.png');
+-    await A.page.keyboard.up('KeyE'); await B.page.keyboard.up('KeyE');
++    await frames(A, 15); await shot(A, '06e-reveal-start-A.png');
+     await A.page.waitForFunction(() => window.__r13.night.camera.fov < 48, null, { timeout: 8000 });
+     for (const p of [A, B]) {
+       const rv = await p.page.evaluate(() => window.__r13.revealView ?? null);
+@@ -253,7 +214,7 @@ try {
+       ok(!!rv && rv.local === false && rv.remotes.every((v) => v === false), `${p.name}: player models hidden during the reveal`, JSON.stringify(rv));
+       ok(hud.length === 0, `${p.name}: HUD hidden during the reveal`, hud.join(','));
+       const sub = await p.page.$eval('#subtitle', (e) => (e.classList.contains('hidden') ? '' : e.textContent));
+-      ok(!/It moves|Something gives/.test(sub), `${p.name}: no stale catch line over the reveal`, sub || '(no subtitle)');
++      ok(!/It moves|Something gives/.test(sub), `${p.name}: no stale line over the reveal`, sub || '(no subtitle)');
+       ok(!(await visible(p, '.lock-hint')) || rv?.lockHint, `${p.name}: lock hint hidden during the reveal`);
+     }
+     await shot(A, '07-reveal-mid-A.png'); await shot(B, '07-reveal-mid-B.png');
+diff --git a/scripts/e2e-night.mjs b/scripts/e2e-night.mjs
+index 4ecf2df..bf0e5fa 100644
+--- a/scripts/e2e-night.mjs
++++ b/scripts/e2e-night.mjs
+@@ -21,7 +21,7 @@ const OUT = path.resolve(arg('out', 'shots/night'));
+ const REAL = arg('server', 'harness') === 'real';
+ fs.mkdirSync(OUT, { recursive: true });
+ const BASE = `http://127.0.0.1:${PORT}`;
+-const CHROME = '/Users/mini/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
++const CHROME = process.env.CHROME || '/Users/mini/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+ const fails = [], errors = [];
+ const ok = (c, l, extra = '') => { console.log((c ? 'PASS ' : 'FAIL ') + l + (extra ? '  ' + extra : '')); if (!c) fails.push(l); };
+ 
+@@ -30,7 +30,7 @@ const srv = spawn('node', cmd, { cwd: ROOT, env: { ...process.env, PORT: String(
+ let srvLog = ''; srv.stderr.on('data', (d) => { srvLog += d; });
+ await new Promise((res, rej) => { srv.stdout.on('data', (d) => { srvLog += d; if (/server on|night-harness\] on/.test(String(d))) res(); }); srv.on('exit', (c) => rej(new Error('server exited ' + c + '\n' + srvLog))); });
+ 
+-const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--no-sandbox', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
++const browser = await chromium.launch({ executablePath: CHROME, headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--mute-audio', '--no-sandbox', '--enable-unsafe-swiftshader', '--autoplay-policy=no-user-gesture-required'] });
+ const parse = (f) => { try { return JSON.parse(typeof f.payload === 'string' ? f.payload : f.payload.toString()); } catch { return null; } };
+ const frame = (p, pred, timeout = 15000) => p.ws.waitForEvent('framereceived', { predicate: (f) => { const m = parse(f); return !!m && pred(m); }, timeout }).then(parse);
+ const sent = (p, pred, timeout = 8000) => p.ws.waitForEvent('framesent', { predicate: (f) => { const m = parse(f); return !!m && pred(m); }, timeout }).then(parse);
+@@ -179,7 +179,7 @@ try {
+   await shot(A, '05-housekeeping.png');
+   if (MODE === 'after') { await A.page.keyboard.press('Escape'); await A.page.waitForSelector('#night-doc.hidden', { state: 'attached' }); }
+ 
+-  // ---- 4. fast-forward through the rules to the two catches ----
++  // ---- 4. fast-forward through the rules to the coat hooks ----
+   if (MODE === 'after') {
+     if (!REAL) {
+       const ff = (as, action, pos) => ({ as, action, pos: pos ? { x: pos[0], z: pos[1] } : undefined });
+@@ -190,7 +190,6 @@ try {
+         ff('Alice', { type: 'take', id: 'key11' }, at('key11')), ff('Bob', { type: 'feed' }, at('thaw')),
+         ff('Alice', { type: 'show', npc: 'dolores', clue: 'log' }, at('dolores')),
+         ff('Alice', { type: 'useDoor', id: 'room11' }, at('key11')), ff('Alice', { type: 'useDoor', id: 'room13' }, at('key11')),
+-        ff('Alice', { type: 'count', room: 'room11', n: 14 }, [4 - 18, 7.4 - 9]),
+       ];
+       const r13 = nightEv(A, 'door', (e) => e.id === 'room13');
+       await A.page.evaluate((p) => window.__nightDebug(p), ffPlay); await r13;
+@@ -203,16 +202,12 @@ try {
+       await ffAct(A, at('dolores'), { type: 'show', npc: 'dolores', clue: 'log' });
+       await ffAct(A, [D.room11.x, D.room11.z + 0.8], { type: 'useDoor', id: 'room11' });
+       await ffAct(A, [D.room13.x, D.room13.z + 0.8], { type: 'useDoor', id: 'room13' });
+-      await ffAct(A, [4 - 0.17 - 18, 7.4 - 9], { type: 'count', room: 'room11', n: 14 });
+     }
+-    // B counts Room 13 for real through the keypad
+-    await place(B, 4 - 0.17 - 25, 7.4 - 7, WEST);
+-    await B.page.waitForFunction(() => document.querySelector('#prompt-text').textContent.includes('Pace out the room'));
+-    await B.page.keyboard.press('KeyE'); await B.page.waitForSelector('#code-modal:not(.hidden)');
+-    const short = nightEv(B, 'clue', (e) => e.id === 'short');
+-    await B.page.keyboard.press('0'); await B.page.keyboard.press('6'); await short;
+-    ok(true, 'B counts 6 in 13 via keypad; with A\'s 14 the rules give "short"');
+-    await B.page.waitForFunction(() => document.querySelector('#obj-list').textContent.includes('Two catches'));
++    // B knocks on the false wall of 13 with the keyboard
++    await place(B, 4 - 0.17 - 24.2, 7.4 - 7.9, 0, 0.02);
++    await B.page.waitForFunction(() => document.querySelector('#prompt-text').textContent.includes('Knock on the wall'));
++    const short = nightEv(B, 'clue', (e) => e.id === 'short'); await B.page.keyboard.press('KeyE'); await short; ok(true, 'the false wall of 13 knocks back');
++    await B.page.waitForFunction(() => document.querySelector('#obj-list').textContent.includes('behind that wall'));
+   }
+ 
+   // ---- 5. camera + occluders in Room 11 (tight room, thin walls) ----
+@@ -223,18 +218,16 @@ try {
+   if (MODE === 'after') ok(camA.occ > 20, 'motel occluders registered with the world', String(camA.occ));
+   await shot(A, '06-room11-camera.png');
+ 
+-  // ---- 6. the reveal: two catches, one moment ----
++  // ---- 6. the reveal: four hooks, called through the wall ----
+   if (MODE === 'after') {
+-    await place(A, ...at('catchLeft'), WEST, 0.1); await place(B, ...at('catchRight'), WEST, 0.1);
+-    ok((await A.page.textContent('#prompt-text')).includes('catch'), 'A prompt: hold the catch in 11', await A.page.textContent('#prompt-text'));
+     const revA = nightEv(A, 'reveal'), revB = nightEv(B, 'reveal');
+-    await A.page.keyboard.down('KeyE'); await nightEv(B, 'hold', (e) => e.id === 'catchLeft');
+-    await B.page.keyboard.down('KeyE');
++    await place(B, 4 - 0.17 - 24.2, 7.4 - 7.9, 0, 0.02); await place(A, ...at('hooks'), WEST, 0.05);
++    ok((await A.page.textContent('#prompt-text')).includes('oat hook'), 'A prompt: the coat hooks in 11', await A.page.textContent('#prompt-text'));
++    for (let i = 0; i < 4; i++) { const n = nEvents(await nightEv(B, 'knocks')).find((e) => e.type === 'knocks').n; await A.page.keyboard.press('Digit' + n); }
+     await Promise.all([revA, revB]);
+-    ok(true, 'both catches inside the window: reveal broadcast to both');
++    ok(true, 'four hooks as knocked: reveal broadcast to both');
+     await A.page.waitForFunction(() => window.__r13.night.revealing);
+     await B.page.waitForFunction(() => window.__r13.night.revealing);
+-    await A.page.keyboard.up('KeyE'); await B.page.keyboard.up('KeyE');
+     await A.page.waitForFunction(() => window.__r13.night.camera.fov < 48, null, { timeout: 8000 });
+     ok(await A.page.$eval('#prompt', (e) => e.classList.contains('hidden')), 'no [E] prompt during the reveal shot');
+     await shot(A, '07-reveal-mid.png'); await shot(B, '07-reveal-mid-B.png');
+diff --git a/scripts/e2e-resume.mjs b/scripts/e2e-resume.mjs
+index 2b1c623..49b7fe1 100644
+--- a/scripts/e2e-resume.mjs
++++ b/scripts/e2e-resume.mjs
+@@ -46,7 +46,7 @@ function startProxy(listenPort, targetPort) {
+   });
+ }
+ 
+-const CHROME = '/Users/mini/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
++const CHROME = process.env.CHROME || '/Users/mini/Library/Caches/ms-playwright/chromium-1255/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing';
+ const browser = await chromium.launch({ executablePath: CHROME, headless: true,
+   args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--no-sandbox', '--enable-unsafe-swiftshader'] });
+ 
+diff --git a/server/night-audit/README.md b/server/night-audit/README.md
+index 8f8bf00..8437511 100644
+--- a/server/night-audit/README.md
++++ b/server/night-audit/README.md
+@@ -47,16 +47,17 @@ Client → server: `{ t: 'night_action', rid?: int, action: { type, ...fields }
+ 
+ | type | fields |
+ |---|---|
+-| hold | id: lid, catchLeft, catchRight, grate, crankA, crankB |
++| hold | id: lid, grate, crankA, crankB |
+ | release, playTape, endTalk, burnLedger | none |
+ | feed | none. Flips the change-over by the breaker between corridor lights and ice room; it stays where it is left |
+ | switch | n: integer 1-4 |
+ | talk | npc: dolores, voss |
+-| read | id: register, keyrack, housekeeping, wall |
++| read | id: register, keyrack, housekeeping, wall, plan |
+ | show | npc: dolores, voss; clue: tape, register, keyrack, log, wall, voss, short, empty13 |
+ | take | id: key11 |
+ | useDoor | id: front, office-corridor, room11, room13, wardrobe, laundry, hatch13, hatchLaundry, grate (gate refused: no host geometry); must be within 2.6 m of the door |
+-| count | room: room11, decoy13; n: integer 0-999 |
++| knock | none: the server works out the wall from where the seat stands |
++| hook | n: 1-4 |
+ | safe | code: string of 3 digits |
+ | vote | seat: voss, dolores, nobody |
+ 
+@@ -73,7 +74,7 @@ Server → client:
+ Role cards come from `story.cards` (auditor, regular, witness, handyman), never re-typed. Card j goes to player j % n in
+ that order, so 2, 3 and 4 players hold 2/2, 2/1/1 and 1/1/1/1 cards, and no card holds a puzzle answer. The breaker order is new every game: the chart goes as a private `document` (id `chart`) to whoever holds the lid, the tape beside the switches is public as `night.breaker`. Each seat's cards go only in its own `started`/`welcome`. Classic rooms keep `ROLES` in `server.mjs`.
+ 
+-The two wardrobe catches open when pulled by two seats within `TUNE.catchWindow` (2 s, upstream @8d6869d).
++Voss knocks one number every `TUNE.knockEvery` s, sent only to seats standing in the decoy 13. Four hooks in the knocked order open the wardrobe; a wrong one, or `TUNE.hookHold` s without a pull, drops them all and changes the order.
+ 
+ Cut off in Night Audit rooms: `breaker_hold`, `flip`, `code`, plain `interact` (answering/drawer/safe/breaker) and the
+ classic front-door win. `interact door:<id>` becomes a located `useDoor`; `interact door` becomes `useDoor front` (chained).
+@@ -92,6 +93,6 @@ for tests only; it is refused otherwise.
+     node server/night-audit/geometry.test.mjs   # spots vs real colliders (geometry.json)
+     node server/night-audit/chat.test.mjs       # promptFor-only model input, leak/repeat rejection, scripted stages, say text
+     node server/night-audit/ws.test.mjs         # real server.mjs over sockets on 8933/8934
+-    node server/night-audit/ws-story.test.mjs   # real sockets on 8935 + stub model: chat pre/post reveal, register, housekeeping, catch timing, ending
++    node server/night-audit/ws-story.test.mjs   # real sockets on 8935 + stub model: chat pre/post reveal, register, housekeeping, knocks and hooks, ending
+     node server/night-audit/ws-roles.test.mjs   # real sockets on 8937/8938: private balanced cards for 2/3/4, resume, classic deal unchanged
+     node scripts/night-audit-geom.mjs           # regenerate geometry.json after world/area changes
+diff --git a/server/night-audit/adapter.mjs b/server/night-audit/adapter.mjs
+index fb26430..d823a46 100644
+--- a/server/night-audit/adapter.mjs
++++ b/server/night-audit/adapter.mjs
+@@ -20,18 +20,19 @@ const DOOR_IDS = ['front', 'office-corridor', 'room10', 'room11', 'room12', 'roo
+ const CLUES = ['tape', 'register', 'keyrack', 'log', 'wall', 'voss', 'short', 'empty13'];
+ // type -> { field: validator }. Exactly these fields, nothing else.
+ export const ACTIONS = {
+-  hold: { id: oneOf('lid', 'catchLeft', 'catchRight', 'grate', 'crankA', 'crankB') },
++  hold: { id: oneOf('lid', 'grate', 'crankA', 'crankB') },
+   release: {},
+   feed: {},
+   switch: { n: int(1, 4) },
+   playTape: {},
+   talk: { npc: oneOf('dolores', 'voss') },
+   endTalk: {},
+-  read: { id: oneOf('register', 'keyrack', 'housekeeping', 'wall') },
++  read: { id: oneOf('register', 'keyrack', 'housekeeping', 'wall', 'plan') },
+   show: { npc: oneOf('dolores', 'voss'), clue: oneOf(...CLUES) },
+   take: { id: oneOf('key11') },
+   useDoor: { id: oneOf(...DOOR_IDS) },
+-  count: { room: oneOf('room11', 'decoy13'), n: int(0, 999) },
++  knock: {},
++  hook: { n: int(1, 4) },
+   safe: { code: (v) => typeof v === 'string' && /^\d{3}$/.test(v) },
+   burnLedger: {},
+   vote: { seat: oneOf('voss', 'dolores', 'nobody') },
+@@ -99,14 +100,15 @@ function voice(na, e) {
+   return { ...e, say };
+ }
+ 
+-// Split rule events into public ones and per-recipient ones. 'document' carries the books: recipient only.
++// Split rule events into public ones and per-recipient ones: anything whose `to` is a seat (the books, Voss's knocks) goes to that seat only.
+ function route(na, events) {
+   const out = { public: [], private: [] };
+   for (const e of events) {
+     if (e.type === 'document') {
+       (na.docs[e.to] ||= {})[e.id] = e;
+       out.private.push({ to: e.to, event: e });
+-    } else out.public.push(voice(na, e));
++    } else if (na.s.players.includes(e.to)) out.private.push({ to: e.to, event: voice(na, e) });
++    else out.public.push(voice(na, e));
+   }
+   return out;
+ }
+@@ -125,7 +127,8 @@ export function naAct(na, pid, raw, { now, pos }) {
+   return { ok: r.ok, why: r.why, type: a.type, ...route(na, r.events) };
+ }
+ 
+-export function naTick(na, now) { return route(na, tick(na.s, now).events); }
++/** everyone: { [pid]: { x, z } }, where each seat stands on the server. */
++export function naTick(na, now, everyone = {}) { return route(na, tick(na.s, now, everyone).events); }
+ 
+ /** Hands off and conversation over once a seat walks out of range. */
+ export function naRange(na, pid, pos, now) {
+diff --git a/server/night-audit/adapter.test.mjs b/server/night-audit/adapter.test.mjs
+index 1d88472..d374250 100644
+--- a/server/night-audit/adapter.test.mjs
++++ b/server/night-audit/adapter.test.mjs
+@@ -9,12 +9,16 @@ const at = (id) => ({ x: SPOTS[id].x, z: SPOTS[id].z });
+ test('allowlist: unknown types, prototype keys, extra fields and wrong types are refused', () => {
+   for (const bad of [null, 1, 'hold', [], {}, { type: 'constructor' }, { type: '__proto__' }, { type: 'toString' }, { type: 'hold' }, { type: 'hold', id: 'lid', pos: { x: 0, z: 0 } },
+     { type: 'hold', id: 'lid', by: 'p2' }, { type: 'switch', n: '3' }, { type: 'switch', n: 5 }, { type: 'switch', n: 2.5 }, { type: 'talk', npc: 'owner' }, { type: 'talk', npc: 'toString' },
+-    { type: 'safe', code: 574 }, { type: 'safe', code: '57' }, { type: 'safe', code: '5744' }, { type: 'count', room: 'room11', n: -1 }, { type: 'useDoor', id: 'door:room11' }, { type: 'vote', seat: 'owner' },
++    { type: 'safe', code: 574 }, { type: 'safe', code: '57' }, { type: 'safe', code: '5744' }, { type: 'hook', n: 5 }, { type: 'hook' }, { type: 'useDoor', id: 'door:room11' }, { type: 'vote', seat: 'owner' },
+     { type: 'show', npc: 'dolores', clue: 'secret' }, { type: 'release', id: 'lid' }])
+     assert.equal(validateAction(bad).ok, false, JSON.stringify(bad));
+   assert.deepEqual(validateAction({ type: 'switch', n: 3 }), { ok: true, action: { type: 'switch', n: 3 } });
+   assert.deepEqual(validateAction({ type: 'safe', code: '574' }).action, { type: 'safe', code: '574' });
+-  assert.equal(Object.keys(ACTIONS).length, 15);
++  assert.equal(Object.keys(ACTIONS).length, 16);
++});
++test('only an event addressed to a seat is private: the change-over switch also has a `to`', () => {
++  const na = createNightAudit(['p1', 'p2'], { now: 0, seed: 7 }); na.s.power = true;
++  const r = naAct(na, 'p1', { type: 'feed' }, { now: 1, pos: at('thaw') }); assert.ok(r.ok, r.why); assert.ok(r.public.some((e) => e.type === 'feed' && e.to === 'ice')); assert.equal(r.private.length, 0);
+ });
+ test('a malformed action never reaches the rules and never throws', () => {
+   const na = createNightAudit(['p1', 'p2'], { now: 0, seed: 3 });
+diff --git a/server/night-audit/build.test.mjs b/server/night-audit/build.test.mjs
+new file mode 100644
+index 0000000..3c11cb3
+--- /dev/null
++++ b/server/night-audit/build.test.mjs
+@@ -0,0 +1,10 @@
++// Builds the whole motel without a browser: a mistake in the 3D code must fail a test, not leave players in empty rooms.
++import assert from 'node:assert/strict';
++const ctx = new Proxy({}, { get: (t, k) => k in t ? t[k] : k === 'measureText' ? () => ({ width: 10 }) : /^create(Linear|Radial)Gradient$/.test(String(k)) ? () => ({ addColorStop() {} }) : k === 'getImageData' || k === 'createImageData' ? (a, b, w, h) => ({ data: new Uint8ClampedArray(4 * (w || a) * (h || b)) }) : () => {}, set: (t, k, v) => { t[k] = v; return true; } });
++globalThis.document = { createElement: () => ({ width: 1, height: 1, style: {}, getContext: () => ctx, addEventListener() {}, removeEventListener() {} }), createElementNS: () => ({ style: {}, addEventListener() {}, removeEventListener() {} }) };
++globalThis.window = globalThis; globalThis.self = globalThis;
++const THREE = await import('three'), { buildMotel } = await import('../../src/areas/motel/build.js'), { dressMotel } = await import('../../src/areas/motel/dress.js');
++const scene = new THREE.Scene(); scene.add(buildMotel().root); const d = dressMotel(scene, { office: false, forecourt: false, sky: false });
++let meshes = 0, bad = 0; scene.traverse((o) => { if (o.isMesh) { meshes++; const p = o.geometry.attributes.position; for (let i = 0; i < p.array.length; i++) if (!Number.isFinite(p.array[i])) { bad++; break; } } });
++assert.ok(meshes > 500, 'only ' + meshes + ' meshes'); assert.equal(bad, 0, 'meshes with broken points');
++d.setHooks([1, 3]); d.knock(3); console.log(`ok  the motel builds: ${meshes} meshes, all finite\n\n1 passed`);
+diff --git a/server/night-audit/chat.mjs b/server/night-audit/chat.mjs
+index add2b90..0b5e247 100644
+--- a/server/night-audit/chat.mjs
++++ b/server/night-audit/chat.mjs
+@@ -12,11 +12,11 @@ const GATED = {
+   signed_the_books: /\bsign(ed)? (the |his |those )?(owner'?s? )?(false |fake |second |other )?(books|ledger)|signed the owner\b/i,
+   wants_it_burned: /\bburn(ed|t|ing)?\b/i,
+   auditor: /\baudit(or|ing)?\b/i,
+-  two_catches: /\bcatch(es)?\b/i,
++  hooks: /\bhooks?\b/i,
+   the_wall: /\bbanked\b/i,
+   takes_food: /\b(food|towels?|tray)\b/i,
+ };
+-const OWN = { dolores: ['takes_food', 'brother', 'signed_the_books', 'wants_it_burned'], voss: ['auditor', 'two_catches', 'brother', 'the_wall'] };
++const OWN = { dolores: ['takes_food', 'brother', 'signed_the_books', 'wants_it_burned'], voss: ['auditor', 'hooks', 'brother', 'the_wall'] };
+ const norm = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+ 
+ export function clean(text) {
+diff --git a/server/night-audit/geometry.test.mjs b/server/night-audit/geometry.test.mjs
+index 0a665a3..478f9c8 100644
+--- a/server/night-audit/geometry.test.mjs
++++ b/server/night-audit/geometry.test.mjs
+@@ -64,7 +64,7 @@ test('rules use the same motel-to-host transform as the host (MOTEL_SHIFT_X 0.17
+   assert.match(ts, /MOTEL_SHIFT_X = 0\.17;/);
+   assert.equal(SPOTS.key11.x, +(4 - 0.17 - 12.9).toFixed(2)); assert.equal(SPOTS.car.z, +(7.4 - 23).toFixed(2));
+ });
+-const MOTEL = { key11: 'ice', housekeeping: 'corridor', voss: 'room13', wall: 'room13', catchLeft: 'room11', catchRight: 'decoy13', crankA: 'lot', crankB: 'lot', car: 'lot' };
++const MOTEL = { key11: 'ice', housekeeping: 'corridor', voss: 'room13', wall: 'room13', plan: 'corridor', hooks: 'room11', crankA: 'lot', crankB: 'lot', car: 'lot' };
+ test('motel spots land in the right host room (0.17 m shift applied)', () => {
+   for (const [id, area] of Object.entries(MOTEL)) assert.ok(inRect(SPOTS[id].x, SPOTS[id].z, hostRect(area)), `${id} not in ${area}`);
+   assert.ok(Math.abs(SPOTS.grate.z - (7.4 - 13.6)) < 1e-6, 'grate sits on the crawlspace outer wall (z 13.6 motel)');
+diff --git a/server/night-audit/rules.js b/server/night-audit/rules.js
+index 5923afb..f805561 100644
+--- a/server/night-audit/rules.js
++++ b/server/night-audit/rules.js
+@@ -17,19 +17,29 @@ export const SPOTS = {
+   // register and keyrack sit on the guest side of the counter (collider z -2.6..-1.9), where a 0.3 m body can stand.
+   lid: { x: -5.3, z: -2.6, r: 1.9 }, switches: { x: -5.3, z: -2.6, r: 1.9 }, thaw: { x: -5.3, z: -2.6, r: 1.9 }, tape: { x: -1.7, z: -2.8, r: 1.6 }, register: { x: 3.3, z: -1.5, r: 1.6 }, keyrack: { x: 4.55, z: -1.5, r: 2.0 }, dolores: { x: 4.2, z: -1.1, r: 2.2 }, safe: { x: -0.45, z: -2.8, r: 1.6 },
+   key11: { ...H(12.9, 1.5), r: 1.4 }, housekeeping: { ...H(18.4, 4.1), r: 1.4 }, voss: { ...H(23.6, 9.6), r: 2.2 }, wall: { ...H(22.6, 10.6), r: 1.8 },
+-  catchLeft: { ...H(20.6, 9.0), r: 1.4 }, catchRight: { ...H(22.6, 7.6), r: 1.4 }, grate: { ...H(22.4, 13.6), r: 1.5 }, crankA: { ...H(29.2, 22), r: 1.6 }, crankB: { ...H(38.8, 22), r: 1.6 }, car: { ...H(24, 23), r: 3.5 },
++  plan: { ...H(24.2, 5.0), r: 1.1 }, hooks: { ...H(20.7, 7.85), r: 1.3 }, grate: { ...H(22.4, 13.6), r: 1.5 }, crankA: { ...H(29.2, 22), r: 1.6 }, crankB: { ...H(38.8, 22), r: 1.6 }, car: { ...H(24, 23), r: 3.5 },
+ };
+ const inRoom = { room11: [15, 5.4, 21.5, 12.4], decoy13: [21.5, 5.4, 28, 8.4], real13: [21.5, 8.4, 28, 12.4] };
+ const within = (p, [x1, z1, x2, z2]) => { const x = 4 - SHIFT_X - p.x, z = 7.4 - p.z; return x >= x1 && x <= x2 && z >= z1 && z <= z2; };
+ 
++// The wall within arm's reach in 11 or in the 13 you are shown, or null.
++export function wallBy(p) {
++  const room = p && ['room11', 'decoy13'].find((k) => within(p, inRoom[k])); if (!room) return null;
++  const [x1, z1, x2, z2] = inRoom[room], x = 4 - SHIFT_X - p.x, z = 7.4 - p.z, gaps = { west: x - x1, north: z - z1, east: x2 - x, south: z2 - z }, side = Object.keys(gaps).sort((m, n) => gaps[m] - gaps[n])[0];
++  return gaps[side] <= 1.3 ? { room, side } : null;
++}
++
+ // Step 1: a new breaker every game. Which switch feeds what is taped beside the switches (public); what each one draws is on
+ // the chart inside the lid, which only the person holding it open can read. Smallest load first.
+ const LOADS = ['sign', 'office', 'corridor', 'ice room'], AMPS = [5, 10, 15, 20, 30, 40];
+-const SQUARES = { room11: 14, decoy13: 6 };
+-export const TUNE = { tapeSeconds: 14, thawSeconds: 20, catchWindow: 2, crankSeconds: 6, ownerDelay: 25 };
++export const TUNE = { tapeSeconds: 14, thawSeconds: 20, knockEvery: 5, hookHold: 15, crankSeconds: 6, ownerDelay: 25 };
+ 
+ function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+ 
++// Step 7: the order Voss wants the four coat hooks pulled in. A slip and it is a new order, so nobody can write it down.
++function hookOrder(seed, tries) { const r = rng(seed + 7919 * (tries + 1)), a = [1, 2, 3, 4]; for (let i = 3; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
++function dropHooks(s, now) { s.hooks = []; s.secret.tries++; s.secret.knocks = hookOrder(s.secret.seed, s.secret.tries); s.secret.hookAt = null; s.secret.knockAt = now - TUNE.knockEvery + 2.5; }
++
+ export function createGame(players, { now = 0, seed = Math.floor(Math.random() * 1e9) } = {}) {
+   const r = rng(seed), digit = () => 2 + Math.floor(r() * 7), code = [digit(), digit(), digit()];
+   // Step 8: the wall in 13 has what was banked, the office register has what was written down. Each gap is one digit, in thousands.
+@@ -38,8 +48,8 @@ export function createGame(players, { now = 0, seed = Math.floor(Math.random() *
+   const shuffle = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+   const breaker = shuffle(LOADS), draws = shuffle(AMPS), chart = LOADS.map((load, i) => ({ load, amps: draws[i] })), amps = (load) => chart.find((c) => c.load === load).amps;
+   const order = [1, 2, 3, 4].sort((a, b) => amps(breaker[a - 1]) - amps(breaker[b - 1]));
+-  return { breaker, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, counts: {}, catches: {}, crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
+-    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books, chart, order } };
++  return { breaker, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, hooks: [], crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
++    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books, chart, order, seed, tries: 0, knocks: hookOrder(seed, 0), knockAt: null, hookAt: null } };
+ }
+ 
+ const holder = (s, id) => Object.keys(s.holds).filter((p) => s.holds[p] === id);
+@@ -55,23 +65,15 @@ export function act(s, me, a, { now, pos = {} }) {
+   const done = () => ({ ok: true, events });
+ 
+   switch (a.type) {
+-    // Hold a thing with both hands: lid, catchLeft, catchRight, grate, crankA, crankB. One each. The client pins the player until release.
++    // Hold a thing with both hands: lid, grate, crankA, crankB. One each. The client pins the player until release.
+     case 'hold': {
+-      if (!['lid', 'catchLeft', 'catchRight', 'grate', 'crankA', 'crankB'].includes(a.id)) return no('cannot hold that');
++      if (!['lid', 'grate', 'crankA', 'crankB'].includes(a.id)) return no('cannot hold that');
+       if (s.holds[me] && s.holds[me] !== a.id) return no('hands full'); // ROOM13-PATCH: a second hold silently dropped the first (grate stayed open, lid kept its sequence)
+       if (!near(a.id)) return no('too far'); if (other(s, a.id, me)) return no('someone has it');
+       if (a.id === 'grate' && !s.ownerHere) return no('rusted shut');
+       s.holds[me] = a.id; ev('hold', { id: a.id, by: me });
+       if (a.id === 'lid' && !s.power) ev('document', { id: 'chart', to: me, pages: s.secret.chart });
+       if (a.id === 'grate') { s.doors.grate = true; ev('door', { id: 'grate', open: true }); }
+-      if (a.id.startsWith('catch')) {
+-        if (!has(s, 'short')) { ev('line', { text: 'Something gives, then springs back.' }); return done(); }
+-        s.catches[a.id] = { by: me, at: now }; const l = s.catches.catchLeft, q = s.catches.catchRight;
+-        if (l && q && l.by !== q.by && holder(s, 'catchLeft').length && holder(s, 'catchRight').length) {
+-          if (Math.abs(l.at - q.at) <= TUNE.catchWindow) { if (!s.doors.wardrobe) { open('wardrobe'); clue('voss'); ev('reveal'); } }
+-          else ev('line', { text: 'Both catches strain, out of step. Let go, both of you. Count together, on three.' });
+-        } else ev('line', { text: 'It moves. It wants the other one at the same moment.' });
+-      }
+       return done();
+     }
+     case 'release': { const id = s.holds[me]; if (!id) return no('holding nothing'); delete s.holds[me]; ev('release', { id, by: me }); if (id === 'lid' && !s.power) { s.seq = []; } if (id === 'grate' && !holder(s, 'grate').length) { s.doors.grate = false; ev('door', { id: 'grate', open: false }); } return done(); }
+@@ -87,9 +89,9 @@ export function act(s, me, a, { now, pos = {} }) {
+     case 'talk': { if (!near(a.npc)) return no('too far'); if (a.npc === 'voss' && !s.doors.wardrobe) return no('only a voice'); s.talking[me] = a.npc; ev('talk', { npc: a.npc, by: me }); return done(); }
+     case 'endTalk': { delete s.talking[me]; return done(); }
+     case 'read': {
+-      const need = { register: 'register', keyrack: 'keyrack', housekeeping: 'housekeeping', wall: 'wall' }[a.id]; if (!need) return no('nothing to read'); if (!near(need)) return no('too far');
++      const need = { register: 'register', keyrack: 'keyrack', housekeeping: 'housekeeping', wall: 'wall', plan: 'plan' }[a.id]; if (!need) return no('nothing to read'); if (!near(need)) return no('too far');
+       if (a.id === 'register' && !Object.entries(s.talking).some(([q, n]) => n === 'dolores' && q !== me)) { ev('line', { npc: 'dolores', text: 'dolores_guards_register' }); return no('Dolores is watching the book'); }
+-      if (a.id === 'wall' && !s.doors.wardrobe) return no('cannot see it'); if (a.id === 'housekeeping' && s.feed === 'ice') return no('too dark to read');
++      if (a.id === 'wall' && !s.doors.wardrobe) return no('cannot see it'); if (['housekeeping', 'plan'].includes(a.id) && s.feed === 'ice') return no('too dark to read'); if (a.id === 'plan') { ev('document', { id: 'plan', to: me }); return done(); }
+       clue(a.id === 'housekeeping' ? 'log' : a.id); ev('document', { id: a.id, to: me, pages: a.id === 'register' && has(s, 'voss') ? s.secret.books.map(({ day, written }) => ({ day, written })) : a.id === 'wall' ? s.secret.books.map(({ day, banked }) => ({ day, banked })) : undefined }); return done();
+     }
+     // Show a clue to a character. This, not chat, is what moves the story, so the model can never give a door away.
+@@ -112,14 +114,23 @@ export function act(s, me, a, { now, pos = {} }) {
+       if (['laundry', 'hatch13', 'hatchLaundry'].includes(d)) { if (!s.ownerHere) return no('locked'); open(d); return done(); }
+       return no({ 'office-corridor': 'Dolores has the buzzer', front: s.ownerHere ? 'the owner is out there' : 'chained', wardrobe: 'the back is solid', grate: 'it needs holding', gate: 'two cranks' }[d] || 'locked');
+     }
+-    // Step 6: count the carpet, one person in each room.
+-    case 'count': {
+-      if (!p || !inRoom[a.room] || !within(p, inRoom[a.room])) return no('not in that room'); s.counts[a.room] = { by: me, n: a.n }; ev('count', { room: a.room, n: a.n, by: me }); const x = s.counts.room11, y = s.counts.decoy13;
+-      if (x && y && x.by !== y.by && x.n === SQUARES.room11 && y.n === SQUARES.decoy13) clue('short');
+-      else if (x && y && x.by === y.by) ev('line', { text: 'One pair of feet for both rooms. Somebody else has to pace one of them.' });
+-      else if (x && y) ev('line', { text: 'Those two do not add up. Pace it again, from the door to the far wall.' });
++    // Step 6: the fire plan draws 11 and 13 as twins, and one of them stops short. Any wall can be knocked on. One knocks back.
++    case 'knock': {
++      const w = wallBy(p); if (!w) return no('nothing to knock on'); const { room, side } = w;
++      const answers = room === 'decoy13' && side === 'south', hollow = room === 'room11' && side === 'east' && 7.4 - p.z > 8.4;
++      ev('knock', { by: me, room, sounds: answers || hollow ? 'hollow' : 'solid' });
++      if (answers && !s.doors.wardrobe) { if (!has(s, 'short')) { clue('short'); ev('line', { npc: 'voss', text: 'voss_hooks' }); s.secret.knockAt = now - TUNE.knockEvery + 4.5; } else if (now - s.secret.knockAt > 1.5) s.secret.knockAt = now - TUNE.knockEvery + 0.8; }
++      else ev('line', { to: me, text: hollow && !s.doors.wardrobe ? 'Hollow. And somebody on the other side has stopped moving.' : 'Brick, under the paper.' });
+       return done();
+     }
++    // Step 7: Voss knocks a number where only 13 can hear it. Somebody in 11 pulls that coat hook. Then the next one.
++    case 'hook': {
++      if (!near('hooks')) return no('too far'); if (s.doors.wardrobe) return no('open'); if (!Number.isInteger(a.n) || a.n < 1 || a.n > 4) return no('no such hook'); if (s.hooks.includes(a.n)) return no('that one is down');
++      if (!has(s, 'short')) { ev('hook', { n: a.n, by: me, held: false }); ev('line', { to: me, text: 'It gives like a lever, then springs back up.' }); return done(); }
++      if (s.secret.knocks[s.hooks.length] !== a.n) { dropHooks(s, now); ev('hooksUp', { by: me, n: a.n }); return done(); }
++      s.hooks.push(a.n); s.secret.hookAt = now; s.secret.knockAt = now - TUNE.knockEvery + 1.2; s.lastProgress = now; ev('hook', { n: a.n, by: me, held: true });
++      if (s.hooks.length === 4) { open('wardrobe'); clue('voss'); ev('reveal'); } return done();
++    }
+     // Steps 8 and 9
+     case 'safe': {
+       if (!near('safe')) return no('too far'); if (s.ledger) return no('open'); if (String(a.code) !== s.secret.code.join('')) { ev('safeWrong', { by: me }); return done(); }
+@@ -136,10 +147,15 @@ export function act(s, me, a, { now, pos = {} }) {
+   }
+ }
+ 
+-export function tick(s, now) {
++// pos: where everybody stands. Knocks go only to the people in the 13 you are shown, so the others have to be told.
++export function tick(s, now, pos = {}) {
+   const events = [], ev = (type, d = {}) => events.push({ type, ...d }), dt = Math.max(0, now - s.last); s.last = now; if (s.over) return { ok: true, events };
+   if (s.tapeAt !== null && now - s.tapeAt >= TUNE.tapeSeconds) { s.tapeAt = null; if (!s.clues.tape) { s.clues.tape = { by: null, at: now }; s.lastProgress = now; ev('clue', { id: 'tape' }); } } // heard when it ends, not when it starts
+   if (!s.items.key11 && s.feed === 'ice') { const before = s.thaw; s.thaw = Math.min(1, s.thaw + dt / TUNE.thawSeconds); if (before < 1 && s.thaw >= 1) ev('thawed'); }
++  if (has(s, 'short') && !s.doors.wardrobe) {
++    if (s.hooks.length && now - s.secret.hookAt > TUNE.hookHold) { dropHooks(s, now); ev('hooksUp', { slipped: true }); }
++    if (now - (s.secret.knockAt ?? -99) >= TUNE.knockEvery) { const hears = s.players.filter((q) => pos[q] && within(pos[q], inRoom.decoy13)); if (hears.length) { s.secret.knockAt = now; for (const to of hears) ev('knocks', { to, n: s.secret.knocks[s.hooks.length] }); } }
++  }
+   if (s.ownerAt !== null && !s.ownerHere && now >= s.ownerAt) { s.ownerHere = true; s.lastProgress = now; ev('ownerArrives'); }
+   if (!s.doors.gate && s.ownerHere) { const a = holder(s, 'crankA')[0], b = holder(s, 'crankB')[0]; s.crank = a && b && a !== b ? s.crank + dt : Math.max(0, s.crank - dt * 2); if (s.crank >= TUNE.crankSeconds) { s.doors.gate = true; s.lastProgress = now; ev('door', { id: 'gate', open: true }); } }
+   if (now - s.t0 >= MINUTES * 60) { s.over = { won: false, ending: 'owner', found: Object.keys(s.clues), seconds: MINUTES * 60 }; ev('end', s.over); }
+@@ -153,7 +169,7 @@ export function rejoin(s, me) { if (!s.players.includes(me)) s.players.push(me);
+ // One line for the screen. Never the whole list.
+ export function goal(s) {
+   if (s.over) return ''; if (!s.power) return 'Get the lights back'; if (!s.doors['office-corridor']) return 'Prove to Dolores that Voss never left'; if (!s.items.key11) return 'Get the key out of the ice'; if (!s.items.key13) return 'Find out who has been in 13';
+-  if (!s.doors.room13) return 'Open Room 13'; if (!s.clues.short) return 'Rooms 11 and 13 should be twins. Are they?'; if (!s.doors.wardrobe) return 'Two catches, one moment'; if (!s.ledger) return 'What he wrote down against what he banked'; if (!s.ownerHere) return 'Decide about the ledger'; if (!s.doors.gate) return 'Get out the back'; return 'Who gets the seat';
++  if (!s.doors.room13) return 'Open Room 13'; if (!s.clues.short) return 'Rooms 11 and 13 should be twins. Are they?'; if (!s.doors.wardrobe) return 'Somebody is behind that wall. Get it open'; if (!s.ledger) return 'What he wrote down against what he banked'; if (!s.ownerHere) return 'Decide about the ledger'; if (!s.doors.gate) return 'Get out the back'; return 'Who gets the seat';
+ }
+ // After four quiet minutes, a nudge a character or the room can deliver. Null while the team is moving.
+ export function nudge(s, now) { const q = now - s.lastProgress; if (s.over || q < 240) return null; return { goal: goal(s), strength: q > 420 ? 'plain' : 'gentle' }; }
+@@ -162,7 +178,7 @@ export function nudge(s, now) { const q = now - s.lastProgress; if (s.over || q
+ export function npcBrief(s) {
+   const shown = Object.keys(s.shown || {}).filter((k) => k !== 'log').length;
+   const d = !s.doors['office-corridor'] ? { lie: 'left_tuesday', admits: [] } : !s.items.key13 ? { lie: 'pipes_in_the_ice_room', admits: ['someone_is_here'] } : !s.doors.wardrobe ? { lie: 'thirteen_is_storage', admits: ['someone_is_here', 'takes_food'] } : !s.ledger ? { lie: 'no_second_books', admits: ['someone_is_here', 'takes_food', 'brother'] } : { lie: null, admits: ['someone_is_here', 'takes_food', 'brother', 'signed_the_books', 'wants_it_burned'] };
+-  const v = !s.doors['office-corridor'] ? null : !s.clues.short ? { voiceOnly: true, lie: 'held_by_the_owner', admits: [] } : !s.doors.wardrobe ? { voiceOnly: true, lie: null, admits: ['auditor', 'two_catches'] } : { voiceOnly: false, lie: s.ledger ? null : 'dolores_sold_me_out', admits: ['auditor', 'brother', 'the_wall', ...(s.ledger ? ['dolores_protected_me'] : [])] };
++  const v = !s.doors['office-corridor'] ? null : !s.clues.short ? { voiceOnly: true, lie: 'held_by_the_owner', admits: [] } : !s.doors.wardrobe ? { voiceOnly: true, lie: null, admits: ['auditor', 'hooks'] } : { voiceOnly: false, lie: s.ledger ? null : 'dolores_sold_me_out', admits: ['auditor', 'brother', 'the_wall', ...(s.ledger ? ['dolores_protected_me'] : [])] };
+   return { dolores: { ...d, evidenceShown: shown }, voss: v };
+ }
+ export function publicState(s) { const { secret, ...rest } = s; return { ...rest, goal: goal(s) }; } // the code and the books never leave the server
+diff --git a/server/night-audit/rules.test.mjs b/server/night-audit/rules.test.mjs
+index 05230f6..9cd2802 100644
+--- a/server/night-audit/rules.test.mjs
++++ b/server/night-audit/rules.test.mjs
+@@ -4,11 +4,13 @@ import { createGame, act, tick, leave, goal, nudge, npcBrief, publicState, SPOTS
+ import * as story from './story.js';
+ let passed = 0; const test = (n, f) => { f(); passed++; console.log('ok  ' + n); };
+ const at = (id) => ({ x: SPOTS[id].x, z: SPOTS[id].z }), room = { room11: { x: 4 - 18, z: 7.4 - 9 }, decoy13: { x: 4 - 25, z: 7.4 - 7 } };
++const H = (x, z) => ({ x: 4 - 0.17 - x, z: 7.4 - z }), wall13 = H(24.2, 7.9); // motel to host, and the false wall of 13
+ 
+ function table(n, seed = 7) {
+   const P = Array.from({ length: n }, (_, i) => 'p' + (i + 1)), w = { now: 0, pos: Object.fromEntries(P.map((p) => [p, { x: 0, z: 3 }])), s: null, log: [] }; w.s = createGame(P, { now: 0, seed });
+   w.go = (p, spot) => { w.pos[p] = typeof spot === 'string' ? at(spot) : spot; }; w.do = (p, a) => { const r = act(w.s, p, a, w); w.log.push(...r.events); return r; };
+-  w.wait = (sec) => { for (let i = 0; i < sec * 4; i++) { w.now += 0.25; w.log.push(...tick(w.s, w.now).events); } }; w.ok = (p, a) => { const r = w.do(p, a); assert.ok(r.ok, `${p} ${JSON.stringify(a)}: ${JSON.stringify(r.why)}`); return r; }; w.had = (t) => w.log.some((e) => e.type === t); return w;
++  w.wait = (sec) => { const got = []; for (let i = 0; i < sec * 4; i++) { w.now += 0.25; got.push(...tick(w.s, w.now, w.pos).events); } w.log.push(...got); return got; };
++  w.hear = (p) => { for (let i = 0; i < 10; i++) { const k = w.wait(1).find((e) => e.type === 'knocks' && e.to === p); if (k) return k.n; } assert.fail(p + ' hears nothing'); }; w.ok = (p, a) => { const r = w.do(p, a); assert.ok(r.ok, `${p} ${JSON.stringify(a)}: ${JSON.stringify(r.why)}`); return r; }; w.had = (t) => w.log.some((e) => e.type === t); return w;
+ }
+ // what two people can work out: the chart from the lid, the tape from the switches
+ const solve = (chart, tape) => [1, 2, 3, 4].sort((a, b) => chart.find((c) => c.load === tape[a - 1]).amps - chart.find((c) => c.load === tape[b - 1]).amps);
+@@ -17,8 +19,9 @@ const steps = {
+   dolores(w, a = 'p1', b = 'p2') { w.go(a, 'tape'); w.ok(a, { type: 'playTape' }); w.wait(TUNE.tapeSeconds + 1); w.go(a, 'dolores'); w.ok(a, { type: 'talk', npc: 'dolores' }); w.go(b, 'register'); w.ok(b, { type: 'read', id: 'register' }); w.ok(a, { type: 'show', npc: 'dolores', clue: 'tape' }); assert.equal(w.s.doors['office-corridor'], false); w.ok(a, { type: 'show', npc: 'dolores', clue: 'register' }); w.ok(a, { type: 'endTalk' }); },
+   ice(w, a = 'p1', b = 'p2') { w.go(a, 'thaw'); w.ok(a, { type: 'feed' }); w.go(b, 'key11'); w.wait(TUNE.thawSeconds + 1); w.ok(b, { type: 'take', id: 'key11' }); w.ok(a, { type: 'feed' }); },
+   key13(w, a = 'p1', b = 'p2') { w.go(b, 'housekeeping'); w.ok(b, { type: 'read', id: 'housekeeping' }); w.go(a, 'dolores'); w.ok(a, { type: 'show', npc: 'dolores', clue: 'log' }); w.ok(b, { type: 'useDoor', id: 'room11' }); w.ok(a, { type: 'useDoor', id: 'room13' }); },
+-  count(w, a = 'p1', b = 'p2') { w.go(a, room.room11); w.go(b, room.decoy13); w.ok(a, { type: 'count', room: 'room11', n: 14 }); w.ok(b, { type: 'count', room: 'decoy13', n: 6 }); },
+-  reveal(w, a = 'p1', b = 'p2') { w.go(a, 'catchLeft'); w.go(b, 'catchRight'); w.ok(a, { type: 'hold', id: 'catchLeft' }); w.now += 0.5; w.ok(b, { type: 'hold', id: 'catchRight' }); w.ok(a, { type: 'release' }); w.ok(b, { type: 'release' }); },
++  short(w, a = 'p1') { w.go(a, wall13); w.ok(a, { type: 'knock' }); },
++  // one listens in 13, the other pulls in 11: the number only ever comes from the knocks that reach the listener
++  reveal(w, a = 'p1', b = 'p2') { w.go(a, 'hooks'); w.go(b, wall13); for (let i = 0; i < 4; i++) w.ok(a, { type: 'hook', n: w.hear(b) }); },
+   safe(w, a = 'p1', b = 'p2') { w.go(a, 'wall'); const banked = w.ok(a, { type: 'read', id: 'wall' }).events.find((e) => e.type === 'document').pages; const c = w.s.players.find((p) => p !== b && p !== a) || a; w.go(c, 'dolores'); w.ok(c, { type: 'talk', npc: 'dolores' }); w.go(b, 'register'); const written = w.ok(b, { type: 'read', id: 'register' }).events.find((e) => e.type === 'document').pages; const code = banked.map((x, i) => { assert.equal(x.day, written[i].day); return (written[i].written - x.banked) / 1000; }).join(''); w.go(b, 'safe'); w.ok(b, { type: 'safe', code }); assert.equal(w.s.ledger, 'held'); },
+   out(w, a = 'p1', b = 'p2') { w.wait(TUNE.ownerDelay + 1); assert.ok(w.had('ownerArrives')); w.go(a, 'grate'); w.ok(a, { type: 'hold', id: 'grate' }); assert.ok(w.s.doors.grate); w.go(b, { x: SPOTS.grate.x, z: SPOTS.grate.z - 1 }); assert.ok(!w.do(b, { type: 'hold', id: 'grate' }).ok); w.ok(a, { type: 'release' }); w.ok(b, { type: 'hold', id: 'grate' }); w.ok(b, { type: 'release' }); w.go(a, 'crankA'); w.go(b, 'crankB'); w.ok(a, { type: 'hold', id: 'crankA' }); w.ok(b, { type: 'hold', id: 'crankB' }); w.wait(TUNE.crankSeconds + 1); assert.ok(w.s.doors.gate); w.ok(a, { type: 'release' }); w.ok(b, { type: 'release' }); },
+   car(w, seat = 'voss') { for (const p of w.s.players) { w.go(p, 'car'); w.ok(p, { type: 'vote', seat }); } },
+@@ -27,26 +30,33 @@ const upTo = (w, last) => { for (const k of Object.keys(steps)) { steps[k](w); i
+ 
+ for (const n of [2, 3, 4]) test(`${n} players can finish`, () => { const w = upTo(table(n, n * 11), 'car'); assert.equal(w.s.over.won, true); assert.equal(w.s.over.ending, 'voss_held'); assert.equal(w.log.filter((e) => e.type === 'reveal').length, 1); });
+ test('200 seeds: code is always three single digits and always solvable', () => { const seen = new Set(); for (let i = 1; i <= 200; i++) { const w = upTo(table(2, i * 7919), 'safe'); seen.add(w.s.secret.code.join('')); assert.match(w.s.secret.code.join(''), /^[2-8]{3}$/); } assert.ok(seen.size > 100); });
+-test('a wrong count says which way to pace, and one player cannot do both rooms', () => {
+-  const w = upTo(table(2), 'key13'), line = (r) => r.events.find((e) => e.type === 'line')?.text || '';
+-  w.go('p1', room.room11); assert.equal(line(w.do('p1', { type: 'count', room: 'room11', n: 13 })), '');
+-  w.go('p1', room.decoy13); assert.match(line(w.do('p1', { type: 'count', room: 'decoy13', n: 6 })), /^One pair of feet/);
+-  w.go('p2', room.decoy13); assert.match(line(w.do('p2', { type: 'count', room: 'decoy13', n: 6 })), /door to the far wall/); assert.ok(!w.s.clues.short);
+-  w.go('p1', room.room11); assert.equal(line(w.do('p1', { type: 'count', room: 'room11', n: 14 })), ''); assert.ok(w.s.clues.short);
++test('any wall can be knocked on, and only the false one knocks back', () => {
++  const w = upTo(table(2), 'key13'), text = (r) => r.events.filter((e) => e.type === 'line').map((e) => e.text).join();
++  w.go('p1', H(24, 5.9)); assert.match(text(w.do('p1', { type: 'knock' })), /^Brick/); w.go('p1', H(24.7, 6.9)); assert.ok(!w.s.clues.short);
++  w.go('p1', H(20.9, 10)); assert.match(text(w.do('p1', { type: 'knock' })), /^Hollow/); assert.ok(!w.s.clues.short);
++  w.go('p1', H(18, 9)); assert.equal(w.do('p1', { type: 'knock' }).why, 'nothing to knock on');
++  w.go('p1', wall13); assert.equal(text(w.ok('p1', { type: 'knock' })), 'voss_hooks'); assert.ok(w.s.clues.short);
++});
++test('the knocks reach only the people in 13, and the order is never public', () => {
++  const w = upTo(table(3), 'short'); w.go('p1', wall13); w.go('p2', 'hooks'); w.go('p3', H(20, 4)); const got = w.wait(12).filter((e) => e.type === 'knocks');
++  assert.ok(got.length >= 2 && got.every((e) => e.to === 'p1' && e.n === w.s.secret.knocks[0])); assert.ok(!JSON.stringify(publicState(w.s)).includes('knocks'));
++});
++test('a wrong hook or a slow pair drops them all and changes the order; before anybody knocks the hooks do nothing', () => {
++  let w = upTo(table(2), 'key13'); w.go('p1', 'hooks'); w.ok('p1', { type: 'hook', n: 2 }); assert.deepEqual(w.s.hooks, []);
++  w = upTo(table(2), 'short'); w.go('p1', 'hooks'); w.go('p2', wall13); const first = w.hear('p2'), was = [...w.s.secret.knocks]; w.ok('p1', { type: 'hook', n: first }); assert.deepEqual(w.s.hooks, [first]); assert.equal(w.do('p1', { type: 'hook', n: first }).why, 'that one is down');
++  assert.ok(w.do('p1', { type: 'hook', n: w.s.secret.knocks[2] }).events.some((e) => e.type === 'hooksUp')); assert.deepEqual(w.s.hooks, []); assert.notDeepEqual([...w.s.secret.knocks, w.s.secret.tries], [...was, 0]);
++  w.ok('p1', { type: 'hook', n: w.hear('p2') }); assert.ok(w.wait(TUNE.hookHold + 1).some((e) => e.type === 'hooksUp' && e.slipped)); assert.deepEqual(w.s.hooks, []); assert.ok(!w.s.doors.wardrobe);
++  steps.reveal(w); assert.ok(w.s.doors.wardrobe && w.s.clues.voss);
+ });
+ test('one player cannot pass any two-person step', () => {
+   let w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); assert.ok(!w.do('p1', { type: 'switch', n: 3 }).ok);
+   w = upTo(table(2), 'power'); w.go('p1', 'dolores'); w.do('p1', { type: 'talk', npc: 'dolores' }); w.go('p1', 'register'); assert.ok(!w.do('p1', { type: 'read', id: 'register' }).ok);
+   w = upTo(table(2), 'dolores'); w.go('p1', 'key11'); w.wait(60); assert.match(w.do('p1', { type: 'take', id: 'key11' }).why, /^frozen solid/);
+-  w = upTo(table(2), 'key13'); w.go('p1', room.room11); w.do('p1', { type: 'count', room: 'room11', n: 14 }); w.go('p1', room.decoy13); w.do('p1', { type: 'count', room: 'decoy13', n: 6 }); assert.ok(!w.s.clues.short);
+-  w = upTo(table(2), 'count'); w.go('p1', 'catchLeft'); w.do('p1', { type: 'hold', id: 'catchLeft' }); w.do('p1', { type: 'release' }); w.go('p1', 'catchRight'); w.do('p1', { type: 'hold', id: 'catchRight' }); assert.ok(!w.s.doors.wardrobe);
+   w = upTo(table(2), 'safe'); w.wait(30); w.go('p1', 'crankA'); w.ok('p1', { type: 'hold', id: 'crankA' }); w.wait(20); assert.ok(!w.s.doors.gate);
+ });
+-test('catches pulled too far apart do nothing', () => { const w = upTo(table(2), 'count'); w.go('p1', 'catchLeft'); w.go('p2', 'catchRight'); w.do('p1', { type: 'hold', id: 'catchLeft' }); w.now += 3; w.do('p2', { type: 'hold', id: 'catchRight' }); assert.ok(!w.s.doors.wardrobe); });
+-test('late catches both held say let go and count together; one catch still wants the other', () => { const w = upTo(table(2), 'count'); w.go('p1', 'catchLeft'); w.go('p2', 'catchRight'); const one = w.do('p1', { type: 'hold', id: 'catchLeft' }); assert.ok(one.events.some((e) => e.type === 'line' && /wants the other one/.test(e.text))); w.now += 3; const late = w.do('p2', { type: 'hold', id: 'catchRight' }); assert.ok(late.events.some((e) => e.type === 'line' && /Let go.*Count together/.test(e.text))); assert.ok(!late.events.some((e) => e.type === 'reveal')); });
+ test('the tape only counts once it has finished', () => { const w = upTo(table(2), 'power'); w.go('p1', 'tape'); w.ok('p1', { type: 'playTape' }); w.wait(5); assert.ok(!w.s.clues.tape); w.wait(12); assert.ok(w.s.clues.tape); });
+-test('seeing the empty 13 does not kill the first lie, and a dead lie stays dead', () => { const w = upTo(table(2), 'power'); assert.equal(npcBrief(w.s).dolores.lie, 'left_tuesday'); steps.dolores(w); assert.notEqual(npcBrief(w.s).dolores.lie, 'left_tuesday'); const seen = []; for (const k of ['ice', 'key13', 'count', 'reveal', 'safe']) { steps[k](w); seen.push(npcBrief(w.s).dolores.lie); } assert.ok(!seen.includes('left_tuesday')); });
+-test('nobody hears about the brother before the wardrobe opens', () => { const w = table(2); for (const k of ['power', 'dolores', 'ice', 'key13', 'count']) { steps[k](w); assert.ok(!JSON.stringify(npcBrief(w.s)).includes('"brother"')); } steps.reveal(w); assert.ok(npcBrief(w.s).voss.admits.includes('brother')); });
++test('seeing the empty 13 does not kill the first lie, and a dead lie stays dead', () => { const w = upTo(table(2), 'power'); assert.equal(npcBrief(w.s).dolores.lie, 'left_tuesday'); steps.dolores(w); assert.notEqual(npcBrief(w.s).dolores.lie, 'left_tuesday'); const seen = []; for (const k of ['ice', 'key13', 'short', 'reveal', 'safe']) { steps[k](w); seen.push(npcBrief(w.s).dolores.lie); } assert.ok(!seen.includes('left_tuesday')); });
++test('nobody hears about the brother before the wardrobe opens', () => { const w = table(2); for (const k of ['power', 'dolores', 'ice', 'key13', 'short']) { steps[k](w); assert.ok(!JSON.stringify(npcBrief(w.s)).includes('"brother"')); } steps.reveal(w); assert.ok(npcBrief(w.s).voss.admits.includes('brother')); });
+ test('knowing the code is not enough', () => { const w = upTo(table(2), 'power'); w.go('p1', 'safe'); w.do('p1', { type: 'safe', code: w.s.secret.code.join('') }); assert.equal(w.s.ledger, null); });
+ test('clients never receive the code or the books', () => { const t = JSON.stringify(publicState(table(2).s)); assert.ok(!t.includes('secret') && !t.includes('banked')); });
+ test('you cannot act from across the building', () => { const w = table(2); w.go('p1', { x: 5, z: 4 }); assert.equal(w.do('p1', { type: 'hold', id: 'lid' }).why, 'too far'); });
+@@ -63,7 +73,7 @@ test('one feed: it stays where it is left, the ice never refreezes, and the log
+   w.go('p1', 'thaw'); w.ok('p1', { type: 'feed' }); w.go('p1', 'key11'); w.wait(TUNE.thawSeconds); w.ok('p1', { type: 'take', id: 'key11' });
+ });
+ test('a wrong switch trips and resets', () => { const w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); w.go('p2', 'switches'); const [first, , , last] = w.s.secret.order; w.do('p2', { type: 'switch', n: first }); w.do('p2', { type: 'switch', n: last }); assert.ok(w.had('trip')); for (const n of w.s.secret.order) w.do('p2', { type: 'switch', n }); assert.ok(w.s.power); });
+-test('a player leaving with the key passes it on, and the rest can finish', () => { const w = upTo(table(3), 'ice'); assert.equal(w.s.items.key11, 'p2'); leave(w.s, 'p2'); assert.ok(['p1', 'p3'].includes(w.s.items.key11)); for (const k of ['key13', 'count', 'reveal', 'safe', 'out']) steps[k](w, 'p1', 'p3'); steps.car(w, 'nobody'); assert.ok(w.s.over.won); });
++test('a player leaving with the key passes it on, and the rest can finish', () => { const w = upTo(table(3), 'ice'); assert.equal(w.s.items.key11, 'p2'); leave(w.s, 'p2'); assert.ok(['p1', 'p3'].includes(w.s.items.key11)); for (const k of ['key13', 'short', 'reveal', 'safe', 'out']) steps[k](w, 'p1', 'p3'); steps.car(w, 'nobody'); assert.ok(w.s.over.won); });
+ test('the vote has to be unanimous, and the endings differ', () => { const w = upTo(table(2), 'out'); w.go('p1', 'car'); w.go('p2', 'car'); w.do('p1', { type: 'vote', seat: 'voss' }); w.do('p2', { type: 'vote', seat: 'dolores' }); assert.equal(w.s.over, null); w.do('p1', { type: 'vote', seat: 'dolores' }); assert.equal(w.s.over.ending, 'dolores_held'); });
+ test('burning the ledger changes the ending', () => { const w = upTo(table(2), 'safe'); w.go('p2', 'dolores'); w.ok('p2', { type: 'burnLedger' }); steps.out(w); steps.car(w); assert.equal(w.s.over.ending, 'voss_burned'); });
+ test('time runs out into a real ending', () => { const w = upTo(table(2), 'power'); w.wait(MINUTES * 60); assert.equal(w.s.over.won, false); assert.equal(w.s.over.ending, 'owner'); });
+@@ -75,10 +85,10 @@ test('every id the rules can send has words, and no line is said twice while the
+   const s = table(2).s, said = []; for (let i = 0; i < 3; i++) said.push(story.scripted('dolores', s, { said })); assert.equal(new Set(said).size, 3);
+ });
+ test('prompts never carry a secret early, and never the code', () => {
+-  const w = table(2); for (const k of ['power', 'dolores', 'ice', 'key13', 'count', 'reveal', 'safe']) { const d = story.promptFor('dolores', w.s), v = story.promptFor('voss', w.s); for (const t of [d, v]) if (t && !w.s.doors.wardrobe) assert.ok(!/brother|sister|second set of books, hid|signed the owner/i.test(t), k + ': ' + t); if (d && !w.s.ledger) assert.ok(!/signed the owner|burned/i.test(d), k); assert.ok(!(d + v).includes(w.s.secret.code.join(''))); steps[k](w); }
++  const w = table(2); for (const k of ['power', 'dolores', 'ice', 'key13', 'short', 'reveal', 'safe']) { const d = story.promptFor('dolores', w.s), v = story.promptFor('voss', w.s); for (const t of [d, v]) if (t && !w.s.doors.wardrobe) assert.ok(!/brother|sister|second set of books, hid|signed the owner/i.test(t), k + ': ' + t); if (d && !w.s.ledger) assert.ok(!/signed the owner|burned/i.test(d), k); assert.ok(!(d + v).includes(w.s.secret.code.join(''))); steps[k](w); }
+   assert.ok(/brother/.test(story.promptFor('dolores', w.s))); assert.equal(story.promptFor('voss', table(2).s), null);
+ });
+-test('prompts on screen do not spoil the wardrobe or the count', () => { const w = table(2); for (const k of ['power', 'dolores', 'ice']) { steps[k](w); assert.equal(story.spotLabel('catchLeft', w.s), null); assert.equal(story.spotLabel('count', w.s), null); } steps.key13(w); assert.ok(story.spotLabel('count', w.s)); assert.equal(story.spotLabel('catchLeft', w.s), null); steps.count(w); assert.ok(story.spotLabel('catchLeft', w.s)); });
+-test('Dolores never opens with the same line in two acts', () => { const w = table(2), seen = []; for (const k of ['power', 'dolores', 'key13x', 'reveal']) { if (k === 'key13x') { steps.ice(w); steps.key13(w); } else { if (k === 'reveal') steps.count(w); steps[k](w); } seen.push(story.opening('dolores', w.s)); } assert.equal(new Set(seen).size, 4); });
++test('the coat hooks have a label only while they matter', () => { const w = table(2); for (const k of ['power', 'dolores', 'ice']) { steps[k](w); assert.equal(story.spotLabel('hooks', w.s), null); } steps.key13(w); assert.ok(story.spotLabel('hooks', w.s)); steps.short(w); steps.reveal(w); assert.equal(story.spotLabel('hooks', w.s), null); });
++test('Dolores never opens with the same line in two acts', () => { const w = table(2), seen = []; for (const k of ['power', 'dolores', 'key13x', 'reveal']) { if (k === 'key13x') { steps.ice(w); steps.key13(w); } else { if (k === 'reveal') steps.short(w); steps[k](w); } seen.push(story.opening('dolores', w.s)); } assert.equal(new Set(seen).size, 4); });
+ test('the cards give nobody the whole answer, and nobody the brother', () => { const c = Object.values(story.cards); for (const t of c) { assert.ok(!/brother|sister/i.test(t)); assert.ok(!(/\b3\b/.test(t) && /\b4\b/.test(t))); } });
+ console.log(`\n${passed} passed`);
+diff --git a/server/night-audit/story.js b/server/night-audit/story.js
+index 40c1939..b3c4bc0 100644
+--- a/server/night-audit/story.js
++++ b/server/night-audit/story.js
+@@ -10,7 +10,7 @@ export const lies = {
+     no_second_books: { lie: ['No second books. The safe holds takings.', 'He counts, I sign. That is a motel.', 'There is one register and you have had your nose in it.'], dead: ['I signed what I was handed, for years. He\'d take it to the state. Burn it. He\'s my brother.', 'That is my name on every page. You think I don\'t know what it says.', 'Burn it and we all just worked here.'] },
+   },
+   voss: {
+-    held_by_the_owner: { lie: ['I\'m a guest the owner is holding. Find me the key.', 'Don\'t look for me in thirteen. Look for the key.', 'Wrong wall. Try the other side. Quickly.'], dead: ['Fine. I\'m the auditor. Don\'t tell Dolores I said.', 'Three weeks. I stopped counting after the second.', 'You counted. Good. Two catches, one in each room. Together, or not at all.'] },
++    held_by_the_owner: { lie: ['I\'m a guest the owner is holding. Find me the key.', 'Don\'t look for me in thirteen. Look for the key.', 'Wrong wall. Try the other side. Quickly.'], dead: ['Fine. I\'m the auditor. Don\'t tell Dolores I said.', 'Three weeks. I stopped counting after the second.', 'You knocked. Good. Four coat hooks in eleven. I knock, you pull.'] },
+     dolores_sold_me_out: { lie: ['Dolores sold me out.', 'Ask who signed them. Go on.', 'I trusted one person in this building.'], dead: ['She\'s protected me. And she\'d still burn it. Both true.', 'That is her writing on the food log. Every night.', 'I was wrong about her. I am not wrong about the book.'] },
+   },
+ };
+@@ -18,7 +18,7 @@ export const lies = {
+ // What a character may admit, as notes for the model. Nothing here is said word for word.
+ const FACTS = {
+   dolores: { someone_is_here: 'somebody is staying at the far end of the corridor', takes_food: 'you leave food and towels at 13 every night', brother: 'Voss is your brother', signed_the_books: 'you signed the owner\'s false books for years', wants_it_burned: 'you want the ledger burned, because your name is on it' },
+-  voss: { auditor: 'you are an auditor who found a second set of books', two_catches: 'the back of the wardrobe has two catches, one in each room, and they must be pulled together', brother: 'Dolores is your sister', the_wall: 'the slips on the wall are what was really banked; the register has what was written down', dolores_protected_me: 'Dolores hid you and fed you for three weeks' },
++  voss: { auditor: 'you are an auditor who found a second set of books', hooks: 'the four coat hooks in Room 11 are levers that open the back of the wardrobe; you knock a number on the wall, and somebody in 11 pulls that hook, one at a time', brother: 'Dolores is your sister', the_wall: 'the slips on the wall are what was really banked; the register has what was written down', dolores_protected_me: 'Dolores hid you and fed you for three weeks' },
+ };
+ const WHO = {
+   dolores: 'You are Dolores, night clerk of a desert motel, sixties, dry, tired, kind underneath. It is 2:47 in the morning in a storm. The owner is driving back and frightens you. Your daughter June has just got into nursing school; if somebody is gentle about June, you soften in tone but give away nothing more.',
+@@ -27,16 +27,18 @@ const WHO = {
+ 
+ export const lines = { // sent by the rules as { type: 'line', text: id }
+   dolores_guards_register: ['That book is not for guests. Put it down.', 'Hands off. I have kept that register for nineteen years, and you have not earned a page.', 'I said put it down. Don\'t make me say who I\'ll call.'],
++  voss_hooks: ['Quiet. The coat hooks in eleven. I knock, you pull. One at a time.'],
+   one_is_not_enough: ['That\'s one thing. Anyone can find one thing in a motel.', 'A key, a page, a photo. Alone, each one is just a scrap. Bring me the rest.', 'Hm. Interesting. Not enough. Try again.'],
+ };
+-export const firstSight = ['Both catches. Somebody finally trusted somebody.', 'Shut that behind you. No. Leave it. I have had enough of shut.', 'You are not him. Good. How long have we got?']; // on the reveal shot, first at 3.4 s
++export const vossHooks = lines.voss_hooks; // heard through the wall, the moment somebody knocks on the right one
++export const firstSight = ['Four hooks. Somebody finally listened to somebody.', 'Shut that behind you. No. Leave it. I have had enough of shut.', 'You are not him. Good. How long have we got?']; // on the reveal shot, first at 3.4 s
+ export const stalls = { dolores: ['Hm.', 'Well now.', 'Let me think, hon.'], voss: ['Wait.', 'Quiet. Listen.', 'Say that again.'] }; // play one if the reply takes over 1.5 s
+ 
+ export const cards = {
+-  auditor: 'You check other people\'s sums for a living. The numbers you trust are the ones two people wrote down. When they differ, the gap is the story.',
++  auditor: 'You check other people\'s sums for a living. The numbers you trust are the ones two people wrote down. When they differ, the gap is the story. The same goes for a drawing and a room.',
+   regular: 'Forty nights here. The power goes in every storm, and it always comes back the same way: little things first, the greedy ones last. Dolores\'s daughter June just got into nursing school. Be gentle about it.',
+   witness: 'At check-in you heard the owner on the phone: "Thirteen. Three weeks. Put them in the one with the short room." You never heard "checked out".',
+-  handyman: 'You have fixed worse than this. Whoever wired this place painted the load chart inside the breaker lid, where nobody at the switches can read it. The corridor lights and the ice room share one feed, and the change-over for it is on the wall beside the breaker.',
++  handyman: 'You have fixed worse than this. Whoever wired this place painted the load chart inside the breaker lid, where nobody at the switches can read it. The corridor lights and the ice room share one feed, and the change-over for it is on the wall beside the breaker. You also fitted out room eleven, and those coat hooks are not yours.',
+ };
+ 
+ export const endings = {
+@@ -56,8 +58,8 @@ export const nudges = {
+   'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'The change-over beside the breaker feeds the corridor or the ice room, never both. Send it to the ice and wait.'],
+   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
+   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
+-  'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the carpet squares from the door to the far wall.'],
+-  'Two catches, one moment': ['voss', 'Both. Or not at all.', 'One in the wardrobe, one behind the chairs in thirteen. On three.'],
++  'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'The fire plan in the corridor says they are the same size. Look at thirteen, then knock on its far wall.'],
++  'Somebody is behind that wall. Get it open': ['voss', 'I am still knocking. Is anybody still listening?', 'One of you in thirteen, counting my knocks. One of you in eleven, at the coat hooks. Pull the number you are told.'],
+   'What he wrote down against what he banked': ['voss', 'He writes one number and banks another.', 'Read my wall out loud to somebody at the register. Take one from the other, in thousands.'],
+   'Get out the back': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together.'],
+   'Who gets the seat': ['room', 'The engine is running.', 'Say it out loud, then all choose the same.'],
+@@ -80,8 +82,7 @@ export function opening(npc, s, said = []) {
+ }
+ // The [E] prompt for a spot, or null while showing it would give the game away.
+ export function spotLabel(id, s) {
+-  if (id === 'catchLeft' || id === 'catchRight') return s.clues.short && !s.doors.wardrobe ? 'Hold: a catch, stiff with paint' : null;
+-  if (id === 'count') return s.doors.room11 && s.doors.room13 && !s.clues.short ? 'Pace out the room' : null;
++  if (id === 'hooks') return s.doors.room11 && !s.doors.wardrobe ? 'Four coat hooks' : null;
+   return undefined; // no opinion: use your own label
+ }
+ 
+diff --git a/server/night-audit/ws-story.test.mjs b/server/night-audit/ws-story.test.mjs
+index 2c54750..8975874 100644
+--- a/server/night-audit/ws-story.test.mjs
++++ b/server/night-audit/ws-story.test.mjs
+@@ -132,25 +132,16 @@ try {
+   await ok(A, { type: 'endTalk' });
+   step('housekeeping: log page private to its reader; lieDead pipes_in_the_ice_room story.js text; chat moves to the next stage lie and facts');
+ 
+-  // rooms, count, catches -> reveal
++  // rooms, knock, hooks -> reveal
+   await moveTo(B, DOOR_SPOTS.room11); await ok(B, { type: 'useDoor', id: 'room11' });
+   await moveTo(A, DOOR_SPOTS.room13); await ok(A, { type: 'useDoor', id: 'room13' });
+-  await moveTo(A, { x: 4 - 18, z: 7.4 - 9 }); await moveTo(B, { x: 4 - 25, z: 7.4 - 7 });
+-  await ok(A, { type: 'count', room: 'room11', n: 14 }); await ok(B, { type: 'count', room: 'decoy13', n: 6 });
+-  await A.wait(nev('clue', (e) => e.id === 'short'));
+-  await moveTo(A, at('catchLeft')); await moveTo(B, at('catchRight'));
+-  // catch timing on the test clock: TUNE.catchWindow is 2 s (upstream 8d6869d). 2.3 s apart does nothing; 1.9 s opens it.
+-  assert.equal(TUNE.catchWindow, 2);
+-  await ok(A, { type: 'hold', id: 'catchLeft' }); await advance(A, 2.3); B.since();
+-  await ok(B, { type: 'hold', id: 'catchRight' });
+-  await B.wait(nev('line', (e) => /out of step.*Count together/.test(e.say || e.text)));
+-  assert.ok(![...A.log.slice(A.mark), ...B.log.slice(B.mark)].some((m) => m.t === 'night_event' && m.event.type === 'reveal'), 'catches 2.3 s apart opened the wardrobe');
+-  assert.equal([...B.log].reverse().find((m) => m.t === 'night_state').night.doors.wardrobe, false);
+-  for (const m of [...A.log, ...B.log]) assert.ok(!/brother|sister|second set of books/i.test(JSON.stringify(m)), 'pre-reveal leak: ' + JSON.stringify(m).slice(0, 200));
+-  await ok(A, { type: 'release' }); await ok(B, { type: 'release' });
+-  await ok(A, { type: 'hold', id: 'catchLeft' }); await advance(A, 1.9); await ok(B, { type: 'hold', id: 'catchRight' });
+-  await A.wait(nev('reveal')); await ok(A, { type: 'release' }); await ok(B, { type: 'release' });
+-  step('catches: 2.3 s apart says let go and count together, 1.9 s apart opens the wardrobe (2 s window); nothing about the brother or the books before it');
++  const wall13 = { x: 4 - 0.17 - 24.2, z: 7.4 - 7.9 }, knocksIn = (c) => c.log.filter((m) => m.t === 'night_event' && m.event.type === 'knocks').map((m) => m.event.n);
++  await moveTo(B, wall13); await ok(B, { type: 'knock' }); await A.wait(nev('clue', (e) => e.id === 'short')); await A.wait(nev('line', (e) => /coat hooks in eleven/.test(e.say || e.text)));
++  await moveTo(A, at('hooks'));
++  for (let i = 0; i < 4; i++) { const had = knocksIn(B).length; for (let t = 0; t < 8 && knocksIn(B).length === had; t++) await advance(A, 1); assert.ok(knocksIn(B).length > had, 'no knock ' + i); if (i === 3) for (const m of [...A.log, ...B.log]) assert.ok(!/brother|sister|second set of books/i.test(JSON.stringify(m)), 'pre-reveal leak: ' + JSON.stringify(m).slice(0, 200)); await ok(A, { type: 'hook', n: knocksIn(B).at(-1) }); }
++  assert.equal(knocksIn(A).length, 0, 'the knocks reached the player in 11');
++  await A.wait(nev('reveal'));
++  step('rooms 11 and 13: only the false wall knocks back; knocks go to the listener alone; four hooks in the knocked order open the wardrobe');
+ 
+   // post-reveal chat
+   await moveTo(B, at('voss')); await ok(B, { type: 'talk', npc: 'voss' });
+diff --git a/server/server.mjs b/server/server.mjs
+index 7fc35a9..dfe374a 100644
+--- a/server/server.mjs
++++ b/server/server.mjs
+@@ -410,6 +410,7 @@ function startNightAudit(room) {
+ }
+ 
+ // Deliver routed rule events, then push state if it changed. Ends the round on the rules' 'end' event.
++const whereAll = (room) => Object.fromEntries([...room.players.values()].filter((p) => p.online).map((p) => [p.id, { x: p.x, z: p.z }])); // Voss's knocks reach only the people in 13
+ function naDeliver(room, out) {
+   for (const e of out.public) broadcast(room, { t: 'night_event', event: e });
+   for (const { to, event: e } of out.private) { const p = room.players.get(to); if (p) send(p.ws, { t: 'night_event', event: e }); }
+@@ -599,7 +600,7 @@ wss.on('connection', (ws) => {
+       const sec = Number(m.seconds);
+       if (!Number.isFinite(sec) || sec <= 0 || sec > 3600) return;
+       room.naSkew += sec;
+-      naDeliver(room, NA.naTick(room.na, naNow(room)));
++      naDeliver(room, NA.naTick(room.na, naNow(room), whereAll(room)));
+       return send(ws, { t: 'night_test_advanced', skew: room.naSkew });
+     }
+ 
+@@ -761,7 +762,7 @@ setInterval(() => {
+ setInterval(() => {
+   for (const room of rooms.values()) {
+     if (room.phase !== 'playing' || !room.na) continue;
+-    try { naDeliver(room, NA.naTick(room.na, naNow(room))); } catch (e) { console.warn('[night] tick', e); }
++    try { naDeliver(room, NA.naTick(room.na, naNow(room), whereAll(room))); } catch (e) { console.warn('[night] tick', e); }
+   }
+ }, NA_TICK_MS);
+ 
+diff --git a/src/areas/motel/area.d.ts b/src/areas/motel/area.d.ts
+index 6d7a1cf..1de2b91 100644
+--- a/src/areas/motel/area.d.ts
++++ b/src/areas/motel/area.d.ts
+@@ -5,6 +5,7 @@ export function toHost(x: number, z: number): { x: number; z: number };
+ export function toMotel(x: number, z: number): { x: number; z: number };
+ export const documents: Record<string, { title: string; clue?: string; rows: string[][]; foot: string; cols?: number[] }>;
+ export const registerThirteen: { title: string; cols: number[]; rows: string[][]; foot: string };
++export function planCanvas(): HTMLCanvasElement;
+ export function booksDoc(id: 'wall' | 'register', pages: { day: number; banked?: number; written?: number }[]): { title: string; cols: number[]; rows: string[][]; foot: string };
+ export function paper(doc: any, w?: number, h?: number): THREE.Mesh;
+ export interface Actor { root: THREE.Group; setState(s: 'nervous' | 'listen' | 'talk' | 'idle' | 'sit', instant?: boolean): void; update(dt: number): void; states: string[]; }
+diff --git a/src/areas/motel/area.js b/src/areas/motel/area.js
+index 7923d6a..4b42c4e 100644
+--- a/src/areas/motel/area.js
++++ b/src/areas/motel/area.js
+@@ -12,7 +12,7 @@ export const toMotel = (x, z) => ({ x: OFFSET.x - x, z: OFFSET.z - z }); // a ha
+ 
+ const LABEL = { 'office-corridor': 'Corridor door', room10: 'Room 10', room11: 'Room 11', room12: 'Room 12', room13: 'Room 13', laundry: 'Laundry', wardrobe: 'Wardrobe', hatch13: 'Low hatch', hatchIce: 'Service hatch', hatch12: 'Service hatch', hatchLaundry: 'Low hatch', grate: 'Grate', 'fire-exit': 'Fire exit' };
+ 
+-export { documents, registerThirteen, booksDoc, paper } from './documents.js';
++export { documents, registerThirteen, booksDoc, planCanvas, paper } from './documents.js';
+ export { loadActor, revealShot, sampleShot, vossCloseUp } from './actors.js'; // add actor.root to ctx.root: actors stand in motel coordinates
+ export { loadMoves, addMoves } from './moves.js';
+ export { createSound } from './sound.js';
+@@ -25,7 +25,7 @@ export default {
+     const dress = dressMotel(root, { office: false, forecourt: false, sky: false });
+     motel.colliders.push(...dress.colliders);
+     const flip = (c) => ({ minX: OFFSET.x - c.x2, maxX: OFFSET.x - c.x1, minZ: OFFSET.z - c.z2, maxZ: OFFSET.z - c.z1, minY: c.y1, maxY: c.y2, door: c.door });
+-    let power = null, view = { x: 0, z: 0 };
++    let power = null, knocked = 0, view = { x: 0, z: 0 };
+     return {
+       furnish: (opts) => furnish(dress, { motel, ...opts }), // call once, not awaited: real furniture replaces the stand-ins when it has loaded
+       occluders: motel.occluders.concat(dress.occluders), // meshes the camera must not pass through
+@@ -36,7 +36,7 @@ export default {
+       areaAt: (x, z) => { const p = toMotel(x, z); return motel.areaAt(p.x, p.z); },
+       update(dt, elapsed, state = {}) {
+         const on = !!state.power; if (on !== power) { power = on; dress.power(on); }
+-        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA') && held.includes('crankB')); dress.setCorridorDark(state.feed === 'ice'); dress.setLeak(!state.doors?.wardrobe, !state.doors?.room13);
++        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA') && held.includes('crankB')); dress.setCorridorDark(state.feed === 'ice'); dress.setLeak(!state.doors?.wardrobe, !state.doors?.room13); dress.setHooks(state.hooks || []); if (state.knock && state.knock.id !== knocked) { knocked = state.knock.id; dress.knock(state.knock.n); }
+         if (state.ownerHere) dress.ownerArrives(); motel.update(dt); dress.update(dt, elapsed, view); dress.batch?.show(motel.areaAt(view.x, view.z)?.id, (id) => motel.doors[id].t > 0.02 || motel.doors[id].open);
+       },
+     };
+diff --git a/src/areas/motel/documents.js b/src/areas/motel/documents.js
+index 6a143eb..6f4443c 100644
+--- a/src/areas/motel/documents.js
++++ b/src/areas/motel/documents.js
+@@ -21,6 +21,19 @@ export function booksDoc(id, pages) {
+     : { title: 'REGISTER, NIGHT TAKINGS', cols: [44, 380], rows: [['Night of', 'Taken'], ...pages.map((p) => [nth(p.day), money(p.written)])], foot: 'in thousands, always. D.M.' };
+ }
+ 
++// The fire plan in the corridor. It draws 11 and 13 as twins, seven metres deep. Thirteen is three.
++export function planCanvas() {
++  const c = document.createElement('canvas'); c.width = 1040; c.height = 700; const g = c.getContext('2d'), X = (x) => 60 + (x - 10) * 38, Y = (z) => 116 + z * 38;
++  g.fillStyle = '#e9e3cf'; g.fillRect(0, 0, 1040, 700); g.fillStyle = '#a3271f'; g.fillRect(0, 0, 1040, 74); g.fillStyle = '#f4efdf'; g.font = 'bold 38px Georgia'; g.textAlign = 'center'; g.fillText('IN CASE OF FIRE', 520, 51);
++  const room = (x1, z1, x2, z2, name, size, fill) => { g.fillStyle = fill || '#f6f1e1'; g.fillRect(X(x1), Y(z1), X(x2) - X(x1), Y(z2) - Y(z1)); g.strokeStyle = '#27231e'; g.lineWidth = 6; g.strokeRect(X(x1), Y(z1), X(x2) - X(x1), Y(z2) - Y(z1)); g.fillStyle = '#27231e'; g.font = `bold ${/^\d/.test(name) ? 54 : 24}px Georgia`; g.fillText(name, (X(x1) + X(x2)) / 2, (Y(z1) + Y(z2)) / 2 + (size ? 0 : 12)); if (size) { g.font = '26px Georgia'; g.fillText(size, (X(x1) + X(x2)) / 2, (Y(z1) + Y(z2)) / 2 + 42); } };
++  room(12, 0, 16, 3, 'ICE'); room(16, 0, 23.5, 3, '10'); room(23.5, 0, 32, 3, '12'); room(10, 3, 34, 5.4, '', '', '#d9cfae'); room(15, 5.4, 21.5, 12.4, '11', '6.5 x 7 m'); room(21.5, 5.4, 28, 12.4, '13', '6.5 x 7 m'); room(28, 5.4, 34, 12.4, 'LAUNDRY');
++  g.fillStyle = '#d9cfae'; for (const [x, z] of [[14, 3], [21, 3], [27, 3], [17, 5.4], [25.5, 5.4], [31, 5.4]]) g.fillRect(X(x) - 18, Y(z) - 5, 36, 10); // doorways
++  g.strokeStyle = '#2f6b45'; g.lineWidth = 5; g.setLineDash([16, 10]); g.beginPath(); g.moveTo(X(32.6), Y(4.2)); g.lineTo(X(11), Y(4.2)); g.stroke(); g.setLineDash([]); g.fillStyle = '#2f6b45'; g.beginPath(); g.moveTo(X(10.3), Y(4.2)); g.lineTo(X(11.3), Y(3.75)); g.lineTo(X(11.3), Y(4.65)); g.fill();
++  g.fillStyle = '#a3271f'; g.beginPath(); g.arc(X(24.2), Y(4.95), 11, 0, 7); g.fill(); g.font = 'bold 20px Georgia'; g.textAlign = 'left'; g.fillText('YOU ARE HERE', X(24.2) + 18, Y(4.95) + 7);
++  g.fillStyle = '#5b5346'; g.font = 'italic 22px Georgia'; g.fillText('Walk, do not run. Office end is the way out.', 62, 650); g.textAlign = 'right'; g.fillText('Rooms 11 and 13 identical. 1974.', 980, 650);
++  return c;
++}
++
+ export function paper(doc, w = 0.3, h = 0.4) {
+   const c = document.createElement('canvas'); c.width = 768; c.height = 1024; const g = c.getContext('2d');
+   g.fillStyle = '#efe6d0'; g.fillRect(0, 0, 768, 1024); g.fillStyle = '#2a2522'; g.font = 'bold 40px Georgia'; g.fillText(doc.title, 44, 84);
+diff --git a/src/areas/motel/dress.js b/src/areas/motel/dress.js
+index f331c70..fd69d6a 100644
+--- a/src/areas/motel/dress.js
++++ b/src/areas/motel/dress.js
+@@ -3,7 +3,7 @@ import { makeCar } from './cars.js';
+ import { buildRooms } from './rooms.js';
+ import { surface } from './surfaces.js';
+ import * as THREE from 'three';
+-import { documents, paper } from './documents.js';
++import { documents, paper, planCanvas } from './documents.js';
+ 
+ const std = (color, roughness = 0.7, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
+ const glow = (color, k = 2) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) });
+@@ -81,14 +81,35 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+   // Laundry: machines and a folding table
+   for (let i = 0; i < 4; i++) ghost(B(0.75, 0.95, 0.74, cream, 33.55, 0.48, 6.2 + i * 0.85)); ghost(B(1.8, 0.85, 0.8, wood, 30.2, 0.43, 9.4), B(0.5, 1.9, 0.8, wood, 28.36, 0.95, 6.5));
+   const rooms = buildRooms({ room12: true }); g.add(rooms.group);
+-  // The two wardrobe catches, one in Room 11 and its twin on the wall of the 13 you are shown: a worn brass plate, a bolt and a pull.
+-  for (const [x, z, ry] of [[21.43, 8.02, -Math.PI / 2], [22.6, 8.33, Math.PI]]) {
+-    const c = new THREE.Group(), worn = std(0xa8854a, 0.38, 0.85), old = std(0x4a3a22, 0.6, 0.7), m = (geo, mat, a, b, e) => { const q = new THREE.Mesh(geo, mat); q.position.set(a, b, e); q.castShadow = q.receiveShadow = true; c.add(q); return q; };
+-    m(new THREE.BoxGeometry(0.1, 0.2, 0.008), worn, 0, 0, 0.004); for (const b of [-0.082, 0.082]) m(new THREE.CylinderGeometry(0.007, 0.007, 0.004, 12), old, 0, b, 0.01).rotation.x = Math.PI / 2;
+-    for (const b of [-0.04, 0.04]) m(new THREE.BoxGeometry(0.045, 0.018, 0.022), worn, 0, b, 0.017); m(new THREE.CylinderGeometry(0.0085, 0.0085, 0.15, 14), old, 0, 0.012, 0.022);
+-    m(new THREE.CylinderGeometry(0.006, 0.006, 0.045, 12), worn, 0, 0, 0.044).rotation.x = Math.PI / 2; m(new THREE.SphereGeometry(0.016, 18, 12), worn, 0, 0, 0.068);
+-    c.position.set(x, 1.18, z); c.rotation.y = ry; g.add(c);
++  // Four coat hooks in Room 11, beside the wardrobe: too many, too solid and too new. Each is a lever; a pulled one stays down.
++  const brass = std(0xc29a52, 0.34, 0.6), hooks = []; let hooksDown = [];
++  { const rail = new THREE.Group(); rail.position.set(21.425, 1.56, 7.85); rail.rotation.y = -Math.PI / 2; g.add(rail); const m = (geo, mat, a, b, e, to = rail) => { const q = new THREE.Mesh(geo, mat); q.position.set(a, b, e); q.castShadow = q.receiveShadow = true; to.add(q); return q; };
++    m(new THREE.BoxGeometry(0.9, 0.17, 0.022), wood, 0, 0, 0.011); for (const a of [-0.42, 0.42]) m(new THREE.CylinderGeometry(0.008, 0.008, 0.004, 12), dark, a, 0, 0.023).rotation.x = Math.PI / 2;
++    for (let i = 0; i < 4; i++) { const a = -0.3 + i * 0.2, c = document.createElement('canvas'); c.width = c.height = 64; const q = c.getContext('2d'); q.fillStyle = '#c9a75e'; q.fillRect(0, 0, 64, 64); q.fillStyle = '#1b150c'; q.font = 'bold 50px Georgia'; q.textAlign = 'center'; q.fillText(String(i + 1), 32, 50); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
++      m(new THREE.BoxGeometry(0.05, 0.13, 0.008), brass, a, 0.005, 0.026); m(new THREE.PlaneGeometry(0.056, 0.056), new THREE.MeshStandardMaterial({ map: t, roughness: 0.45, metalness: 0.3 }), a, -0.124, 0.004); m(new THREE.BoxGeometry(0.066, 0.066, 0.004), dark, a, -0.124, 0.001);
++      const lever = new THREE.Group(); lever.position.set(a, 0.03, 0.03); lever.userData.dynamic = true; rail.add(lever); hooks.push(lever);
++      m(new THREE.CylinderGeometry(0.0085, 0.0085, 0.1, 14), brass, 0, 0.006, 0.05, lever).rotation.x = Math.PI / 2 - 0.12; m(new THREE.CylinderGeometry(0.008, 0.0085, 0.05, 14), brass, 0, 0.034, 0.1, lever); m(new THREE.SphereGeometry(0.016, 18, 12), brass, 0, 0.062, 0.1, lever);
++      m(new THREE.TorusGeometry(0.03, 0.007, 10, 20, Math.PI), brass, 0, -0.03, 0.035, lever).rotation.set(0, Math.PI / 2, Math.PI); } }
++  // On the false wall of 13: a picture nobody would steal. It jumps on its nail with every knock, and the plaster sheds a little.
++  const art13 = new THREE.Group(), dust = []; let knocksLeft = 0, knockT = 0, jolt = 0;
++  { art13.position.set(24.1, 1.98, 8.315); art13.rotation.y = Math.PI; art13.userData.dynamic = true; g.add(art13); const c = document.createElement('canvas'); c.width = 768; c.height = 576; const q = c.getContext('2d'), sky = q.createLinearGradient(0, 0, 0, 400); sky.addColorStop(0, '#4c6a78'); sky.addColorStop(0.5, '#b9a68c'); sky.addColorStop(0.85, '#e0a56c'); sky.addColorStop(1, '#d98a55'); q.fillStyle = sky; q.fillRect(0, 0, 768, 576);
++    let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // the same painting in every game
++    for (let i = 0; i < 260; i++) { const y = rnd() * 330; q.fillStyle = `rgba(${rnd() < 0.5 ? '255,226,190' : '60,80,96'},${0.03 + rnd() * 0.05})`; q.beginPath(); q.ellipse(rnd() * 768, y, 40 + rnd() * 110, 3 + rnd() * 8, 0, 0, 7); q.fill(); }
++    for (const [base, amp, col, step] of [[352, 34, '#8f7a78', 60], [378, 74, '#7a4f42', 86], [420, 40, '#5c3a2e', 70]]) { q.fillStyle = col; q.beginPath(); q.moveTo(0, 576); let y = base; for (let x = 0; x <= 768; x += 6) { if (x % step < 6) y = base - (rnd() < 0.42 ? amp * (0.55 + rnd() * 0.45) : rnd() * 9); q.lineTo(x, y + rnd() * 4); } q.lineTo(768, 576); q.fill(); }
++    const land = q.createLinearGradient(0, 430, 0, 576); land.addColorStop(0, '#a9764c'); land.addColorStop(1, '#6b4a30'); q.fillStyle = land; q.fillRect(0, 432, 768, 144); q.fillStyle = '#4a4440'; q.beginPath(); q.moveTo(392, 432); q.lineTo(400, 432); q.lineTo(560, 576); q.lineTo(330, 576); q.fill();
++    for (let i = 0; i < 170; i++) { const y = 438 + rnd() * 138, k = (y - 430) / 146; q.fillStyle = rnd() < 0.5 ? 'rgba(74,84,54,.6)' : 'rgba(60,42,28,.45)'; q.beginPath(); q.ellipse(rnd() * 768, y, 3 + 12 * k, 1.5 + 5 * k, 0, 0, 7); q.fill(); }
++    for (let i = 0; i < 2600; i++) { q.strokeStyle = `rgba(${rnd() < 0.5 ? '255,240,215' : '30,22,16'},.055)`; q.lineWidth = 1 + rnd() * 2; const x = rnd() * 768, y = rnd() * 576; q.beginPath(); q.moveTo(x, y); q.lineTo(x + 8 + rnd() * 16, y + (rnd() - 0.5) * 5); q.stroke(); }
++    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = (geo, mat, a, b, e) => { const p = new THREE.Mesh(geo, mat); p.position.set(a, b, e); p.castShadow = p.receiveShadow = true; art13.add(p); };
++    m(new THREE.PlaneGeometry(0.63, 0.47), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }), 0, -0.29, 0.016); for (const [w, h, a, b] of [[0.7, 0.04, 0, -0.04], [0.7, 0.04, 0, -0.54], [0.04, 0.54, -0.33, -0.29], [0.04, 0.54, 0.33, -0.29]]) m(new THREE.BoxGeometry(w, h, 0.03), wood, a, b, 0.012);
++    const puff = new THREE.MeshBasicMaterial({ color: 0xcfc6b4, transparent: true, opacity: 0, depthWrite: false }); for (let i = 0; i < 44; i++) { const d = new THREE.Mesh(new THREE.CircleGeometry(0.0018 + (i % 5) * 0.0009, 6), puff); d.rotation.y = Math.PI; d.userData = { dynamic: true, life: 0, vx: 0, vy: 0 }; d.visible = false; g.add(d); dust.push(d); } dust.mat = puff; }
++  function knockStep(dt) {
++    hooks.forEach((h, i) => { const want = hooksDown.includes(i + 1) ? 0.95 : 0; h.rotation.x += (want - h.rotation.x) * Math.min(1, dt * 14); });
++    if (knocksLeft > 0 && (knockT -= dt) <= 0) { knocksLeft--; knockT += 0.45; jolt = 1; let n = 0; for (const d of dust) if (d.userData.life <= 0 && n++ < 11) { d.userData.life = 1.1; d.userData.vx = (Math.random() - 0.5) * 0.25; d.userData.vy = 0; d.position.set(24.1 + (Math.random() - 0.5) * 0.7, 1.42 - Math.random() * 0.05, 8.28); d.visible = true; } }
++    jolt = Math.max(0, jolt - dt * 3.2); art13.rotation.z = Math.sin(jolt * 22) * 0.075 * jolt; art13.position.z = 8.315 - Math.sin(jolt * Math.PI) * 0.028;
++    let alive = 0; for (const d of dust) if (d.userData.life > 0) { d.userData.life -= dt; d.userData.vy -= 1.6 * dt; d.position.y += d.userData.vy * dt; d.position.x += d.userData.vx * dt; if (d.userData.life <= 0 || d.position.y < 0.02) { d.userData.life = 0; d.visible = false; } else alive = Math.max(alive, d.userData.life); } dust.mat.opacity = Math.min(0.75, alive);
+   }
++  // The fire plan, framed, in the corridor beside 13.
++  { const t = new THREE.CanvasTexture(planCanvas()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const f = new THREE.Group(); f.position.set(24.2, 1.56, 5.33); f.rotation.y = Math.PI; g.add(f); const m = (geo, mat, z) => { const p = new THREE.Mesh(geo, mat); p.position.z = z; p.castShadow = p.receiveShadow = true; f.add(p); }; m(new THREE.BoxGeometry(0.62, 0.43, 0.018), dark, 0.009); m(new THREE.PlaneGeometry(0.58, 0.39), new THREE.MeshStandardMaterial({ map: t, roughness: 0.55 }), 0.0195); }
+   // Things furniture.js and rooms.js draw that people used to walk through: centre x, z, width, depth, height. A little smaller than they look, so nobody snags.
+   // Left soft on purpose: the suitcases by the low hatch in 13, the wet floor sign, the paint tins. Solid, they would crowd a way out.
+   for (const [x, z, w, d, h] of [
+@@ -180,10 +201,10 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+     rooms,
+     ownerArrives() { if (ownerT < 0) ownerT = 0; }, // cue the 'ownerArrives' sound at the same moment
+     setGate(v) { gateOpen = v; }, setCranking(v) { turning = v ? 1 : 0; }, // wheels turn while both are held
+-    group: g, swap, tv, colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; }, setCorridorDark(v) { corridorDark = v; }, setLeak(hidden, shut) { leakOn = hidden; doorShut = shut; }, // hidden: the real 13 is still a secret. shut: the door of the false one
++    group: g, swap, tv, colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; }, setCorridorDark(v) { corridorDark = v; }, setHooks(v) { hooksDown = v; }, knock(n) { knocksLeft = n; knockT = 0; }, setLeak(hidden, shut) { leakOn = hidden; doorShut = shut; }, // hidden: the real 13 is still a secret. shut: the door of the false one
+     // at: where the viewer is, in motel coordinates
+     update(dt, t, at = { x: 0, z: 0 }) {
+-      ownerStep(dt); leakStep(t); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of wheels) w.rotation.z += turning * dt * 2.4;
++      ownerStep(dt); leakStep(t); knockStep(dt); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of wheels) w.rotation.z += turning * dt * 2.4;
+       for (const k of lights) { const lit = !(k.corridor && corridorDark) && (!k.mains || (on && since > k.delay)); let v = lit ? 1 : 0; if (lit && k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.on = v; }
+       const blind = corridorDark && at.x > 10 && at.x < 34 && at.z > 3 && at.z < 5.4; // light has no walls here, so the rooms next door must not fill the dark corridor
+       const near = lights.filter((k) => !(blind && k.mains) && (office || !(k.x < 10 && k.z > 0 && k.z < 8)) && (forecourt || k.z > -0.5) && k.on > 0 && (!k.only || (at.x > k.only[0] && at.z > k.only[1] && at.x < k.only[2] && at.z < k.only[3]))).map((k) => [k, Math.hypot(k.x - at.x, k.z - at.z) / Math.sqrt(k.dist)]).sort((a, b) => a[1] - b[1]).slice(0, POOL).map((e) => e[0]);
+diff --git a/src/areas/motel/rooms.js b/src/areas/motel/rooms.js
+index 2b65044..0aea5ef 100644
+--- a/src/areas/motel/rooms.js
++++ b/src/areas/motel/rooms.js
+@@ -58,8 +58,18 @@ export function buildRooms({ room12 = false } = {}) { // room12: true once that
+   // Room 11: open wardrobe with clothes, curtains, a picture, a standing lamp that comes on with the power
+   const floorShade = cloth(0xd3cdc0, 0.35, { side: THREE.DoubleSide, emissive: 0xffb469, emissiveIntensity: 0 });
+   for (const z of [8.5, 9.5]) soft(0.6, 2.1, 0.035, 0.006, walnut, 21.12, 1.05, z); soft(0.62, 0.035, 1.035, 0.006, walnut, 21.12, 2.11, 9.0); tube(0.012, 0.012, 0.97, steel, 21.12, 1.86, 9.0, group, 14).rotation.x = Math.PI / 2;
+-  const coat = (w, len, sleeve) => { const s = new THREE.Shape(); s.moveTo(-0.05, 0); s.quadraticCurveTo(-w * 0.32, -0.035, -w / 2, -0.09); s.lineTo(-w / 2 - 0.03, -sleeve); s.lineTo(-w / 2 + 0.09, -sleeve - 0.01); s.lineTo(-w / 2 + 0.085, -0.3); s.lineTo(-w / 2 + 0.05, -len); s.quadraticCurveTo(0, -len - 0.03, w / 2 - 0.05, -len); s.lineTo(w / 2 - 0.085, -0.3); s.lineTo(w / 2 - 0.09, -sleeve - 0.01); s.lineTo(w / 2 + 0.03, -sleeve); s.lineTo(w / 2, -0.09); s.quadraticCurveTo(w * 0.32, -0.035, 0.05, 0); s.quadraticCurveTo(0, -0.04, -0.05, 0); return new THREE.ExtrudeGeometry(s, { depth: 0.03, bevelEnabled: true, bevelThickness: 0.018, bevelSize: 0.015, bevelSegments: 3 }); };
+-  for (const [z, mat, w, len, sl, ry] of [[8.66, slate, 0.44, 0.92, 0.6, 0.06], [8.8, sand, 0.42, 0.7, 0.56, -0.05], [9.33, moss, 0.44, 1.02, 0.6, 0.04]]) { const h = at(21.12, 1.79, z, ry); put(coat(w, len, sl), mat, 0, 0, -0.015, h); tube(0.004, 0.004, 0.05, chrome, 0, 0.028, 0, h, 8); put(new THREE.TorusGeometry(0.017, 0.0025, 6, 14, Math.PI * 1.3), chrome, 0, 0.068, 0, h).rotation.y = Math.PI / 2; }
++  // Clothes on hangers: a loose tube of cloth that is flat at the shoulders and falls into folds, two sleeves, a collar and buttons.
++  const hang = (rows, cols, f) => { const p = [], uv = [], ix = []; for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) { p.push(...f(r / rows, (c / cols) * Math.PI * 2)); uv.push(c / cols * 2, r / rows * 2); } for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) { const a = r * (cols + 1) + c, b = a + cols + 1; ix.push(a, a + 1, b, b, a + 1, b + 1); } const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); q.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); q.setIndex(ix); q.computeVertexNormals();
++    const n = q.attributes.normal; for (let r = 0; r <= rows; r++) { const a = r * (cols + 1), b = a + cols; for (const k of ['X', 'Y', 'Z']) { const m = (n['get' + k](a) + n['get' + k](b)) / 2; n['set' + k](a, m); n['set' + k](b, m); } } return q; };
++  const garment = (h, mat, w, len, sl, seed, buttons) => {
++    const fold = (t, a) => Math.sin(a * 5 + seed) * 0.6 + Math.sin(a * 9 + seed * 2.3 + t * 2) * 0.4, two = mat;
++    put(hang(26, 72, (t, a) => { const sh = Math.min(1, t / 0.09), half = 0.045 + (w / 2 - 0.045) * Math.sqrt(sh), y = -0.012 - 0.075 * sh * sh - Math.max(0, t - 0.09) * (len - 0.09) / 0.91, deep = 0.022 + 0.05 * Math.min(1, t * 3) + 0.018 * t, r = 1 + fold(t, a) * 0.17 * t * t + fold(t * 2, a) * 0.03 * t; const c = Math.cos(a), s = Math.sin(a); return [Math.sign(c) * Math.abs(c) ** 0.8 * half * (0.9 + 0.12 * t) * (1 + (r - 1) * 0.35), y + Math.sin(a * 3 + seed) * 0.006 * t, s * deep * r]; }), two, 0, 0, 0, h);
++    for (const d of [-1, 1]) put(hang(16, 28, (t, a) => { const bend = Math.sin(t * 2.4) * 0.02, rad = (0.05 - 0.012 * t) * Math.sin(Math.min(1, 0.12 + t * 5) * 1.5708) + Math.sin(t * 22 + seed + d) * 0.0022 * (1 - Math.abs(t - 0.5)); return [d * (w / 2 - 0.04 + 0.05 * Math.sin(Math.min(1, t * 2.2) * 1.4)) + Math.cos(a) * rad * 0.72, -0.062 - t * (sl - 0.062), bend + Math.sin(a) * rad]; }), two, 0, 0, 0, h);
++    put(new THREE.CylinderGeometry(0.034, 0.05, 0.05, 28, 3, true, Math.PI * 0.09, Math.PI * 1.82), two, 0, -0.004, 0, h).rotation.x = 0.16;
++    if (buttons) for (let k = 0; k < buttons; k++) put(new THREE.CylinderGeometry(0.0085, 0.0085, 0.004, 14), black, 0.012, -0.2 - k * 0.11, 0.074 + k * 0.004, h).rotation.x = Math.PI / 2;
++    for (const d of [-1, 1]) { const b = tube(0.0055, 0.0055, w * 0.34, chrome, d * w * 0.16, -0.03, 0, h, 8); b.rotation.z = Math.PI / 2 + d * -0.2; } tube(0.003, 0.003, 0.05, chrome, 0, 0.012, 0, h, 8); put(new THREE.TorusGeometry(0.017, 0.0028, 8, 18, Math.PI * 1.35), chrome, 0, 0.054, 0, h).rotation.y = Math.PI / 2;
++  };
++  for (const [z, mat, w, len, sl, ry, sd, bt] of [[8.63, cloth(0x44505a, 0.35, { side: THREE.DoubleSide }), 0.44, 1.0, 0.6, 0.1, 1, 4], [8.8, cloth(0xa79a86, 0.35, { side: THREE.DoubleSide }), 0.4, 0.7, 0.56, -0.12, 4, 0], [9.36, cloth(0x4d5a50, 0.35, { side: THREE.DoubleSide }), 0.44, 1.06, 0.6, 0.07, 7, 5]]) garment(at(21.12, 1.79, z, ry), mat, w, len, sl, sd, bt);
+   for (const x of [17.02, 19.38]) put(curtain(0.62, 2.18, 6, x), linen, x, 1.2, 12.24); tube(0.013, 0.013, 3.2, steel, 18.2, 2.31, 12.24, group, 14).rotation.z = Math.PI / 2; for (const x of [16.6, 19.8]) put(new THREE.SphereGeometry(0.026, 16, 12), steel, x, 2.31, 12.24);
+   const art = at(15.075, 1.86, 9.6, Math.PI / 2); put(new THREE.PlaneGeometry(1.24, 0.6), new THREE.MeshStandardMaterial({ roughness: 0.7, map: canvas(1240, 600, (g, w, h) => { g.fillStyle = '#cfc4ae'; g.fillRect(0, 0, w, h); for (const [c, x, y, r] of [['#b0683a', 760, 250, 150], ['#3f544f', 420, 460, 260], ['#d2a266', 1010, 520, 210], ['#26302f', 180, 560, 190]]) { g.fillStyle = c; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); } g.fillStyle = '#cfc4ae'; g.fillRect(0, 540, w, 60); for (let i = 0; i < 9000; i++) { g.fillStyle = `rgba(${i % 2 ? '255,255,255' : '0,0,0'},.05)`; g.fillRect((i * 733) % w, (i * 397) % h, 2, 2); } }) }), 0, 0, 0.006, art); for (const [w, h, x, y] of [[1.28, 0.025, 0, 0.31], [1.28, 0.025, 0, -0.31], [0.025, 0.62, 0.63, 0], [0.025, 0.62, -0.63, 0]]) box(w, h, 0.03, steel, x, y, 0.005, art);
+   { const l = at(20.9, 0, 5.85); tube(0.14, 0.14, 0.02, steel, 0, 0.01, 0, l, 32); tube(0.01, 0.01, 1.45, steel, 0, 0.74, 0, l, 12); put(new THREE.CylinderGeometry(0.15, 0.19, 0.24, 36, 1, true), floorShade, 0, 1.52, 0, l).castShadow = false; }
+@@ -73,7 +83,7 @@ export function buildRooms({ room12 = false } = {}) { // room12: true once that
+     soft(0.74, 0.008, 0.3, 0.003, moss, -0.3, 0.767, 0.06, t); for (let i = 0; i < 7; i++) { const x = -0.61 + i * 0.1, len = 0.15 + (i % 3) * 0.035; tube(0.011, 0.014, len * 0.5, i % 2 ? walnut : black, x, 0.784, 0.13, t, 14).rotation.x = Math.PI / 2; tube(0.005, 0.005, len * 0.6, chrome, x, 0.784, 0.13 - len * 0.55, t, 10).rotation.x = Math.PI / 2; } // the tuner's roll, open
+     { const f = new THREE.Group(); f.position.set(0.28, 0.768, 0.14); f.rotation.y = 0.5; t.add(f); for (const s of [-1, 1]) tube(0.004, 0.004, 0.1, chrome, 0.02, 0.005, s * 0.011, f, 8).rotation.z = Math.PI / 2; tube(0.004, 0.004, 0.06, chrome, -0.065, 0.005, 0, f, 8).rotation.z = Math.PI / 2; put(new THREE.TorusGeometry(0.011, 0.004, 8, 16, Math.PI), chrome, -0.03, 0.005, 0, f).rotation.set(Math.PI / 2, 0, Math.PI / 2); } } // one fork left out
+   { const c = at(26.45, 0, 0.4, 0.06), hide = surface(std(0x5b3a26, 0.6), 'wood', { size: 0.4, bump: 0.25, grain: 0.35, dirt: 0.5 }); soft(0.66, 0.44, 0.2, 0.03, hide, 0, 0.23, 0, c, 5); box(0.664, 0.006, 0.204, black, 0, 0.3, 0, c); for (const x of [-0.2, 0.2]) box(0.045, 0.05, 0.008, brass, x, 0.3, 0.103, c); put(new THREE.TorusGeometry(0.055, 0.011, 10, 24, Math.PI), hide, 0, 0.45, 0, c); }
+-  { const h = at(28.9, 1.74, 2.87, Math.PI + 0.03); box(0.5, 0.09, 0.02, walnut, 0, 0.08, -0.03, h); put(coat(0.46, 1.08, 0.62), slate, 0, 0, 0.01, h); }
++  { const h = at(28.9, 1.74, 2.87, Math.PI + 0.03); box(0.5, 0.09, 0.02, walnut, 0, 0.08, -0.03, h); garment(h, slate, 0.46, 1.08, 0.62, 3, 4); }
+   { const c = at(28.4, 2.66, 1.7); tube(0.17, 0.17, 0.03, steel, 0, 0.02, 0, c, 36); const d = put(new THREE.SphereGeometry(0.15, 32, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), shade, 0, 0.005, 0, c); d.scale.y = 0.45; d.castShadow = false; }
+   { const c = at(30.6, 1.62, 0.115); put(new THREE.PlaneGeometry(1.1, 0.62), new THREE.MeshStandardMaterial({ roughness: 0.9, map: canvas(1100, 620, (g, w, h) => { g.fillStyle = '#cdbf9f'; g.fillRect(0, 0, w, h); g.strokeStyle = g.fillStyle = '#2a2119'; g.lineWidth = 3; g.strokeRect(24, 24, w - 48, h - 48); g.font = '600 40px Georgia'; g.textAlign = 'center'; g.fillText('THE TEMPERED OCTAVE', w / 2, 92); const k = 70, x0 = (w - 14 * k) / 2; for (let i = 0; i < 14; i++) { g.strokeRect(x0 + i * k, 150, k, 330); g.font = '30px Georgia'; g.fillText('CDEFGAB'[i % 7], x0 + i * k + k / 2, 455); } for (let i = 0; i < 14; i++) if (![2, 6].includes(i % 7)) g.fillRect(x0 + (i + 1) * k - 21, 150, 42, 200); g.font = 'italic 27px Georgia'; g.fillText('Begin at A. Work outwards. Trust the ear before the fork.', w / 2, 545); }) }), 0, 0, 0, c).castShadow = false; }
+ 
+diff --git a/src/areas/types.ts b/src/areas/types.ts
+index fb5f5b7..770caa9 100644
+--- a/src/areas/types.ts
++++ b/src/areas/types.ts
+@@ -2,7 +2,7 @@ import type * as THREE from 'three';
+ 
+ /** minY/maxY (metres) are optional: absent = full height. `door` = id of the door leaf this box belongs to; skipped while state.doors[id] is true. */
+ export interface AABB { minX: number; maxX: number; minZ: number; maxZ: number; minY?: number; maxY?: number; door?: string; }
+-export interface WorldState { power: boolean; panelOpen: boolean; drawerOpen: boolean; safeOpen: boolean; doorOpen: boolean; tapePlaying: boolean; /** server-authoritative area doors, id -> open (no `door:` prefix) */ doors?: Record<string, boolean>; /** Night Audit: hands on holdables, and the owner is home (area runs the arrival) */ holds?: Record<string, string>; ownerHere?: boolean; /** what each breaker switch feeds, 1 to 4 */ breaker?: string[]; /** this player has the lid, so the switches are out of their sight */ lidMine?: boolean; /** where the change-over sends the power */ feed?: 'corridor' | 'ice'; }
++export interface WorldState { power: boolean; panelOpen: boolean; drawerOpen: boolean; safeOpen: boolean; doorOpen: boolean; tapePlaying: boolean; /** server-authoritative area doors, id -> open (no `door:` prefix) */ doors?: Record<string, boolean>; /** Night Audit: hands on holdables, and the owner is home (area runs the arrival) */ holds?: Record<string, string>; ownerHere?: boolean; /** what each breaker switch feeds, 1 to 4 */ breaker?: string[]; /** this player has the lid, so the switches are out of their sight */ lidMine?: boolean; /** where the change-over sends the power */ feed?: 'corridor' | 'ice'; /** coat hooks in 11 that are down */ hooks?: number[]; /** the last count knocked on the false wall, for the shake */ knock?: { n: number; id: number } | null; behindWall?: boolean; }
+ export interface Interactable { id: string; label: string; x: number; z: number; r: number; }
+ 
+ /** Shared context handed to every area module. Coordinates: metres, Y up. The base office spans x -6..6, z -4.5..4.5; its front door is at z=+4.5 (x 0). */
+diff --git a/src/main.ts b/src/main.ts
+index 787e28e..03b3a2e 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -1690,7 +1690,7 @@ requestAnimationFrame(frame);
+   get furniture() { return motelFurniture.state; },
+   get crouchPose() { return localChar ? localChar.char.hasCrouch : null; },
+   get revealView() { return { on: revealView, local: localChar ? localChar.char.group.visible || (view.first && !bodiesHidden()) : null, remotes: [...remotes.values()].map((r) => r.char.group.visible), hud: $('hud').classList.contains('revealing'), lockHint: lockHint.classList.contains('reveal-hide') }; },
+-  get night() { return { chart: night.bridge.docs.chart?.pages || null, active: night.active, state: night.state, prompt: night.prompt(), revealing: night.revealing, doc: night.doc, held: night.held, pinned: night.pinned(), sent: night.bridge.sent.slice(-10), refusal: night.bridge.lastRefusal, camera: { x: camera.position.x, y: camera.position.y, z: camera.position.z, fov: camera.fov } }; },
++  get night() { return { chart: night.bridge.docs.chart?.pages || null, knock: night.worldPatch()?.knock || null, active: night.active, state: night.state, prompt: night.prompt(), revealing: night.revealing, doc: night.doc, held: night.held, pinned: night.pinned(), sent: night.bridge.sent.slice(-10), refusal: night.bridge.lastRefusal, camera: { x: camera.position.x, y: camera.position.y, z: camera.position.z, fov: camera.fov } }; },
+   get occluders() { return world.occluders?.length || 0; },
+   get view() { return { first: view.first, yaw, pitch, fov: camera.fov, body: !!localChar?.char.group.visible }; },
+   get camArea() { return world.areaAt ? world.areaAt(camera.position.x, camera.position.z)?.id || null : null; },
+diff --git a/src/night/README.md b/src/night/README.md
+index 9d2226b..fb81a1e 100644
+--- a/src/night/README.md
++++ b/src/night/README.md
+@@ -19,9 +19,9 @@ server resolves the lines, remove the import.
+ - Reveal: the first Voss line is the server's (`say` on `reveal`, or a Voss `line` during the shot), else `firstSight[0]`.
+   It lands at 3.4 s on the reveal clock and goes into the Voss conversation. During the shot, both clients hide every
+   player body and the HUD; only the subtitle stays up.
+-- Spoilers: catch prompts stay hidden until `short` is found. The count prompt ("Pace out the room") appears only once 13
+-  is open. "Talk to Voss" appears only after the reveal. The count pad takes 1 or 2 digits, so "6" + Enter and "06" are
+-  the same; the safe still needs all 3.
++- Rooms 11 and 13: E knocks on any wall in either room (`wallBy` in the rules), so the prompt does not give the false wall
++  away. The coat hooks take keys 1 to 4 from the moment 11 is open and spring back until somebody has knocked on the right
++  wall. `knocks` arrives only at the players standing in the 13 you are shown. "Talk to Voss" appears only after the reveal.
+ 
+ ## Wire contract
+ 
+@@ -35,7 +35,7 @@ These are the actions the client sends. Positions come from the existing `move`
+ 
+ | input | action |
+ |---|---|
+-| E down / E up, blur, hidden tab, pagehide | `{type:'hold', id}` / `{type:'release'}` for lid, catchLeft, catchRight, grate, crankA, crankB |
++| E down / E up, blur, hidden tab, pagehide | `{type:'hold', id}` / `{type:'release'}` for lid, grate, crankA, crankB |
+ | keys 1-4 or breaker buttons at the switches | `{type:'switch', n}` |
+ | E at the answering machine | `{type:'playTape'}` |
+ | E at Dolores / Voss, Esc closes | `{type:'talk', npc}` / `{type:'endTalk'}` |
+@@ -44,7 +44,8 @@ These are the actions the client sends. Positions come from the existing `move`
+ | "Give her the ledger" chip | `{type:'burnLedger'}` |
+ | E at key 11 | `{type:'take', id:'key11'}` |
+ | E at a motel door (not front, wardrobe or grate) | `{type:'useDoor', id}` |
+-| E inside Room 11 / the decoy 13, 2-digit keypad | `{type:'count', room, n}` |
++| E beside a wall in Room 11 / the decoy 13 | `{type:'knock'}` |
++| 1-4 at the coat hooks | `{type:'hook', n}` |
+ | E at the floor safe, 3-digit keypad | `{type:'safe', code}` |
+ | E at the car, seat buttons | `{type:'vote', seat}` |
+ 
+@@ -66,7 +67,7 @@ reloaded tab gets night mode back.
+ breaker_hold, interact, code and the old objective list. Night mode does the following:
+ 
+ - The objective panel shows one line, `state.goal`. The status line shows who holds what.
+-- Prompts come from `SPOTS` (the server checks the same points). Motel doors are `useDoor`. In Room 11 and the decoy 13 a count prompt appears.
++- Prompts come from `SPOTS` (the server checks the same points). Motel doors are `useDoor`. In Room 11 and the decoy 13 every wall can be knocked on.
+ - Holding pins the player until release. Moving more than the reach away does not auto-release, because the rules do not either.
+ - Documents show as a private paper overlay: housekeeping text and `booksDoc()` pages from Berry's documents.js.
+ - `ownerHere` is passed to the motel area (Berry's car and headlight beam). `ownerArrives` cues the CSS headlights, the status line and the sound.
+@@ -82,7 +83,7 @@ breaker_hold, interact, code and the old objective list. Night mode does the fol
+ (`ROOM13_MODE=night_audit`, `NIGHT_AUDIT_TEST_CLOCK=1`).
+ `--mode before --root <base>` captures the same framings on the old path.
+ 
+-`scripts/e2e-night-polish.mjs --label after|before [--root <checkout>]` runs the real server and checks count entry,
++`scripts/e2e-night-polish.mjs --label after|before [--root <checkout>]` runs the real server and checks the knock and the hooks,
+ spoiler prompts, NPC lines in the conversation, the reveal view, the first Voss line, vote copy and the back-lot ending.
+ 
+ The harness mode (`e2e-night.mjs` without `--server real`) is broken since b86f328: the real server now tags rooms
+diff --git a/src/night/bridge.ts b/src/night/bridge.ts
+index 3e7ba56..7b9df67 100644
+--- a/src/night/bridge.ts
++++ b/src/night/bridge.ts
+@@ -13,7 +13,7 @@ import { SPOTS } from './rules.js';
+ 
+ export type NightEvent = { type: string; [k: string]: any };
+ export interface NightState {
+-  players: string[]; power: boolean; seq: number[]; breaker?: string[]; feed?: 'corridor' | 'ice'; thaw: number; holds: Record<string, string>; talking: Record<string, string>;
++  players: string[]; power: boolean; seq: number[]; breaker?: string[]; feed?: 'corridor' | 'ice'; hooks?: number[]; thaw: number; holds: Record<string, string>; talking: Record<string, string>;
+   clues: Record<string, { by: string | null; at: number }>; items: Record<string, string | null>; counts: Record<string, { by: string; n: number }>;
+   doors: Record<string, boolean>; ownerHere: boolean; ownerAt: number | null; ledger: null | 'held' | 'burned'; votes: Record<string, string>;
+   shown?: Record<string, boolean>; over: null | { won: boolean; ending: string; seat?: string; seconds: number; found?: string[] }; goal: string;
+@@ -98,7 +98,7 @@ export class NightBridge {
+ }
+ 
+ /** Where things are used from, straight from the rules' SPOTS (host coordinates). Labels and verbs are presentation only. */
+-export type NightUse = { id: string; spot: keyof typeof SPOTS; label: string; verb: 'hold' | 'tap' | 'read' | 'talk' | 'code' | 'count' | 'vote'; x: number; z: number; r: number };
++export type NightUse = { id: string; spot: keyof typeof SPOTS; label: string; verb: 'hold' | 'tap' | 'read' | 'talk' | 'code' | 'vote'; x: number; z: number; r: number };
+ const U = (id: string, spot: keyof typeof SPOTS, label: string, verb: NightUse['verb']): NightUse => ({ id, spot, label, verb, x: SPOTS[spot].x, z: SPOTS[spot].z, r: SPOTS[spot].r });
+ export const NIGHT_USES: NightUse[] = [
+   U('lid', 'lid', 'Hold the breaker lid open', 'hold'),
+@@ -113,8 +113,8 @@ export const NIGHT_USES: NightUse[] = [
+   U('housekeeping', 'housekeeping', 'Read the housekeeping log', 'read'),
+   U('voss', 'voss', 'Talk to Voss', 'talk'),
+   U('wall', 'wall', 'Read the wall of proof', 'read'),
+-  U('catchLeft', 'catchLeft', 'Hold the wardrobe catch (Room 11)', 'hold'),
+-  U('catchRight', 'catchRight', 'Hold the wardrobe catch (Room 13)', 'hold'),
++  U('plan', 'plan', 'Look at the fire plan', 'read'),
++  U('hooks', 'hooks', 'Coat hooks (1-4)', 'tap'),
+   U('grate', 'grate', 'Hold the grate up', 'hold'),
+   U('crankA', 'crankA', 'Turn the west crank', 'hold'),
+   U('crankB', 'crankB', 'Turn the east crank', 'hold'),
+@@ -122,5 +122,5 @@ export const NIGHT_USES: NightUse[] = [
+ ];
+ export const NIGHT_CLUE_LABEL: Record<string, string> = {
+   tape: 'The tape: Voss is still here', register: 'The register: "left Tuesday"', keyrack: 'Key rack: no key 13', log: 'Housekeeping: towels for 13 every night',
+-  empty13: '13 is stripped bare', short: 'Room 13 is four metres short', voss: 'Voss, behind the wardrobe', wall: 'The wall of bank slips',
++  empty13: '13 is stripped bare', short: 'Somebody knocked back from inside 13', voss: 'Voss, behind the wardrobe', wall: 'The wall of bank slips',
+ };
+diff --git a/src/night/client.ts b/src/night/client.ts
+index 0e2ab93..cdac653 100644
+--- a/src/night/client.ts
++++ b/src/night/client.ts
+@@ -2,7 +2,8 @@
+ // otherwise the old office path runs untouched. Everything here is a view of the server's publicState and events.
+ import type * as THREE from 'three';
+ import { NightBridge, NIGHT_USES, NIGHT_CLUE_LABEL, type NightEvent, type NightState, type NightUse } from './bridge';
+-import { documents, booksDoc, registerThirteen, createSound, type MotelSound } from '../areas/motel/area.js';
++import { documents, booksDoc, planCanvas, registerThirteen, createSound, type MotelSound } from '../areas/motel/area.js';
++import { wallBy } from './rules.js';
+ import { cast, revealCamera, REVEAL_SHOT } from '../areas/motel';
+ import { lines as STORY_LINES, lies as LIES, firstSight, endings as ENDINGS } from './story.js';
+ 
+@@ -30,7 +31,7 @@ export interface NightDeps {
+   headlights(on: boolean): void;
+ }
+ 
+-type Prompt = { key: string; text: string; use?: NightUse; door?: string; count?: 'room11' | 'decoy13' };
++type Prompt = { key: string; text: string; use?: NightUse; door?: string; knock?: boolean };
+ 
+ // Words: server-resolved text wins (event.say / event.line / event.textLine); otherwise the id is looked up in Berry's
+ // canonical story.js (vendored once, never re-typed here). Unknown ids show nothing rather than invented copy.
+@@ -51,6 +52,7 @@ export function endingLines(m: any): string[] {
+ }
+ const DOOR_NAME: Record<string, string> = { 'office-corridor': 'The corridor door', room10: 'Room 10', room11: 'Room 11', room12: 'Room 12', room13: 'Room 13', 'fire-exit': 'The fire exit', wardrobe: 'The back of the wardrobe', laundry: 'The laundry door', hatch13: 'The low hatch in 13', hatchIce: 'The ice-room service hatch', hatch12: 'The hatch into 12', hatchLaundry: 'The laundry hatch', grate: 'The grate', gate: 'The back gate', front: 'The front door' };
+ const HATCHES = new Set(['hatch13', 'hatchIce', 'hatch12', 'hatchLaundry']);
++const KNOCK_GAP = 0.45; // seconds between knocks; dress.js shakes the picture on the same beat
+ const WHY: Record<string, string> = { 'too far': 'Get closer.', 'someone has it': 'Somebody already has hold of that.', 'the lid snaps shut unless someone holds it': 'The lid snaps shut. Someone else has to hold it open.' };
+ 
+ export function createNightClient(deps: NightDeps) {
+@@ -62,6 +64,7 @@ export function createNightClient(deps: NightDeps) {
+   let lastDoc: { id: string; title: string } | null = null;
+   let vossFirst = '';                       // first Voss line for the reveal: server text if it sends one, else story.js firstSight[0]
+   let vossLanded = false;
++  let knockFx: { n: number; id: number } | null = null; // the last count Voss knocked where this player could hear it
+   let endLines: string[] = [];              // from the rules' end event, for the end screen
+   const npcName = (n: string) => (n === 'voss' ? 'Voss' : 'Dolores');
+   /** One NPC line: into that NPC's conversation (always), and a subtitle only when the dialogue is not open here. */
+@@ -74,7 +77,7 @@ export function createNightClient(deps: NightDeps) {
+   // ---------- DOM: one objective line, private document, vote, evidence chips ----------
+   const app = document.getElementById('app')!;
+   const doc = document.createElement('div'); doc.id = 'night-doc'; doc.className = 'night-doc hidden';
+-  doc.innerHTML = '<div class="nd-paper"><div class="nd-private">ONLY YOU CAN SEE THIS · READ IT OUT</div><div class="nd-title"></div><table class="nd-rows"></table><div class="nd-foot"></div><button class="btn ghost small nd-close">PUT IT DOWN (ESC)</button></div>';
++  doc.innerHTML = '<div class="nd-paper"><div class="nd-private">ONLY YOU CAN SEE THIS · READ IT OUT</div><div class="nd-title"></div><div class="nd-pic"></div><table class="nd-rows"></table><div class="nd-foot"></div><button class="btn ghost small nd-close">PUT IT DOWN (ESC)</button></div>';
+   app.appendChild(doc);
+   doc.querySelector('.nd-close')!.addEventListener('click', () => closeDoc());
+   const vote = document.createElement('div'); vote.id = 'night-vote'; vote.className = 'night-vote hidden';
+@@ -104,7 +107,9 @@ export function createNightClient(deps: NightDeps) {
+   function closeDoc(): void { doc.classList.add('hidden'); lastDoc = null; }
+   function showDoc(id: string, pages?: any[]): void {
+     let d: { title: string; rows: string[][]; foot: string };
+-    if (id === 'housekeeping') d = documents.housekeeping;
++    const pic = doc.querySelector('.nd-pic')!; pic.replaceChildren(...(id === 'plan' ? [planCanvas()] : []));
++    if (id === 'plan') d = { title: 'IN CASE OF FIRE', rows: [], foot: 'Rooms 11 and 13: identical. Drawn 1974.' };
++    else if (id === 'housekeeping') d = documents.housekeeping;
+     else if ((id === 'register' || id === 'wall') && pages?.length) d = booksDoc(id, pages);
+     else if (id === 'register') d = registerThirteen; // Berry's page: paid to the 30th, nothing under Out
+     else if (id === 'keyrack') d = { title: 'KEY RACK', rows: [['Hook', 'Key'], ['11', 'missing'], ['12', 'on the hook'], ['13', 'missing']], foot: 'nobody checks out without handing a key in' };
+@@ -143,7 +148,7 @@ export function createNightClient(deps: NightDeps) {
+         case 'power': if (e.on) { deps.toast('The lights stutter... then hold. Power.', 'big'); deps.log('Power is back.'); play('powerUp'); } else play('powerDown'); break;
+         case 'switch': case 'feed': play('breaker'); break;
+         case 'trip': deps.toast('CLACK. The breaker trips and the switches reset.', 'fail'); play('breaker'); break;
+-        case 'hold': if (e.id?.startsWith('catch')) play('catch'); if (e.by !== me) deps.log(`${deps.name(e.by)} has hold of the ${label(e.id)}.`); break;
++        case 'hold': if (e.by !== me) deps.log(`${deps.name(e.by)} has hold of the ${label(e.id)}.`); break;
+         case 'release': if (e.by !== me && e.id === 'lid') deps.log(`${deps.name(e.by)} lets go of the lid.`); break;
+         case 'tape': deps.subtitle('TAPE', '(the answering machine clicks and the tape starts to roll)', (e.seconds || 14) * 1000); play('phone', { rings: 1, gain: 0.3 }); break;
+         case 'clue': deps.log(`Found: ${NIGHT_CLUE_LABEL[e.id] || e.id}${e.by && e.by !== me ? ` (${deps.name(e.by)})` : ''}`); if (e.id !== 'voss') deps.toast(NIGHT_CLUE_LABEL[e.id] || e.id); break;
+@@ -159,7 +164,10 @@ export function createNightClient(deps: NightDeps) {
+           if (e.npc) npcLine(e.npc, t, 5000); else { deps.subtitle('', t, 5000); deps.log(t); }
+           break;
+         }
+-        case 'count': deps.log(`${e.by === me ? 'You' : deps.name(e.by)} counted ${e.n} squares in ${e.room === 'room11' ? 'Room 11' : 'Room 13'}.`); break;
++        case 'knock': { const p = deps.pos(), here = p && deps.areaAt(p.x, p.z)?.id === e.room; if (e.by === me || here) play('knock', { times: 2, gap: 0.22, muffled: e.sounds === 'hollow' }); break; }
++        case 'knocks': knockFx = { n: e.n, id: (knockFx?.id || 0) + 1 }; play('knock', { times: e.n, gap: KNOCK_GAP }); deps.subtitle('', Array(e.n).fill('knock').join('   '), 2600); break; // sent only to the people in 13
++        case 'hook': play('catch'); if (e.held) deps.log(`${e.by === me ? 'You pull' : deps.name(e.by) + ' pulls'} hook ${e.n}. It stays down.`); break;
++        case 'hooksUp': play('locked'); deps.toast(e.slipped ? 'TOO SLOW. THE HOOKS SLIDE BACK UP.' : `NOT HOOK ${e.n}. THEY ALL SPRING BACK UP.`, 'fail'); deps.log('The knocking starts over, in a new order.'); break;
+         case 'reveal': startReveal(e); break;
+         case 'safeWrong': play('locked'); if (e.by === me) deps.padFailed(); deps.log('The safe does not move.'); break;
+         case 'safeOpen': deps.closePad(); deps.toast('Three bolts turn. Inside: the second set of books.', 'big'); break;
+@@ -219,9 +227,7 @@ export function createNightClient(deps: NightDeps) {
+       if ((u.id === 'crankA' || u.id === 'crankB') && (!st.ownerHere || st.doors?.gate)) continue;
+       if (u.id === 'car' && !st.doors?.gate) continue;
+       if (u.id === 'tape' && !st.power) { offer(d, { key: 'E', text: 'Answering machine (dead)', use: u }); continue; }
+-      if ((u.id === 'catchLeft' || u.id === 'catchRight') && (!st.clues?.short || st.doors?.wardrobe)) continue; // no catch prompt until 13 is known to be short
+-      if (u.id === 'catchLeft' && !st.doors?.room11) continue;
+-      if (u.id === 'catchRight' && !st.doors?.room13) continue;
++      if (u.id === 'hooks') { if (st.doors?.room11 && !st.doors?.wardrobe) offer(d, { key: '1-4', text: st.hooks?.length ? `Coat hooks: ${st.hooks.length} of 4 down` : 'Pull a coat hook, 1 to 4', use: u }); continue; }
+       const mine = st.holds?.[deps.myId()] === u.id;
+       const who = bridge.holderOf(u.id).find((q) => q !== deps.myId());
+       const text = u.verb === 'hold' ? (mine ? `Holding: ${u.label.replace(/^Hold (the )?/, '')} (release E)` : who ? `${deps.name(who)} has the ${label(u.id)}` : `Hold E: ${u.label.replace(/^Hold /, '')}`) : u.label;
+@@ -229,24 +235,24 @@ export function createNightClient(deps: NightDeps) {
+     }
+     for (const it of deps.doorInteractables()) {
+       const d = Math.hypot(p.x - it.x, p.z - it.z); if (d > it.r) continue;
+-      const id = it.id.slice(5); if (id === 'front' || id === 'wardrobe' || id === 'grate') continue; // wardrobe = two catches; grate = hold
++      const id = it.id.slice(5); if (id === 'front' || id === 'wardrobe' || id === 'grate') continue; // wardrobe = the coat hooks; grate = hold
+       const open = !!st.doors?.[id], hatch = HATCHES.has(id);
+       offer(d + 0.2, { key: open && hatch ? 'C' : 'E', text: open ? (hatch ? 'Hold C to crawl through' : `${it.label} (open)`) : `Try: ${it.label}`, door: id });
+     }
+     const a = deps.areaAt(p.x, p.z);
+-    if (!best && (a?.id === 'room11' || a?.id === 'decoy13') && st.doors?.room13 && !st.clues?.short) best = { d: 9, pr: { key: 'E', text: 'Pace out the room', count: a.id } };
++    if (!best && !st.doors?.wardrobe && wallBy(p)) best = { d: 9, pr: { key: 'E', text: st.clues?.short && a?.id === 'decoy13' ? 'Knock again' : 'Knock on the wall', knock: true } };
+     return best ? (best as { pr: Prompt }).pr : null;
+   }
+ 
+   function use(pr: Prompt): void {
+     if (pr.door) { if (pr.key === 'C' && HATCHES.has(pr.door) && bridge.state?.doors?.[pr.door]) return; bridge.act({ type: 'useDoor', id: pr.door }); return; }
+-    // 1 or 2 digits: "6" + Enter and "06" are the same count
+-    if (pr.count) { const room = pr.count; deps.openPad(`${room === 'room11' ? 'ROOM 11' : 'ROOM 13'} · CARPET SQUARES, DOOR TO FAR WALL`, 2, (code) => { bridge.act({ type: 'count', room, n: Number(code) }); deps.closePad(); }, 1); return; }
++    if (pr.knock) { bridge.act({ type: 'knock' }); return; }
+     const u = pr.use; if (!u) return;
+     switch (u.id) {
+       case 'tape': bridge.act({ type: 'playTape' }); return;
+       case 'thaw': bridge.act({ type: 'feed' }); return;
+       case 'key11': bridge.act({ type: 'take', id: 'key11' }); return;
++      case 'hooks': deps.toast('Four hooks, numbered. Keys 1 to 4 pull them.'); return;
+       case 'switches': deps.toast(bridge.holderOf('lid').length ? 'Keys 1 to 4 throw the switches.' : 'The lid springs shut. Somebody has to hold it open.'); return;
+       case 'safe': deps.openPad('FLOOR SAFE', 3, (code) => bridge.act({ type: 'safe', code })); return;
+       case 'dolores': case 'voss': bridge.act({ type: 'talk', npc: u.id }); dlgNpc = u.id; deps.openDialogue(u.id); renderChips(u.id); return;
+@@ -259,7 +265,7 @@ export function createNightClient(deps: NightDeps) {
+     if (!bridge.active) return false;
+     if (code === 'Escape') { if (!doc.classList.contains('hidden')) { closeDoc(); return true; } if (!vote.classList.contains('hidden')) { vote.classList.add('hidden'); return true; } return false; }
+     if (revealT >= 0) return true; // everyone watches the reveal
+-    if (/^[1-4]$/.test(key) && !repeat) { const pr = prompt(); if (pr?.use?.id === 'switches' || pr?.use?.id === 'lid') { bridge.act({ type: 'switch', n: Number(key) }); return true; } }
++    if (/^[1-4]$/.test(key) && !repeat) { const pr = prompt(); if (pr?.use?.id === 'switches' || pr?.use?.id === 'lid') { bridge.act({ type: 'switch', n: Number(key) }); return true; } if (pr?.use?.id === 'hooks') { bridge.act({ type: 'hook', n: Number(key) }); return true; } }
+     if (code !== 'KeyE') return false;
+     if (repeat) return true;
+     const pr = prompt(); if (!pr) return true;
+@@ -301,7 +307,7 @@ export function createNightClient(deps: NightDeps) {
+     },
+     worldPatch(): Record<string, any> | null {
+       const st = bridge.state; if (!st) return null; const held = Object.values(st.holds || {});
+-      return { power: !!st.power, panelOpen: held.includes('lid') && !st.power, tapePlaying: st.tapeAt != null, safeOpen: !!st.ledger, drawerOpen: false, doorOpen: !!st.doors?.front, doors: { ...(st.doors || {}) }, holds: { ...(st.holds || {}) }, ownerHere: !!st.ownerHere, breaker: st.breaker, lidMine: st.holds?.[deps.myId()] === 'lid', feed: st.feed };
++      return { power: !!st.power, panelOpen: held.includes('lid') && !st.power, tapePlaying: st.tapeAt != null, safeOpen: !!st.ledger, drawerOpen: false, doorOpen: !!st.doors?.front, doors: { ...(st.doors || {}) }, holds: { ...(st.holds || {}) }, ownerHere: !!st.ownerHere, breaker: st.breaker, lidMine: st.holds?.[deps.myId()] === 'lid', feed: st.feed, hooks: st.hooks, knock: knockFx, behindWall: !!st.clues?.short && !st.doors?.wardrobe };
+     },
+     /** Per frame: ambience by area, and the reveal camera. Returns true while this client owns the camera. */
+     frame(dt: number, camera: THREE.PerspectiveCamera): boolean {
+@@ -320,7 +326,7 @@ export function createNightClient(deps: NightDeps) {
+     car: { x: NIGHT_USES.find((u) => u.id === 'car')!.x, z: NIGHT_USES.find((u) => u.id === 'car')!.z },
+     debugReveal() { startReveal(); },
+   };
+-  function label(id: string): string { return ({ lid: 'breaker lid', catchLeft: 'catch in 11', catchRight: 'catch in 13', grate: 'grate', crankA: 'west crank', crankB: 'east crank' } as Record<string, string>)[id] || id; }
++  function label(id: string): string { return ({ lid: 'breaker lid', grate: 'grate', crankA: 'west crank', crankB: 'east crank' } as Record<string, string>)[id] || id; }
+ }
+ function esc(s: string): string { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string)); }
+ function cap(s: string): string { return s ? s[0].toUpperCase() + s.slice(1) + (/[.!?]$/.test(s) ? '' : '.') : ''; }
+diff --git a/src/night/rules.d.ts b/src/night/rules.d.ts
+index 2ab80d3..e679440 100644
+--- a/src/night/rules.d.ts
++++ b/src/night/rules.d.ts
+@@ -1,10 +1,11 @@
+ // Types for the vendored rules (anuj545/room13-faces @2331b50 src/rules/rules.js). Client uses SPOTS/TUNE only.
+ export const MINUTES: number;
+-export const SPOTS: Record<'lid' | 'switches' | 'thaw' | 'tape' | 'register' | 'keyrack' | 'dolores' | 'safe' | 'key11' | 'housekeeping' | 'voss' | 'wall' | 'catchLeft' | 'catchRight' | 'grate' | 'crankA' | 'crankB' | 'car', { x: number; z: number; r: number }>;
+-export const TUNE: { tapeSeconds: number; thawSeconds: number; catchWindow: number; crankSeconds: number; ownerDelay: number };
++export const SPOTS: Record<'lid' | 'switches' | 'thaw' | 'tape' | 'register' | 'keyrack' | 'dolores' | 'safe' | 'key11' | 'housekeeping' | 'voss' | 'wall' | 'plan' | 'hooks' | 'grate' | 'crankA' | 'crankB' | 'car', { x: number; z: number; r: number }>;
++export const TUNE: { tapeSeconds: number; thawSeconds: number; knockEvery: number; hookHold: number; crankSeconds: number; ownerDelay: number };
+ export function createGame(players: string[], o?: { now?: number; seed?: number }): any;
+ export function act(s: any, me: string, a: any, o: { now: number; pos?: Record<string, { x: number; z: number }> }): { ok: boolean; why?: string; events: any[] };
+-export function tick(s: any, now: number): { ok: boolean; events: any[] };
++export function wallBy(p: { x: number; z: number } | null | undefined): null | { room: 'room11' | 'decoy13'; side: 'west' | 'north' | 'east' | 'south' };
++export function tick(s: any, now: number, pos?: Record<string, { x: number; z: number }>): { ok: boolean; events: any[] };
+ export function leave(s: any, me: string): void;
+ export function rejoin(s: any, me: string): void;
+ export function goal(s: any): string;
+diff --git a/src/night/rules.js b/src/night/rules.js
+index ee20194..099e730 100644
+--- a/src/night/rules.js
++++ b/src/night/rules.js
+@@ -17,19 +17,29 @@ export const SPOTS = {
+   // register and keyrack sit on the guest side of the counter (collider z -2.6..-1.9), where a 0.3 m body can stand.
+   lid: { x: -5.3, z: -2.6, r: 1.9 }, switches: { x: -5.3, z: -2.6, r: 1.9 }, thaw: { x: -5.3, z: -2.6, r: 1.9 }, tape: { x: -1.7, z: -2.8, r: 1.6 }, register: { x: 3.3, z: -1.5, r: 1.6 }, keyrack: { x: 4.55, z: -1.5, r: 2.0 }, dolores: { x: 4.2, z: -1.1, r: 2.2 }, safe: { x: -0.45, z: -2.8, r: 1.6 },
+   key11: { ...H(12.9, 1.5), r: 1.4 }, housekeeping: { ...H(18.4, 4.1), r: 1.4 }, voss: { ...H(23.6, 9.6), r: 2.2 }, wall: { ...H(22.6, 10.6), r: 1.8 },
+-  catchLeft: { ...H(20.6, 9.0), r: 1.4 }, catchRight: { ...H(22.6, 7.6), r: 1.4 }, grate: { ...H(22.4, 13.6), r: 1.5 }, crankA: { ...H(29.2, 22), r: 1.6 }, crankB: { ...H(38.8, 22), r: 1.6 }, car: { ...H(24, 23), r: 3.5 },
++  plan: { ...H(24.2, 5.0), r: 1.1 }, hooks: { ...H(20.7, 7.85), r: 1.3 }, grate: { ...H(22.4, 13.6), r: 1.5 }, crankA: { ...H(29.2, 22), r: 1.6 }, crankB: { ...H(38.8, 22), r: 1.6 }, car: { ...H(24, 23), r: 3.5 },
+ };
+ const inRoom = { room11: [15, 5.4, 21.5, 12.4], decoy13: [21.5, 5.4, 28, 8.4], real13: [21.5, 8.4, 28, 12.4] };
+ const within = (p, [x1, z1, x2, z2]) => { const x = 4 - SHIFT_X - p.x, z = 7.4 - p.z; return x >= x1 && x <= x2 && z >= z1 && z <= z2; };
+ 
++// The wall within arm's reach in 11 or in the 13 you are shown, or null.
++export function wallBy(p) {
++  const room = p && ['room11', 'decoy13'].find((k) => within(p, inRoom[k])); if (!room) return null;
++  const [x1, z1, x2, z2] = inRoom[room], x = 4 - SHIFT_X - p.x, z = 7.4 - p.z, gaps = { west: x - x1, north: z - z1, east: x2 - x, south: z2 - z }, side = Object.keys(gaps).sort((m, n) => gaps[m] - gaps[n])[0];
++  return gaps[side] <= 1.3 ? { room, side } : null;
++}
++
+ // Step 1: a new breaker every game. Which switch feeds what is taped beside the switches (public); what each one draws is on
+ // the chart inside the lid, which only the person holding it open can read. Smallest load first.
+ const LOADS = ['sign', 'office', 'corridor', 'ice room'], AMPS = [5, 10, 15, 20, 30, 40];
+-const SQUARES = { room11: 14, decoy13: 6 };
+-export const TUNE = { tapeSeconds: 14, thawSeconds: 20, catchWindow: 1.2, crankSeconds: 6, ownerDelay: 25 };
++export const TUNE = { tapeSeconds: 14, thawSeconds: 20, knockEvery: 5, hookHold: 15, crankSeconds: 6, ownerDelay: 25 };
+ 
+ function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+ 
++// Step 7: the order Voss wants the four coat hooks pulled in. A slip and it is a new order, so nobody can write it down.
++function hookOrder(seed, tries) { const r = rng(seed + 7919 * (tries + 1)), a = [1, 2, 3, 4]; for (let i = 3; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
++function dropHooks(s, now) { s.hooks = []; s.secret.tries++; s.secret.knocks = hookOrder(s.secret.seed, s.secret.tries); s.secret.hookAt = null; s.secret.knockAt = now - TUNE.knockEvery + 2.5; }
++
+ export function createGame(players, { now = 0, seed = Math.floor(Math.random() * 1e9) } = {}) {
+   const r = rng(seed), digit = () => 2 + Math.floor(r() * 7), code = [digit(), digit(), digit()];
+   // Step 8: the wall in 13 has what was banked, the office register has what was written down. Each gap is one digit, in thousands.
+@@ -38,8 +48,8 @@ export function createGame(players, { now = 0, seed = Math.floor(Math.random() *
+   const shuffle = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+   const breaker = shuffle(LOADS), draws = shuffle(AMPS), chart = LOADS.map((load, i) => ({ load, amps: draws[i] })), amps = (load) => chart.find((c) => c.load === load).amps;
+   const order = [1, 2, 3, 4].sort((a, b) => amps(breaker[a - 1]) - amps(breaker[b - 1]));
+-  return { breaker, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, counts: {}, catches: {}, crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
+-    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books, chart, order } };
++  return { breaker, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, hooks: [], crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
++    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books, chart, order, seed, tries: 0, knocks: hookOrder(seed, 0), knockAt: null, hookAt: null } };
+ }
+ 
+ const holder = (s, id) => Object.keys(s.holds).filter((p) => s.holds[p] === id);
+@@ -55,23 +65,15 @@ export function act(s, me, a, { now, pos = {} }) {
+   const done = () => ({ ok: true, events });
+ 
+   switch (a.type) {
+-    // Hold a thing with both hands: lid, catchLeft, catchRight, grate, crankA, crankB. One each. The client pins the player until release.
++    // Hold a thing with both hands: lid, grate, crankA, crankB. One each. The client pins the player until release.
+     case 'hold': {
+-      if (!['lid', 'catchLeft', 'catchRight', 'grate', 'crankA', 'crankB'].includes(a.id)) return no('cannot hold that');
++      if (!['lid', 'grate', 'crankA', 'crankB'].includes(a.id)) return no('cannot hold that');
+       if (s.holds[me] && s.holds[me] !== a.id) return no('hands full'); // ROOM13-PATCH: a second hold silently dropped the first (grate stayed open, lid kept its sequence)
+       if (!near(a.id)) return no('too far'); if (other(s, a.id, me)) return no('someone has it');
+       if (a.id === 'grate' && !s.ownerHere) return no('rusted shut');
+       s.holds[me] = a.id; ev('hold', { id: a.id, by: me });
+       if (a.id === 'lid' && !s.power) ev('document', { id: 'chart', to: me, pages: s.secret.chart });
+       if (a.id === 'grate') { s.doors.grate = true; ev('door', { id: 'grate', open: true }); }
+-      if (a.id.startsWith('catch')) {
+-        if (!has(s, 'short')) { ev('line', { text: 'Something gives, then springs back.' }); return done(); }
+-        s.catches[a.id] = { by: me, at: now }; const l = s.catches.catchLeft, q = s.catches.catchRight;
+-        if (l && q && l.by !== q.by && holder(s, 'catchLeft').length && holder(s, 'catchRight').length) {
+-          if (Math.abs(l.at - q.at) <= TUNE.catchWindow) { if (!s.doors.wardrobe) { open('wardrobe'); clue('voss'); ev('reveal'); } }
+-          else ev('line', { text: 'Both catches strain, out of step. Let go, both of you. Count together, on three.' });
+-        } else ev('line', { text: 'It moves. It wants the other one at the same moment.' });
+-      }
+       return done();
+     }
+     case 'release': { const id = s.holds[me]; if (!id) return no('holding nothing'); delete s.holds[me]; ev('release', { id, by: me }); if (id === 'lid' && !s.power) { s.seq = []; } if (id === 'grate' && !holder(s, 'grate').length) { s.doors.grate = false; ev('door', { id: 'grate', open: false }); } return done(); }
+@@ -87,9 +89,9 @@ export function act(s, me, a, { now, pos = {} }) {
+     case 'talk': { if (!near(a.npc)) return no('too far'); if (a.npc === 'voss' && !s.doors.wardrobe) return no('only a voice'); s.talking[me] = a.npc; ev('talk', { npc: a.npc, by: me }); return done(); }
+     case 'endTalk': { delete s.talking[me]; return done(); }
+     case 'read': {
+-      const need = { register: 'register', keyrack: 'keyrack', housekeeping: 'housekeeping', wall: 'wall' }[a.id]; if (!need) return no('nothing to read'); if (!near(need)) return no('too far');
++      const need = { register: 'register', keyrack: 'keyrack', housekeeping: 'housekeeping', wall: 'wall', plan: 'plan' }[a.id]; if (!need) return no('nothing to read'); if (!near(need)) return no('too far');
+       if (a.id === 'register' && !Object.entries(s.talking).some(([q, n]) => n === 'dolores' && q !== me)) { ev('line', { npc: 'dolores', text: 'dolores_guards_register' }); return no('Dolores is watching the book'); }
+-      if (a.id === 'wall' && !s.doors.wardrobe) return no('cannot see it'); if (a.id === 'housekeeping' && s.feed === 'ice') return no('too dark to read');
++      if (a.id === 'wall' && !s.doors.wardrobe) return no('cannot see it'); if (['housekeeping', 'plan'].includes(a.id) && s.feed === 'ice') return no('too dark to read'); if (a.id === 'plan') { ev('document', { id: 'plan', to: me }); return done(); }
+       clue(a.id === 'housekeeping' ? 'log' : a.id); ev('document', { id: a.id, to: me, pages: a.id === 'register' && has(s, 'voss') ? s.secret.books.map(({ day, written }) => ({ day, written })) : a.id === 'wall' ? s.secret.books.map(({ day, banked }) => ({ day, banked })) : undefined }); return done();
+     }
+     // Show a clue to a character. This, not chat, is what moves the story, so the model can never give a door away.
+@@ -112,14 +114,23 @@ export function act(s, me, a, { now, pos = {} }) {
+       if (['laundry', 'hatch13', 'hatchLaundry'].includes(d)) { if (!s.ownerHere) return no('locked'); open(d); return done(); }
+       return no({ 'office-corridor': 'Dolores has the buzzer', front: s.ownerHere ? 'the owner is out there' : 'chained', wardrobe: 'the back is solid', grate: 'it needs holding', gate: 'two cranks' }[d] || 'locked');
+     }
+-    // Step 6: count the carpet, one person in each room.
+-    case 'count': {
+-      if (!p || !inRoom[a.room] || !within(p, inRoom[a.room])) return no('not in that room'); s.counts[a.room] = { by: me, n: a.n }; ev('count', { room: a.room, n: a.n, by: me }); const x = s.counts.room11, y = s.counts.decoy13;
+-      if (x && y && x.by !== y.by && x.n === SQUARES.room11 && y.n === SQUARES.decoy13) clue('short');
+-      else if (x && y && x.by === y.by) ev('line', { text: 'One pair of feet for both rooms. Somebody else has to pace one of them.' });
+-      else if (x && y) ev('line', { text: 'Those two do not add up. Pace it again, from the door to the far wall.' });
++    // Step 6: the fire plan draws 11 and 13 as twins, and one of them stops short. Any wall can be knocked on. One knocks back.
++    case 'knock': {
++      const w = wallBy(p); if (!w) return no('nothing to knock on'); const { room, side } = w;
++      const answers = room === 'decoy13' && side === 'south', hollow = room === 'room11' && side === 'east' && 7.4 - p.z > 8.4;
++      ev('knock', { by: me, room, sounds: answers || hollow ? 'hollow' : 'solid' });
++      if (answers && !s.doors.wardrobe) { if (!has(s, 'short')) { clue('short'); ev('line', { npc: 'voss', text: 'voss_hooks' }); s.secret.knockAt = now - TUNE.knockEvery + 4.5; } else if (now - s.secret.knockAt > 1.5) s.secret.knockAt = now - TUNE.knockEvery + 0.8; }
++      else ev('line', { to: me, text: hollow && !s.doors.wardrobe ? 'Hollow. And somebody on the other side has stopped moving.' : 'Brick, under the paper.' });
+       return done();
+     }
++    // Step 7: Voss knocks a number where only 13 can hear it. Somebody in 11 pulls that coat hook. Then the next one.
++    case 'hook': {
++      if (!near('hooks')) return no('too far'); if (s.doors.wardrobe) return no('open'); if (!Number.isInteger(a.n) || a.n < 1 || a.n > 4) return no('no such hook'); if (s.hooks.includes(a.n)) return no('that one is down');
++      if (!has(s, 'short')) { ev('hook', { n: a.n, by: me, held: false }); ev('line', { to: me, text: 'It gives like a lever, then springs back up.' }); return done(); }
++      if (s.secret.knocks[s.hooks.length] !== a.n) { dropHooks(s, now); ev('hooksUp', { by: me, n: a.n }); return done(); }
++      s.hooks.push(a.n); s.secret.hookAt = now; s.secret.knockAt = now - TUNE.knockEvery + 1.2; s.lastProgress = now; ev('hook', { n: a.n, by: me, held: true });
++      if (s.hooks.length === 4) { open('wardrobe'); clue('voss'); ev('reveal'); } return done();
++    }
+     // Steps 8 and 9
+     case 'safe': {
+       if (!near('safe')) return no('too far'); if (s.ledger) return no('open'); if (String(a.code) !== s.secret.code.join('')) { ev('safeWrong', { by: me }); return done(); }
+@@ -136,10 +147,15 @@ export function act(s, me, a, { now, pos = {} }) {
+   }
+ }
+ 
+-export function tick(s, now) {
++// pos: where everybody stands. Knocks go only to the people in the 13 you are shown, so the others have to be told.
++export function tick(s, now, pos = {}) {
+   const events = [], ev = (type, d = {}) => events.push({ type, ...d }), dt = Math.max(0, now - s.last); s.last = now; if (s.over) return { ok: true, events };
+   if (s.tapeAt !== null && now - s.tapeAt >= TUNE.tapeSeconds) { s.tapeAt = null; if (!s.clues.tape) { s.clues.tape = { by: null, at: now }; s.lastProgress = now; ev('clue', { id: 'tape' }); } } // heard when it ends, not when it starts
+   if (!s.items.key11 && s.feed === 'ice') { const before = s.thaw; s.thaw = Math.min(1, s.thaw + dt / TUNE.thawSeconds); if (before < 1 && s.thaw >= 1) ev('thawed'); }
++  if (has(s, 'short') && !s.doors.wardrobe) {
++    if (s.hooks.length && now - s.secret.hookAt > TUNE.hookHold) { dropHooks(s, now); ev('hooksUp', { slipped: true }); }
++    if (now - (s.secret.knockAt ?? -99) >= TUNE.knockEvery) { const hears = s.players.filter((q) => pos[q] && within(pos[q], inRoom.decoy13)); if (hears.length) { s.secret.knockAt = now; for (const to of hears) ev('knocks', { to, n: s.secret.knocks[s.hooks.length] }); } }
++  }
+   if (s.ownerAt !== null && !s.ownerHere && now >= s.ownerAt) { s.ownerHere = true; s.lastProgress = now; ev('ownerArrives'); }
+   if (!s.doors.gate && s.ownerHere) { const a = holder(s, 'crankA')[0], b = holder(s, 'crankB')[0]; s.crank = a && b && a !== b ? s.crank + dt : Math.max(0, s.crank - dt * 2); if (s.crank >= TUNE.crankSeconds) { s.doors.gate = true; s.lastProgress = now; ev('door', { id: 'gate', open: true }); } }
+   if (now - s.t0 >= MINUTES * 60) { s.over = { won: false, ending: 'owner', found: Object.keys(s.clues), seconds: MINUTES * 60 }; ev('end', s.over); }
+@@ -153,7 +169,7 @@ export function rejoin(s, me) { if (!s.players.includes(me)) s.players.push(me);
+ // One line for the screen. Never the whole list.
+ export function goal(s) {
+   if (s.over) return ''; if (!s.power) return 'Get the lights back'; if (!s.doors['office-corridor']) return 'Prove to Dolores that Voss never left'; if (!s.items.key11) return 'Get the key out of the ice'; if (!s.items.key13) return 'Find out who has been in 13';
+-  if (!s.doors.room13) return 'Open Room 13'; if (!s.clues.short) return 'Rooms 11 and 13 should be twins. Are they?'; if (!s.doors.wardrobe) return 'Two catches, one moment'; if (!s.ledger) return 'What he wrote down against what he banked'; if (!s.ownerHere) return 'Decide about the ledger'; if (!s.doors.gate) return 'Get out the back'; return 'Who gets the seat';
++  if (!s.doors.room13) return 'Open Room 13'; if (!s.clues.short) return 'Rooms 11 and 13 should be twins. Are they?'; if (!s.doors.wardrobe) return 'Somebody is behind that wall. Get it open'; if (!s.ledger) return 'What he wrote down against what he banked'; if (!s.ownerHere) return 'Decide about the ledger'; if (!s.doors.gate) return 'Get out the back'; return 'Who gets the seat';
+ }
+ // After four quiet minutes, a nudge a character or the room can deliver. Null while the team is moving.
+ export function nudge(s, now) { const q = now - s.lastProgress; if (s.over || q < 240) return null; return { goal: goal(s), strength: q > 420 ? 'plain' : 'gentle' }; }
+@@ -162,7 +178,7 @@ export function nudge(s, now) { const q = now - s.lastProgress; if (s.over || q
+ export function npcBrief(s) {
+   const shown = Object.keys(s.shown || {}).filter((k) => k !== 'log').length;
+   const d = !s.doors['office-corridor'] ? { lie: 'left_tuesday', admits: [] } : !s.items.key13 ? { lie: 'pipes_in_the_ice_room', admits: ['someone_is_here'] } : !s.doors.wardrobe ? { lie: 'thirteen_is_storage', admits: ['someone_is_here', 'takes_food'] } : !s.ledger ? { lie: 'no_second_books', admits: ['someone_is_here', 'takes_food', 'brother'] } : { lie: null, admits: ['someone_is_here', 'takes_food', 'brother', 'signed_the_books', 'wants_it_burned'] };
+-  const v = !s.doors['office-corridor'] ? null : !s.clues.short ? { voiceOnly: true, lie: 'held_by_the_owner', admits: [] } : !s.doors.wardrobe ? { voiceOnly: true, lie: null, admits: ['auditor', 'two_catches'] } : { voiceOnly: false, lie: s.ledger ? null : 'dolores_sold_me_out', admits: ['auditor', 'brother', 'the_wall', ...(s.ledger ? ['dolores_protected_me'] : [])] };
++  const v = !s.doors['office-corridor'] ? null : !s.clues.short ? { voiceOnly: true, lie: 'held_by_the_owner', admits: [] } : !s.doors.wardrobe ? { voiceOnly: true, lie: null, admits: ['auditor', 'hooks'] } : { voiceOnly: false, lie: s.ledger ? null : 'dolores_sold_me_out', admits: ['auditor', 'brother', 'the_wall', ...(s.ledger ? ['dolores_protected_me'] : [])] };
+   return { dolores: { ...d, evidenceShown: shown }, voss: v };
+ }
+ export function publicState(s) { const { secret, ...rest } = s; return { ...rest, goal: goal(s) }; } // the code and the books never leave the server
+diff --git a/src/night/rules.test.mjs b/src/night/rules.test.mjs
+index cf73a5e..b111b1c 100644
+--- a/src/night/rules.test.mjs
++++ b/src/night/rules.test.mjs
+@@ -4,11 +4,13 @@ import { createGame, act, tick, leave, goal, nudge, npcBrief, publicState, SPOTS
+ import * as story from './story.js';
+ let passed = 0; const test = (n, f) => { f(); passed++; console.log('ok  ' + n); };
+ const at = (id) => ({ x: SPOTS[id].x, z: SPOTS[id].z }), room = { room11: { x: 4 - 18, z: 7.4 - 9 }, decoy13: { x: 4 - 25, z: 7.4 - 7 } };
++const H = (x, z) => ({ x: 4 - 0.17 - x, z: 7.4 - z }), wall13 = H(24.2, 7.9); // motel to host, and the false wall of 13
+ 
+ function table(n, seed = 7) {
+   const P = Array.from({ length: n }, (_, i) => 'p' + (i + 1)), w = { now: 0, pos: Object.fromEntries(P.map((p) => [p, { x: 0, z: 3 }])), s: null, log: [] }; w.s = createGame(P, { now: 0, seed });
+   w.go = (p, spot) => { w.pos[p] = typeof spot === 'string' ? at(spot) : spot; }; w.do = (p, a) => { const r = act(w.s, p, a, w); w.log.push(...r.events); return r; };
+-  w.wait = (sec) => { for (let i = 0; i < sec * 4; i++) { w.now += 0.25; w.log.push(...tick(w.s, w.now).events); } }; w.ok = (p, a) => { const r = w.do(p, a); assert.ok(r.ok, `${p} ${JSON.stringify(a)}: ${JSON.stringify(r.why)}`); return r; }; w.had = (t) => w.log.some((e) => e.type === t); return w;
++  w.wait = (sec) => { const got = []; for (let i = 0; i < sec * 4; i++) { w.now += 0.25; got.push(...tick(w.s, w.now, w.pos).events); } w.log.push(...got); return got; };
++  w.hear = (p) => { for (let i = 0; i < 10; i++) { const k = w.wait(1).find((e) => e.type === 'knocks' && e.to === p); if (k) return k.n; } assert.fail(p + ' hears nothing'); }; w.ok = (p, a) => { const r = w.do(p, a); assert.ok(r.ok, `${p} ${JSON.stringify(a)}: ${JSON.stringify(r.why)}`); return r; }; w.had = (t) => w.log.some((e) => e.type === t); return w;
+ }
+ // what two people can work out: the chart from the lid, the tape from the switches
+ const solve = (chart, tape) => [1, 2, 3, 4].sort((a, b) => chart.find((c) => c.load === tape[a - 1]).amps - chart.find((c) => c.load === tape[b - 1]).amps);
+@@ -17,8 +19,9 @@ const steps = {
+   dolores(w, a = 'p1', b = 'p2') { w.go(a, 'tape'); w.ok(a, { type: 'playTape' }); w.wait(TUNE.tapeSeconds + 1); w.go(a, 'dolores'); w.ok(a, { type: 'talk', npc: 'dolores' }); w.go(b, 'register'); w.ok(b, { type: 'read', id: 'register' }); w.ok(a, { type: 'show', npc: 'dolores', clue: 'tape' }); assert.equal(w.s.doors['office-corridor'], false); w.ok(a, { type: 'show', npc: 'dolores', clue: 'register' }); w.ok(a, { type: 'endTalk' }); },
+   ice(w, a = 'p1', b = 'p2') { w.go(a, 'thaw'); w.ok(a, { type: 'feed' }); w.go(b, 'key11'); w.wait(TUNE.thawSeconds + 1); w.ok(b, { type: 'take', id: 'key11' }); w.ok(a, { type: 'feed' }); },
+   key13(w, a = 'p1', b = 'p2') { w.go(b, 'housekeeping'); w.ok(b, { type: 'read', id: 'housekeeping' }); w.go(a, 'dolores'); w.ok(a, { type: 'show', npc: 'dolores', clue: 'log' }); w.ok(b, { type: 'useDoor', id: 'room11' }); w.ok(a, { type: 'useDoor', id: 'room13' }); },
+-  count(w, a = 'p1', b = 'p2') { w.go(a, room.room11); w.go(b, room.decoy13); w.ok(a, { type: 'count', room: 'room11', n: 14 }); w.ok(b, { type: 'count', room: 'decoy13', n: 6 }); },
+-  reveal(w, a = 'p1', b = 'p2') { w.go(a, 'catchLeft'); w.go(b, 'catchRight'); w.ok(a, { type: 'hold', id: 'catchLeft' }); w.now += 0.5; w.ok(b, { type: 'hold', id: 'catchRight' }); w.ok(a, { type: 'release' }); w.ok(b, { type: 'release' }); },
++  short(w, a = 'p1') { w.go(a, wall13); w.ok(a, { type: 'knock' }); },
++  // one listens in 13, the other pulls in 11: the number only ever comes from the knocks that reach the listener
++  reveal(w, a = 'p1', b = 'p2') { w.go(a, 'hooks'); w.go(b, wall13); for (let i = 0; i < 4; i++) w.ok(a, { type: 'hook', n: w.hear(b) }); },
+   safe(w, a = 'p1', b = 'p2') { w.go(a, 'wall'); const banked = w.ok(a, { type: 'read', id: 'wall' }).events.find((e) => e.type === 'document').pages; const c = w.s.players.find((p) => p !== b && p !== a) || a; w.go(c, 'dolores'); w.ok(c, { type: 'talk', npc: 'dolores' }); w.go(b, 'register'); const written = w.ok(b, { type: 'read', id: 'register' }).events.find((e) => e.type === 'document').pages; const code = banked.map((x, i) => { assert.equal(x.day, written[i].day); return (written[i].written - x.banked) / 1000; }).join(''); w.go(b, 'safe'); w.ok(b, { type: 'safe', code }); assert.equal(w.s.ledger, 'held'); },
+   out(w, a = 'p1', b = 'p2') { w.wait(TUNE.ownerDelay + 1); assert.ok(w.had('ownerArrives')); w.go(a, 'grate'); w.ok(a, { type: 'hold', id: 'grate' }); assert.ok(w.s.doors.grate); w.go(b, { x: SPOTS.grate.x, z: SPOTS.grate.z - 1 }); assert.ok(!w.do(b, { type: 'hold', id: 'grate' }).ok); w.ok(a, { type: 'release' }); w.ok(b, { type: 'hold', id: 'grate' }); w.ok(b, { type: 'release' }); w.go(a, 'crankA'); w.go(b, 'crankB'); w.ok(a, { type: 'hold', id: 'crankA' }); w.ok(b, { type: 'hold', id: 'crankB' }); w.wait(TUNE.crankSeconds + 1); assert.ok(w.s.doors.gate); w.ok(a, { type: 'release' }); w.ok(b, { type: 'release' }); },
+   car(w, seat = 'voss') { for (const p of w.s.players) { w.go(p, 'car'); w.ok(p, { type: 'vote', seat }); } },
+@@ -27,26 +30,33 @@ const upTo = (w, last) => { for (const k of Object.keys(steps)) { steps[k](w); i
+ 
+ for (const n of [2, 3, 4]) test(`${n} players can finish`, () => { const w = upTo(table(n, n * 11), 'car'); assert.equal(w.s.over.won, true); assert.equal(w.s.over.ending, 'voss_held'); assert.equal(w.log.filter((e) => e.type === 'reveal').length, 1); });
+ test('200 seeds: code is always three single digits and always solvable', () => { const seen = new Set(); for (let i = 1; i <= 200; i++) { const w = upTo(table(2, i * 7919), 'safe'); seen.add(w.s.secret.code.join('')); assert.match(w.s.secret.code.join(''), /^[2-8]{3}$/); } assert.ok(seen.size > 100); });
+-test('a wrong count says which way to pace, and one player cannot do both rooms', () => {
+-  const w = upTo(table(2), 'key13'), line = (r) => r.events.find((e) => e.type === 'line')?.text || '';
+-  w.go('p1', room.room11); assert.equal(line(w.do('p1', { type: 'count', room: 'room11', n: 13 })), '');
+-  w.go('p1', room.decoy13); assert.match(line(w.do('p1', { type: 'count', room: 'decoy13', n: 6 })), /^One pair of feet/);
+-  w.go('p2', room.decoy13); assert.match(line(w.do('p2', { type: 'count', room: 'decoy13', n: 6 })), /door to the far wall/); assert.ok(!w.s.clues.short);
+-  w.go('p1', room.room11); assert.equal(line(w.do('p1', { type: 'count', room: 'room11', n: 14 })), ''); assert.ok(w.s.clues.short);
++test('any wall can be knocked on, and only the false one knocks back', () => {
++  const w = upTo(table(2), 'key13'), text = (r) => r.events.filter((e) => e.type === 'line').map((e) => e.text).join();
++  w.go('p1', H(24, 5.9)); assert.match(text(w.do('p1', { type: 'knock' })), /^Brick/); w.go('p1', H(24.7, 6.9)); assert.ok(!w.s.clues.short);
++  w.go('p1', H(20.9, 10)); assert.match(text(w.do('p1', { type: 'knock' })), /^Hollow/); assert.ok(!w.s.clues.short);
++  w.go('p1', H(18, 9)); assert.equal(w.do('p1', { type: 'knock' }).why, 'nothing to knock on');
++  w.go('p1', wall13); assert.equal(text(w.ok('p1', { type: 'knock' })), 'voss_hooks'); assert.ok(w.s.clues.short);
++});
++test('the knocks reach only the people in 13, and the order is never public', () => {
++  const w = upTo(table(3), 'short'); w.go('p1', wall13); w.go('p2', 'hooks'); w.go('p3', H(20, 4)); const got = w.wait(12).filter((e) => e.type === 'knocks');
++  assert.ok(got.length >= 2 && got.every((e) => e.to === 'p1' && e.n === w.s.secret.knocks[0])); assert.ok(!JSON.stringify(publicState(w.s)).includes('knocks'));
++});
++test('a wrong hook or a slow pair drops them all and changes the order; before anybody knocks the hooks do nothing', () => {
++  let w = upTo(table(2), 'key13'); w.go('p1', 'hooks'); w.ok('p1', { type: 'hook', n: 2 }); assert.deepEqual(w.s.hooks, []);
++  w = upTo(table(2), 'short'); w.go('p1', 'hooks'); w.go('p2', wall13); const first = w.hear('p2'), was = [...w.s.secret.knocks]; w.ok('p1', { type: 'hook', n: first }); assert.deepEqual(w.s.hooks, [first]); assert.equal(w.do('p1', { type: 'hook', n: first }).why, 'that one is down');
++  assert.ok(w.do('p1', { type: 'hook', n: w.s.secret.knocks[2] }).events.some((e) => e.type === 'hooksUp')); assert.deepEqual(w.s.hooks, []); assert.notDeepEqual([...w.s.secret.knocks, w.s.secret.tries], [...was, 0]);
++  w.ok('p1', { type: 'hook', n: w.hear('p2') }); assert.ok(w.wait(TUNE.hookHold + 1).some((e) => e.type === 'hooksUp' && e.slipped)); assert.deepEqual(w.s.hooks, []); assert.ok(!w.s.doors.wardrobe);
++  steps.reveal(w); assert.ok(w.s.doors.wardrobe && w.s.clues.voss);
+ });
+ test('one player cannot pass any two-person step', () => {
+   let w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); assert.ok(!w.do('p1', { type: 'switch', n: 3 }).ok);
+   w = upTo(table(2), 'power'); w.go('p1', 'dolores'); w.do('p1', { type: 'talk', npc: 'dolores' }); w.go('p1', 'register'); assert.ok(!w.do('p1', { type: 'read', id: 'register' }).ok);
+   w = upTo(table(2), 'dolores'); w.go('p1', 'key11'); w.wait(60); assert.match(w.do('p1', { type: 'take', id: 'key11' }).why, /^frozen solid/);
+-  w = upTo(table(2), 'key13'); w.go('p1', room.room11); w.do('p1', { type: 'count', room: 'room11', n: 14 }); w.go('p1', room.decoy13); w.do('p1', { type: 'count', room: 'decoy13', n: 6 }); assert.ok(!w.s.clues.short);
+-  w = upTo(table(2), 'count'); w.go('p1', 'catchLeft'); w.do('p1', { type: 'hold', id: 'catchLeft' }); w.do('p1', { type: 'release' }); w.go('p1', 'catchRight'); w.do('p1', { type: 'hold', id: 'catchRight' }); assert.ok(!w.s.doors.wardrobe);
+   w = upTo(table(2), 'safe'); w.wait(30); w.go('p1', 'crankA'); w.ok('p1', { type: 'hold', id: 'crankA' }); w.wait(20); assert.ok(!w.s.doors.gate);
+ });
+-test('catches pulled too far apart do nothing', () => { const w = upTo(table(2), 'count'); w.go('p1', 'catchLeft'); w.go('p2', 'catchRight'); w.do('p1', { type: 'hold', id: 'catchLeft' }); w.now += 3; w.do('p2', { type: 'hold', id: 'catchRight' }); assert.ok(!w.s.doors.wardrobe); });
+-test('late catches both held say let go and count together; one catch still wants the other', () => { const w = upTo(table(2), 'count'); w.go('p1', 'catchLeft'); w.go('p2', 'catchRight'); const one = w.do('p1', { type: 'hold', id: 'catchLeft' }); assert.ok(one.events.some((e) => e.type === 'line' && /wants the other one/.test(e.text))); w.now += 3; const late = w.do('p2', { type: 'hold', id: 'catchRight' }); assert.ok(late.events.some((e) => e.type === 'line' && /Let go.*Count together/.test(e.text))); assert.ok(!late.events.some((e) => e.type === 'reveal')); });
+ test('the tape only counts once it has finished', () => { const w = upTo(table(2), 'power'); w.go('p1', 'tape'); w.ok('p1', { type: 'playTape' }); w.wait(5); assert.ok(!w.s.clues.tape); w.wait(12); assert.ok(w.s.clues.tape); });
+-test('seeing the empty 13 does not kill the first lie, and a dead lie stays dead', () => { const w = upTo(table(2), 'power'); assert.equal(npcBrief(w.s).dolores.lie, 'left_tuesday'); steps.dolores(w); assert.notEqual(npcBrief(w.s).dolores.lie, 'left_tuesday'); const seen = []; for (const k of ['ice', 'key13', 'count', 'reveal', 'safe']) { steps[k](w); seen.push(npcBrief(w.s).dolores.lie); } assert.ok(!seen.includes('left_tuesday')); });
+-test('nobody hears about the brother before the wardrobe opens', () => { const w = table(2); for (const k of ['power', 'dolores', 'ice', 'key13', 'count']) { steps[k](w); assert.ok(!JSON.stringify(npcBrief(w.s)).includes('"brother"')); } steps.reveal(w); assert.ok(npcBrief(w.s).voss.admits.includes('brother')); });
++test('seeing the empty 13 does not kill the first lie, and a dead lie stays dead', () => { const w = upTo(table(2), 'power'); assert.equal(npcBrief(w.s).dolores.lie, 'left_tuesday'); steps.dolores(w); assert.notEqual(npcBrief(w.s).dolores.lie, 'left_tuesday'); const seen = []; for (const k of ['ice', 'key13', 'short', 'reveal', 'safe']) { steps[k](w); seen.push(npcBrief(w.s).dolores.lie); } assert.ok(!seen.includes('left_tuesday')); });
++test('nobody hears about the brother before the wardrobe opens', () => { const w = table(2); for (const k of ['power', 'dolores', 'ice', 'key13', 'short']) { steps[k](w); assert.ok(!JSON.stringify(npcBrief(w.s)).includes('"brother"')); } steps.reveal(w); assert.ok(npcBrief(w.s).voss.admits.includes('brother')); });
+ test('knowing the code is not enough', () => { const w = upTo(table(2), 'power'); w.go('p1', 'safe'); w.do('p1', { type: 'safe', code: w.s.secret.code.join('') }); assert.equal(w.s.ledger, null); });
+ test('clients never receive the code or the books', () => { const t = JSON.stringify(publicState(table(2).s)); assert.ok(!t.includes('secret') && !t.includes('banked')); });
+ test('you cannot act from across the building', () => { const w = table(2); w.go('p1', { x: 5, z: 4 }); assert.equal(w.do('p1', { type: 'hold', id: 'lid' }).why, 'too far'); });
+@@ -63,7 +73,7 @@ test('one feed: it stays where it is left, the ice never refreezes, and the log
+   w.go('p1', 'thaw'); w.ok('p1', { type: 'feed' }); w.go('p1', 'key11'); w.wait(TUNE.thawSeconds); w.ok('p1', { type: 'take', id: 'key11' });
+ });
+ test('a wrong switch trips and resets', () => { const w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); w.go('p2', 'switches'); const [first, , , last] = w.s.secret.order; w.do('p2', { type: 'switch', n: first }); w.do('p2', { type: 'switch', n: last }); assert.ok(w.had('trip')); for (const n of w.s.secret.order) w.do('p2', { type: 'switch', n }); assert.ok(w.s.power); });
+-test('a player leaving with the key passes it on, and the rest can finish', () => { const w = upTo(table(3), 'ice'); assert.equal(w.s.items.key11, 'p2'); leave(w.s, 'p2'); assert.ok(['p1', 'p3'].includes(w.s.items.key11)); for (const k of ['key13', 'count', 'reveal', 'safe', 'out']) steps[k](w, 'p1', 'p3'); steps.car(w, 'nobody'); assert.ok(w.s.over.won); });
++test('a player leaving with the key passes it on, and the rest can finish', () => { const w = upTo(table(3), 'ice'); assert.equal(w.s.items.key11, 'p2'); leave(w.s, 'p2'); assert.ok(['p1', 'p3'].includes(w.s.items.key11)); for (const k of ['key13', 'short', 'reveal', 'safe', 'out']) steps[k](w, 'p1', 'p3'); steps.car(w, 'nobody'); assert.ok(w.s.over.won); });
+ test('the vote has to be unanimous, and the endings differ', () => { const w = upTo(table(2), 'out'); w.go('p1', 'car'); w.go('p2', 'car'); w.do('p1', { type: 'vote', seat: 'voss' }); w.do('p2', { type: 'vote', seat: 'dolores' }); assert.equal(w.s.over, null); w.do('p1', { type: 'vote', seat: 'dolores' }); assert.equal(w.s.over.ending, 'dolores_held'); });
+ test('burning the ledger changes the ending', () => { const w = upTo(table(2), 'safe'); w.go('p2', 'dolores'); w.ok('p2', { type: 'burnLedger' }); steps.out(w); steps.car(w); assert.equal(w.s.over.ending, 'voss_burned'); });
+ test('time runs out into a real ending', () => { const w = upTo(table(2), 'power'); w.wait(MINUTES * 60); assert.equal(w.s.over.won, false); assert.equal(w.s.over.ending, 'owner'); });
+@@ -75,7 +85,7 @@ test('every id the rules can send has words, and no line is said twice while the
+   const s = table(2).s, said = []; for (let i = 0; i < 3; i++) said.push(story.scripted('dolores', s, { said })); assert.equal(new Set(said).size, 3);
+ });
+ test('prompts never carry a secret early, and never the code', () => {
+-  const w = table(2); for (const k of ['power', 'dolores', 'ice', 'key13', 'count', 'reveal', 'safe']) { const d = story.promptFor('dolores', w.s), v = story.promptFor('voss', w.s); for (const t of [d, v]) if (t && !w.s.doors.wardrobe) assert.ok(!/brother|sister|second set of books, hid|signed the owner/i.test(t), k + ': ' + t); if (d && !w.s.ledger) assert.ok(!/signed the owner|burned/i.test(d), k); assert.ok(!(d + v).includes(w.s.secret.code.join(''))); steps[k](w); }
++  const w = table(2); for (const k of ['power', 'dolores', 'ice', 'key13', 'short', 'reveal', 'safe']) { const d = story.promptFor('dolores', w.s), v = story.promptFor('voss', w.s); for (const t of [d, v]) if (t && !w.s.doors.wardrobe) assert.ok(!/brother|sister|second set of books, hid|signed the owner/i.test(t), k + ': ' + t); if (d && !w.s.ledger) assert.ok(!/signed the owner|burned/i.test(d), k); assert.ok(!(d + v).includes(w.s.secret.code.join(''))); steps[k](w); }
+   assert.ok(/brother/.test(story.promptFor('dolores', w.s))); assert.equal(story.promptFor('voss', table(2).s), null);
+ });
+ test('the cards give nobody the whole answer, and nobody the brother', () => { const c = Object.values(story.cards); for (const t of c) { assert.ok(!/brother|sister/i.test(t)); assert.ok(!(/\b3\b/.test(t) && /\b4\b/.test(t))); } });
+diff --git a/src/night/story.js b/src/night/story.js
+index 26ee5f8..3b55054 100644
+--- a/src/night/story.js
++++ b/src/night/story.js
+@@ -10,7 +10,7 @@ export const lies = {
+     no_second_books: { lie: ['No second books. The safe holds takings.', 'He counts, I sign. That is a motel.', 'There is one register and you have had your nose in it.'], dead: ['I signed what I was handed, for years. He\'d take it to the state. Burn it. He\'s my brother.', 'That is my name on every page. You think I don\'t know what it says.', 'Burn it and we all just worked here.'] },
+   },
+   voss: {
+-    held_by_the_owner: { lie: ['I\'m a guest the owner is holding. Find me the key.', 'Don\'t look for me in thirteen. Look for the key.', 'Wrong wall. Try the other side. Quickly.'], dead: ['Fine. I\'m the auditor. Don\'t tell Dolores I said.', 'Three weeks. I stopped counting after the second.', 'You counted. Good. Two catches, one in each room. Together, or not at all.'] },
++    held_by_the_owner: { lie: ['I\'m a guest the owner is holding. Find me the key.', 'Don\'t look for me in thirteen. Look for the key.', 'Wrong wall. Try the other side. Quickly.'], dead: ['Fine. I\'m the auditor. Don\'t tell Dolores I said.', 'Three weeks. I stopped counting after the second.', 'You knocked. Good. Four coat hooks in eleven. I knock, you pull.'] },
+     dolores_sold_me_out: { lie: ['Dolores sold me out.', 'Ask who signed them. Go on.', 'I trusted one person in this building.'], dead: ['She\'s protected me. And she\'d still burn it. Both true.', 'That is her writing on the food log. Every night.', 'I was wrong about her. I am not wrong about the book.'] },
+   },
+ };
+@@ -18,7 +18,7 @@ export const lies = {
+ // What a character may admit, as notes for the model. Nothing here is said word for word.
+ const FACTS = {
+   dolores: { someone_is_here: 'somebody is staying at the far end of the corridor', takes_food: 'you leave food and towels at 13 every night', brother: 'Voss is your brother', signed_the_books: 'you signed the owner\'s false books for years', wants_it_burned: 'you want the ledger burned, because your name is on it' },
+-  voss: { auditor: 'you are an auditor who found a second set of books', two_catches: 'the back of the wardrobe has two catches, one in each room, and they must be pulled together', brother: 'Dolores is your sister', the_wall: 'the slips on the wall are what was really banked; the register has what was written down', dolores_protected_me: 'Dolores hid you and fed you for three weeks' },
++  voss: { auditor: 'you are an auditor who found a second set of books', hooks: 'the four coat hooks in Room 11 are levers that open the back of the wardrobe; you knock a number on the wall, and somebody in 11 pulls that hook, one at a time', brother: 'Dolores is your sister', the_wall: 'the slips on the wall are what was really banked; the register has what was written down', dolores_protected_me: 'Dolores hid you and fed you for three weeks' },
+ };
+ const WHO = {
+   dolores: 'You are Dolores, night clerk of a desert motel, sixties, dry, tired, kind underneath. It is 2:47 in the morning in a storm. The owner is driving back and frightens you. Your daughter June has just got into nursing school; if somebody is gentle about June, you soften in tone but give away nothing more.',
+@@ -27,16 +27,18 @@ const WHO = {
+ 
+ export const lines = { // sent by the rules as { type: 'line', text: id }
+   dolores_guards_register: ['That book is not for guests. Put it down.', 'Hands off. I have kept that register for nineteen years, and you have not earned a page.', 'I said put it down. Don\'t make me say who I\'ll call.'],
++  voss_hooks: ['Quiet. The coat hooks in eleven. I knock, you pull. One at a time.'],
+   one_is_not_enough: ['That\'s one thing. Anyone can find one thing in a motel.', 'A key, a page, a photo. Alone, each one is just a scrap. Bring me the rest.', 'Hm. Interesting. Not enough. Try again.'],
+ };
+-export const firstSight = ['Both catches. Somebody finally trusted somebody.', 'Shut that behind you. No. Leave it. I have had enough of shut.', 'You are not him. Good. How long have we got?']; // on the reveal shot, first at 3.4 s
++export const vossHooks = lines.voss_hooks; // heard through the wall, the moment somebody knocks on the right one
++export const firstSight = ['Four hooks. Somebody finally listened to somebody.', 'Shut that behind you. No. Leave it. I have had enough of shut.', 'You are not him. Good. How long have we got?']; // on the reveal shot, first at 3.4 s
+ export const stalls = { dolores: ['Hm.', 'Well now.', 'Let me think, hon.'], voss: ['Wait.', 'Quiet. Listen.', 'Say that again.'] }; // play one if the reply takes over 1.5 s
+ 
+ export const cards = {
+-  auditor: 'You check other people\'s sums for a living. The numbers you trust are the ones two people wrote down. When they differ, the gap is the story.',
++  auditor: 'You check other people\'s sums for a living. The numbers you trust are the ones two people wrote down. When they differ, the gap is the story. The same goes for a drawing and a room.',
+   regular: 'Forty nights here. The power goes in every storm, and it always comes back the same way: little things first, the greedy ones last. Dolores\'s daughter June just got into nursing school. Be gentle about it.',
+   witness: 'At check-in you heard the owner on the phone: "Thirteen. Three weeks. Put them in the one with the short room." You never heard "checked out".',
+-  handyman: 'You have fixed worse than this. Whoever wired this place painted the load chart inside the breaker lid, where nobody at the switches can read it. The corridor lights and the ice room share one feed, and the change-over for it is on the wall beside the breaker.',
++  handyman: 'You have fixed worse than this. Whoever wired this place painted the load chart inside the breaker lid, where nobody at the switches can read it. The corridor lights and the ice room share one feed, and the change-over for it is on the wall beside the breaker. You also fitted out room eleven, and those coat hooks are not yours.',
+ };
+ 
+ export const endings = {
+@@ -56,8 +58,8 @@ export const nudges = {
+   'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'The change-over beside the breaker feeds the corridor or the ice room, never both. Send it to the ice and wait.'],
+   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
+   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
+-  'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the carpet squares from the door to the far wall.'],
+-  'Two catches, one moment': ['voss', 'Both. Or not at all.', 'One in the wardrobe, one behind the chairs in thirteen. On three.'],
++  'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'The fire plan in the corridor says they are the same size. Look at thirteen, then knock on its far wall.'],
++  'Somebody is behind that wall. Get it open': ['voss', 'I am still knocking. Is anybody still listening?', 'One of you in thirteen, counting my knocks. One of you in eleven, at the coat hooks. Pull the number you are told.'],
+   'What he wrote down against what he banked': ['voss', 'He writes one number and banks another.', 'Read my wall out loud to somebody at the register. Take one from the other, in thousands.'],
+   'Get out the back': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together.'],
+   'Who gets the seat': ['room', 'The engine is running.', 'Say it out loud, then all choose the same.'],
+diff --git a/src/style.css b/src/style.css
+index 23c35ca..797f905 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -252,6 +252,9 @@ body.conn-down .lobby-panel { filter: grayscale(0.8); opacity: 0.6; }
+ .nd-paper { width: min(520px, 88vw); max-height: 86vh; overflow: auto; background: #efe6d0; color: #2a2522; padding: 26px 30px 20px; border-radius: 3px; box-shadow: 0 24px 60px rgba(0,0,0,0.6); font-family: Georgia, 'Times New Roman', serif; transform: rotate(-0.6deg); }
+ .nd-private { font: 600 10px/1.2 system-ui, sans-serif; letter-spacing: 0.16em; color: #8a3a2e; margin-bottom: 12px; }
+ .nd-title { font-weight: bold; font-size: 22px; margin-bottom: 14px; }
++#night-doc[data-doc="plan"] :is(.nd-private, .nd-title, .nd-foot) { display: none; }
++#night-doc[data-doc="plan"] .nd-paper { width: min(760px, 92vw); max-width: none; }
++.nd-pic canvas { width: 100%; height: auto; display: block; }
+ .nd-rows { width: 100%; border-collapse: collapse; font-size: 16px; }
+ .nd-rows th { text-align: left; font-size: 13px; letter-spacing: 0.04em; border-bottom: 2px solid #a99c82; padding: 4px 6px; }
+ .nd-rows td { font-style: italic; border-bottom: 1px solid #cfc3a8; padding: 6px; }
+-- 
+2.50.1 (Apple Git-155)
+
