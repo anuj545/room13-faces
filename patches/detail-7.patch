@@ -1,0 +1,108 @@
+diff --git a/scripts/e2e-berry.mjs b/scripts/e2e-berry.mjs
+index c687528..9d4f5c5 100644
+--- a/scripts/e2e-berry.mjs
++++ b/scripts/e2e-berry.mjs
+@@ -122,6 +122,14 @@ try {
+     ok(!!o7?.shown && g7.trim().length > 0, 'goal still shown at 740 px', JSON.stringify(o7));
+     await hintClear(740);
+     await shot(B, '02b-narrow-740-hud.png');
++    for (const w of [1024, 918]) { // what somebody says, with a full log beside it
++      await B.page.setViewportSize({ width: w, height: 640 }); await frames(B, 5);
++      const was = await B.page.evaluate(() => { const t = document.querySelector('#subtitle'), l = document.querySelector('#log'), keep = [t.className, t.innerHTML, l.innerHTML]; t.className = 'subtitle'; t.innerHTML = '<span class="who">DOLORES</span>That is her writing on the food log. Every night, for three weeks, whatever the weather.'; l.innerHTML = '<div class="log-line">Somebody knocked back from inside 13, one at a time, and it was not the pipes.</div>'.repeat(5); return keep; });
++      const t = await rect(B, '#subtitle'), hit = []; for (const sel of ['#log', '#chat-input', '.hud-bl', '#prompt']) if (overlap(t, await rect(B, sel))) hit.push(sel);
++      if (overlap(await rect(B, '#log'), await rect(B, '#prompt'))) hit.push('log on prompt');
++      ok(!!t?.shown && t.x >= 0 && hit.length === 0, `a caption is clear of the log and the players at ${w} px`, hit.join(',') || JSON.stringify(t)); await shot(B, `02c-caption-${w}.png`);
++      await B.page.evaluate(([c, h, l]) => { const t = document.querySelector('#subtitle'); t.className = c; t.innerHTML = h; document.querySelector('#log').innerHTML = l; }, was);
++    }
+     await B.page.setViewportSize(NARROW);
+   });
+ 
+diff --git a/scripts/e2e-night-polish.mjs b/scripts/e2e-night-polish.mjs
+index af3073d..209dbdf 100644
+--- a/scripts/e2e-night-polish.mjs
++++ b/scripts/e2e-night-polish.mjs
+@@ -137,7 +137,7 @@ try {
+   await step('ice', async () => {
+     const HALL = [-10, 3.2], why = async () => { try { await act(A, at('key11'), { type: 'take', id: 'key11' }); return 'taken'; } catch (e) { return e.message; } };
+     const dark = async (file) => { await place(A, ...HALL, WEST, 0.1); await frames(A, 90); await shot(A, file); };
+-    ok(/frozen solid\. The defrost heater has no power/.test(await why()), 'frozen key says what is missing');
++    ok(/frozen solid\. The defrost heater is off/.test(await why()), 'frozen key says what is missing');
+     await dark('03b-corridor-lit.png');
+     thawed = ev(B, 'thawed', () => true, 90000); toasted = B.page.waitForFunction(() => /The ice has let go of key 11/.test(document.querySelector('#toast').textContent), null, { timeout: 90000 }).then(() => true, () => false); // listen from the first drip: a slow run can finish thawing during the pictures
+     await act(B, at('thaw'), { type: 'feed' });
+diff --git a/server/night-audit/rules.js b/server/night-audit/rules.js
+index 23f2cb9..6f24f69 100644
+--- a/server/night-audit/rules.js
++++ b/server/night-audit/rules.js
+@@ -64,7 +64,7 @@ export function createGame(players, { now = 0, seed = Math.floor(Math.random() *
+   const sorted = () => [1, 2, 3, 4].sort((a, b) => amps(breaker[a - 1]) - amps(breaker[b - 1])); if (obvious(sorted())) [breaker[0], breaker[1]] = [breaker[1], breaker[0]];
+   const order = sorted();
+   return { breaker, safeDays: days, propped: false, piano: false, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, hooks: [], wound: { crankA: 0, crankB: 0 }, round: null, bells: { west: -99, east: -99 }, caught: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
+-    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, flat: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false, hatchIce: false, hatch12: false }, secret: { hand: {}, lure: null, went: null, walk: rng(seed + 7777), seen: {}, safe: {}, mark: MARKS[Math.floor(rng(seed + 611953)() * MARKS.length)], markAt: {}, notes: lampNotes(seed), played: [], rings: [], code, books, chart, order, seed, tries: 0, knocks: hookOrder(seed, 0), knockAt: null, hookAt: null } };
++    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, flat: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false, hatchIce: false, hatch12: false }, secret: { pats: 0, hand: {}, lure: null, went: null, walk: rng(seed + 7777), seen: {}, safe: {}, mark: MARKS[Math.floor(rng(seed + 611953)() * MARKS.length)], markAt: {}, notes: lampNotes(seed), played: [], rings: [], code, books, chart, order, seed, tries: 0, knocks: hookOrder(seed, 0), knockAt: null, hookAt: null } };
+ }
+ 
+ const holder = (s, id) => Object.keys(s.holds).filter((p) => s.holds[p] === id);
+@@ -158,7 +158,7 @@ export function act(s, me, a, { now, pos = {} }) {
+     // Step 10: the wardrobe rail. It is the only long, strong thing on the way out, and everybody has already pushed past it.
+     case 'take': {
+       if (a.id === 'rail') { if (!near('rail')) return no('too far'); if (!s.doors.wardrobe) return no('the rail is full of coats'); if (s.items.rail || s.propped) return no('gone'); s.items.rail = me; s.lastProgress = now; ev('item', { id: 'rail', by: me }); return done(); }
+-      if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(s.feed === 'ice' ? 'still frozen, but it has started to drip' : 'frozen solid. The defrost heater has no power'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done();
++      if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(s.feed === 'ice' ? 'still frozen, but it has started to drip' : 'frozen solid. The defrost heater is off: its feed is switched to something else'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done();
+     }
+     // Step 10: the grate lifts and drops. Not a hold: something has to go under it and stay there.
+     case 'prop': {
+@@ -195,7 +195,7 @@ export function act(s, me, a, { now, pos = {} }) {
+     case 'pat': {
+       if (!p || !within(p, inRoom.corridor)) return no('nothing there'); if (!has(s, 'cameras')) return no('nothing there'); if (s.items.keyLow) return no('gone');
+       const x = 4 - SHIFT_X - p.x, side = 7.4 - p.z < 4.2 ? 'north' : 'south', [mx, ms] = s.secret.mark, found = side === ms && Math.abs(x - mx) <= TUNE.patReach;
+-      ev('pat', { by: me, found }); if (!found) { ev('line', { to: me, text: 'Paper, and plaster behind it.' }); return done(); }
++      ev('pat', { by: me, found }); if (!found) { ev('line', { to: me, text: ['Paper, and plaster behind it.', 'Old glue, and nothing under it.', 'Cold and flat. Not this bit.'][s.secret.pats++ % 3] }); return done(); }
+       s.items.keyLow = me; s.lastProgress = now; ev('item', { id: 'keyLow', by: me }); return done();
+     }
+     // Step 7: Voss knocks a number where only 13 can hear it. Somebody in 11 pulls that coat hook. Then the next one.
+diff --git a/src/night/rules.js b/src/night/rules.js
+index b62c55f..3ff1bc6 100644
+--- a/src/night/rules.js
++++ b/src/night/rules.js
+@@ -64,7 +64,7 @@ export function createGame(players, { now = 0, seed = Math.floor(Math.random() *
+   const sorted = () => [1, 2, 3, 4].sort((a, b) => amps(breaker[a - 1]) - amps(breaker[b - 1])); if (obvious(sorted())) [breaker[0], breaker[1]] = [breaker[1], breaker[0]];
+   const order = sorted();
+   return { breaker, safeDays: days, propped: false, piano: false, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, hooks: [], wound: { crankA: 0, crankB: 0 }, round: null, bells: { west: -99, east: -99 }, caught: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
+-    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, flat: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false, hatchIce: false, hatch12: false }, secret: { hand: {}, lure: null, went: null, walk: rng(seed + 7777), seen: {}, safe: {}, mark: MARKS[Math.floor(rng(seed + 611953)() * MARKS.length)], markAt: {}, notes: lampNotes(seed), played: [], rings: [], code, books, chart, order, seed, tries: 0, knocks: hookOrder(seed, 0), knockAt: null, hookAt: null } };
++    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, flat: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false, hatchIce: false, hatch12: false }, secret: { pats: 0, hand: {}, lure: null, went: null, walk: rng(seed + 7777), seen: {}, safe: {}, mark: MARKS[Math.floor(rng(seed + 611953)() * MARKS.length)], markAt: {}, notes: lampNotes(seed), played: [], rings: [], code, books, chart, order, seed, tries: 0, knocks: hookOrder(seed, 0), knockAt: null, hookAt: null } };
+ }
+ 
+ const holder = (s, id) => Object.keys(s.holds).filter((p) => s.holds[p] === id);
+@@ -158,7 +158,7 @@ export function act(s, me, a, { now, pos = {} }) {
+     // Step 10: the wardrobe rail. It is the only long, strong thing on the way out, and everybody has already pushed past it.
+     case 'take': {
+       if (a.id === 'rail') { if (!near('rail')) return no('too far'); if (!s.doors.wardrobe) return no('the rail is full of coats'); if (s.items.rail || s.propped) return no('gone'); s.items.rail = me; s.lastProgress = now; ev('item', { id: 'rail', by: me }); return done(); }
+-      if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(s.feed === 'ice' ? 'still frozen, but it has started to drip' : 'frozen solid. The defrost heater has no power'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done();
++      if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(s.feed === 'ice' ? 'still frozen, but it has started to drip' : 'frozen solid. The defrost heater is off: its feed is switched to something else'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done();
+     }
+     // Step 10: the grate lifts and drops. Not a hold: something has to go under it and stay there.
+     case 'prop': {
+@@ -195,7 +195,7 @@ export function act(s, me, a, { now, pos = {} }) {
+     case 'pat': {
+       if (!p || !within(p, inRoom.corridor)) return no('nothing there'); if (!has(s, 'cameras')) return no('nothing there'); if (s.items.keyLow) return no('gone');
+       const x = 4 - SHIFT_X - p.x, side = 7.4 - p.z < 4.2 ? 'north' : 'south', [mx, ms] = s.secret.mark, found = side === ms && Math.abs(x - mx) <= TUNE.patReach;
+-      ev('pat', { by: me, found }); if (!found) { ev('line', { to: me, text: 'Paper, and plaster behind it.' }); return done(); }
++      ev('pat', { by: me, found }); if (!found) { ev('line', { to: me, text: ['Paper, and plaster behind it.', 'Old glue, and nothing under it.', 'Cold and flat. Not this bit.'][s.secret.pats++ % 3] }); return done(); }
+       s.items.keyLow = me; s.lastProgress = now; ev('item', { id: 'keyLow', by: me }); return done();
+     }
+     // Step 7: Voss knocks a number where only 13 can hear it. Somebody in 11 pulls that coat hook. Then the next one.
+diff --git a/src/style.css b/src/style.css
+index eb0328f..390bf6c 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -290,6 +290,9 @@ body.conn-down .lobby-panel { filter: grayscale(0.8); opacity: 0.6; }
+ @media (max-width: 1100px) {
+   .toast, .toast.big { top: max(22%, 216px); max-width: min(70vw, 560px); }
+   .lock-hint { top: 22px; bottom: auto; max-width: calc(100vw - 360px); text-align: center; }
++  /* between the player list and the log, so what is being said never lies on top of either */
++  .subtitle { left: 190px; transform: none; max-width: calc(64vw - 234px); font-size: 15px; }
++  .log { max-height: 116px; }
+ }
+ @media (max-width: 760px) {
+   .lock-hint { letter-spacing: 0.08em; }
