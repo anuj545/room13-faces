@@ -1,0 +1,192 @@
+From c269bde0bba87f38826ff62185eadb048445207b Mon Sep 17 00:00:00 2001
+From: anuj545 <318222617+anuj545@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 15:36:09 +0530
+Subject: [PATCH] First-person punch and kick wear the player's own sleeve,
+ hand and shoe
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ scripts/limb-shots.mjs | 16 ++++++++++
+ src/limb-cut.ts        | 69 ++++++++++++++++++++++++++++++++++++++++++
+ src/limbs.ts           | 18 ++++++++++-
+ src/main.ts            |  1 +
+ src/smooth.ts          |  7 +++--
+ 5 files changed, 107 insertions(+), 4 deletions(-)
+ create mode 100644 scripts/limb-shots.mjs
+ create mode 100644 src/limb-cut.ts
+
+diff --git a/scripts/limb-shots.mjs b/scripts/limb-shots.mjs
+new file mode 100644
+index 0000000..1bb56d5
+--- /dev/null
++++ b/scripts/limb-shots.mjs
+@@ -0,0 +1,16 @@
++// Pictures of your own punch and kick, held at the far end, one per guest: node scripts/limb-shots.mjs --out dir [--bodies 0,1] (their order in the lobby)
++import { chromium } from 'playwright'; import { spawn } from 'node:child_process'; import path from 'node:path'; import { mkdirSync } from 'node:fs'; import { CHROME } from './e2e-helpers.mjs';
++const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; }, PORT = '8984', OUT = path.resolve(arg('out', 'shots/limbs')); mkdirSync(OUT, { recursive: true });
++const srv = spawn('node', ['server/server.mjs'], { env: { ...process.env, PORT, OPENCODE_GO_API_KEY: '', ROOM13_MODE: 'night_audit' }, stdio: ['ignore', 'pipe', 'inherit'] }); await new Promise((r) => srv.stdout.on('data', (d) => /server on/.test(String(d)) && r()));
++const b = await chromium.launch({ executablePath: CHROME, headless: false, args: ['--headless=new', '--use-angle=metal', '--enable-gpu', '--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
++try {
++  await Promise.all(arg('bodies', '0,1,2,3,4,5,6,7').split(',').map(async (body) => {
++    const p = await (await b.newContext({ viewport: { width: 960, height: 600 }, deviceScaleFactor: 2 })).newPage(); p.on('pageerror', (e) => console.log('ERROR', e.message)); p.on('console', (m) => /limbs/.test(m.text()) && console.log(m.text()));
++    await p.addInitScript(() => { window.__r13Swing = 0.3; }); await p.goto(`http://127.0.0.1:${PORT}/?mode=free`); await p.waitForTimeout(1200); await p.fill('#name-input', 'Limb'); await p.click('#btn-enter'); await p.waitForSelector('#btn-start'); await p.waitForTimeout(800);
++    await p.locator('.gp .gp-p').nth(Number(body)).click({ force: true }); await p.waitForTimeout(700);
++    const code = (await p.textContent('#lobby-code')).trim(), two = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); await new Promise((r) => (two.onopen = r)); two.send(JSON.stringify({ t: 'join', room: code, name: 'Two' })); await p.waitForTimeout(600);
++    await p.click('#btn-start'); await p.waitForFunction(() => window.__r13?.phase === 'game'); await p.waitForTimeout(3500); await p.evaluate(() => { document.activeElement?.blur?.(); window.__r13.teleport(0, 1.5); window.__r13.setView(0, 0.05); });
++    for (const [k, n] of [['f', 'punch'], ['g', 'kick']]) { await p.waitForTimeout(900); await p.keyboard.press(k); await p.waitForTimeout(250); await p.screenshot({ path: `${OUT}/${n}-${body}.png`, clip: { x: 360, y: 200, width: 600, height: 375 } }); }
++    two.close();
++  }));
++} finally { await b.close(); srv.kill(); }
+diff --git a/src/limb-cut.ts b/src/limb-cut.ts
+new file mode 100644
+index 0000000..056ea31
+--- /dev/null
++++ b/src/limb-cut.ts
+@@ -0,0 +1,69 @@
++// Cuts the right forearm with a closed fist, and the right shin with its shoe, out of a guest's own body, so that in first
++// person your swing wears your own sleeve and skin. Baked once per body into plain geometry: nothing is skinned per frame.
++import * as THREE from 'three';
++
++export type Cut = { geometry: THREE.BufferGeometry; material: THREE.Material };
++const X = new THREE.Vector3(), Y = new THREE.Vector3(), Z = new THREE.Vector3(), A = new THREE.Vector3(), B = new THREE.Vector3();
++const at = (o: THREE.Object3D, v: THREE.Vector3) => v.setFromMatrixPosition(o.matrixWorld);
++
++/** Turn a bone about an axis given in world space. */
++function turn(bone: THREE.Object3D, axis: THREE.Vector3, angle: number): void {
++  const p = bone.parent!.getWorldQuaternion(new THREE.Quaternion());
++  bone.quaternion.premultiply(p.clone().invert().multiply(new THREE.Quaternion().setFromAxisAngle(axis, angle)).multiply(p));
++  bone.updateMatrixWorld(true);
++}
++
++/** Vertices that follow `keep`, in the frame origin/X/Y/Z, as an ordinary mesh with the body's own material. */
++function bake(meshes: THREE.SkinnedMesh[], keep: (name: string) => boolean, origin: THREE.Vector3): Cut[] {
++  const frame = new THREE.Matrix4().makeBasis(X, Y, Z).setPosition(origin).invert(), out: Cut[] = [];
++  for (const mesh of meshes) {
++    const { position, normal, uv, color, skinIndex, skinWeight } = mesh.geometry.attributes as Record<string, THREE.BufferAttribute>, bones = mesh.skeleton.bones;
++    const mats = bones.map((b, i) => new THREE.Matrix4().multiplyMatrices(b.matrixWorld, mesh.skeleton.boneInverses[i]).multiply(mesh.bindMatrix).premultiply(frame));
++    const kept = bones.map((b) => keep(b.name)), idx = mesh.geometry.index!, map = new Map<number, number>(), P: number[] = [], N: number[] = [], U: number[] = [], C: number[] = [], I: number[] = [];
++    const inside = (v: number) => { let w = 0; for (let k = 0; k < 4; k++) if (kept[skinIndex.getComponent(v, k)]) w += skinWeight.getComponent(v, k); return w > 0.5; };
++    const put = (v: number) => {
++      let n = map.get(v); if (n !== undefined) return n;
++      const p = new THREE.Vector3(), q = new THREE.Vector3(), sp = new THREE.Vector3(), sn = new THREE.Vector3(); p.fromBufferAttribute(position, v); q.fromBufferAttribute(normal, v);
++      for (let k = 0; k < 4; k++) { const w = skinWeight.getComponent(v, k); if (!w) continue; const m = mats[skinIndex.getComponent(v, k)]; sp.addScaledVector(A.copy(p).applyMatrix4(m), w); sn.addScaledVector(A.copy(q).transformDirection(m), w); }
++      sn.normalize(); n = P.length / 3; P.push(sp.x, sp.y, sp.z); N.push(sn.x, sn.y, sn.z); U.push(uv.getX(v), uv.getY(v)); if (color) for (let k = 0; k < color.itemSize; k++) C.push(color.getComponent(v, k)); map.set(v, n); return n;
++    };
++    for (let t = 0; t < idx.count; t += 3) { const a = idx.getX(t), b = idx.getX(t + 1), c = idx.getX(t + 2); if (inside(a) && inside(b) && inside(c)) I.push(put(a), put(b), put(c)); }
++    if (!I.length) continue;
++    const geometry = new THREE.BufferGeometry(); geometry.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); geometry.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); geometry.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); if (color) geometry.setAttribute('color', new THREE.Float32BufferAttribute(C, color.itemSize)); // some clothes are tinted point by point
++    geometry.setIndex(I);
++    out.push({ geometry, material: mesh.material as THREE.Material });
++  }
++  return out;
++}
++
++/** Null when the body has no such rig (the stand-in body has none). Forward is -z, up is the back of the hand or the top of the shoe. */
++export function cutLimbs(body: THREE.Object3D): { arm: Cut[]; leg: Cut[] } | null {
++  const meshes: THREE.SkinnedMesh[] = []; body.updateMatrixWorld(true);
++  body.traverse((o) => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh && m.geometry.index && m.geometry.attributes.uv) meshes.push(m); });
++  if (!meshes.length) return null;
++  const bone = (n: string) => meshes[0].skeleton.bones.find((b) => b.name.replace(/[ _]/g, '').endsWith(n)), get = ['RUpperArm', 'RForearm', 'RHand', 'RFinger1', 'RFinger4', 'RCalf', 'RFoot'].map(bone);
++  if (get.some((b) => !b)) return null; const [upper, fore, hand, index, little, calf, foot] = get as THREE.Bone[];
++  const was = meshes[0].skeleton.bones.map((b) => b.quaternion.clone());
++  try {
++    // the frame of the hand: forward along the forearm, X from the first finger to the last, so Y is the back of the hand
++    const frameArm = () => { Z.subVectors(at(fore, A), at(hand, B)).normalize(); X.subVectors(at(little, A), at(index, B)); X.addScaledVector(Z, -X.dot(Z)).normalize(); Y.crossVectors(Z, X); };
++    { // straighten the elbow, so the sleeve runs on past the edge of the picture and its cut end is never seen
++      const a = new THREE.Vector3().subVectors(at(fore, A), at(upper, B)).normalize(), b = new THREE.Vector3().subVectors(at(hand, A), at(fore, B)).normalize(), axis = new THREE.Vector3().crossVectors(b, a), s = axis.length();
++      if (s > 1e-3) turn(fore, axis.divideScalar(s), Math.asin(Math.min(1, s)));
++    }
++    frameArm();
++    { // straighten the wrist
++      const mid = new THREE.Vector3().addVectors(at(index, A), at(little, B)).multiplyScalar(0.5).sub(at(hand, A)).normalize(), fwd = Z.clone().negate(), axis = new THREE.Vector3().crossVectors(mid, fwd), s = axis.length();
++      if (s > 1e-3) turn(hand, axis.divideScalar(s), Math.asin(Math.min(1, s)));
++    }
++    frameArm(); const curl = X.clone();
++    for (const f of [1, 2, 3, 4]) { const a = bone('RFinger' + f), b = bone(`RFinger${f}1`); if (a) turn(a, curl, -1.35); if (b) turn(b, curl, -1.75); }
++    const t0 = bone('RFinger0'), t1 = bone('RFinger01'); if (t0) { turn(t0, Y.clone(), -0.35); turn(t0, Z.clone(), 0.5); } if (t1) { turn(t1, Y.clone(), -1.0); }
++    frameArm(); const arm = bake(meshes, (n) => /R[ _]?(UpperArm|Forearm|Hand|Finger\d+)$/.test(n), at(hand, new THREE.Vector3()));
++    // the shin: forward along the shin so the sole comes at the thing being kicked
++    Z.subVectors(at(calf, A), at(foot, B)).normalize(); const toes = meshes[0].skeleton.bones.length ? new THREE.Vector3(0, 0, 1).applyQuaternion(body.getWorldQuaternion(new THREE.Quaternion())) : A;
++    Y.copy(toes).addScaledVector(Z, -toes.dot(Z)).normalize(); X.crossVectors(Y, Z);
++    const leg = bake(meshes, (n) => /R[ _]?(Thigh|Calf|Foot)$/.test(n), at(foot, new THREE.Vector3()));
++    return arm.length && leg.length ? { arm, leg } : null;
++  } finally { meshes[0].skeleton.bones.forEach((b, i) => b.quaternion.copy(was[i])); body.updateMatrixWorld(true); }
++}
+diff --git a/src/limbs.ts b/src/limbs.ts
+index bde3bd5..aff7f9c 100644
+--- a/src/limbs.ts
++++ b/src/limbs.ts
+@@ -1,5 +1,6 @@
+ // Your own arm and leg for a punch or a kick in first person, where the full body is hidden from its owner.
+ import * as THREE from 'three';
++import { cutLimbs } from './limb-cut';
+ 
+ export class OwnLimbs {
+   private rig = new THREE.Group();
+@@ -27,6 +28,21 @@ export class OwnLimbs {
+     scene.add(this.rig);
+   }
+ 
++  private from: THREE.Object3D | null = null;
++  private tick = 0;
++  /** Wear the player's own body. Looks twice a second, because the real body arrives after the stand-in. */
++  dress(body: THREE.Object3D): void {
++    if (this.tick++ % 30) return;
++    let skin: THREE.Object3D | null = null; body.traverse((o) => { if (!skin && (o as THREE.SkinnedMesh).isSkinnedMesh) skin = o; });
++    if (!skin || skin === this.from) return; this.from = skin;
++    let cut: ReturnType<typeof cutLimbs> = null; try { cut = cutLimbs(body); } catch (e) { console.warn('[limbs] keeping the plain arm and leg', e); }
++    if (!cut) return;
++    for (const [to, parts] of [[this.arm, cut.arm], [this.leg, cut.leg]] as const) {
++      for (const o of [...to.children]) { (o as THREE.Mesh).geometry.dispose(); to.remove(o); }
++      for (const { geometry, material } of parts) { const m = new THREE.Mesh(geometry, material); m.userData.warm = true; m.frustumCulled = false; to.add(m); }
++    }
++  }
++
+   hide(): void { this.rig.visible = false; }
+ 
+   update(camera: THREE.PerspectiveCamera, a: { move: 'punch' | 'kick'; t: number } | undefined, dur: number, allowed: boolean): void {
+@@ -35,7 +51,7 @@ export class OwnLimbs {
+     this.rig.position.copy(camera.position);
+     this.rig.quaternion.copy(camera.quaternion);
+     // same timing as the body swing the other players see
+-    const u = Math.min(1, a.t / dur), p = u < 0.3 ? u / 0.3 : 1 - (u - 0.3) / 0.7, e = p * p * (3 - 2 * p);
++    const u = (window as any).__r13Swing ?? Math.min(1, a.t / dur), p = u < 0.3 ? u / 0.3 : 1 - (u - 0.3) / 0.7, e = p * p * (3 - 2 * p);
+     this.arm.visible = a.move === 'punch';
+     this.leg.visible = a.move === 'kick';
+     // both start out of view below the screen and reach towards the middle of it
+diff --git a/src/main.ts b/src/main.ts
+index 9601c9e..769b3ec 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -1523,6 +1523,7 @@ function updateGameCamera(dt: number): void {
+   const lc = localChar;
+   if (view.first) {
+     view.update(dt, { x: lc.x, z: lc.z, height: lc.char.height, speed: lc.speed, crouched, lift: lc.y }, yaw, pitch, camera);
++    ownLimbs.dress(lc.char.group);
+     ownLimbs.update(camera, atks.get(myId), ATK_DUR, !bodiesHidden());
+     camPos.copy(camera.position); camera.getWorldDirection(camLook).add(camPos); // close-ups and the other view start from here
+     for (const [, r] of remotes) r.char.group.visible = !bodiesHidden() && Math.hypot(r.x - lc.x, r.z - lc.z) > 0.45; // never from inside a friend's head
+diff --git a/src/smooth.ts b/src/smooth.ts
+index 6a3b102..594e10a 100644
+--- a/src/smooth.ts
++++ b/src/smooth.ts
+@@ -40,12 +40,13 @@ export function createSmoothness(renderer: THREE.WebGLRenderer, scene: THREE.Sce
+   const known = new WeakSet<THREE.Object3D>(); let tick = 0;
+   function peopleStep(camera: THREE.Camera): void {
+     if (++tick % 30 || left.length || !office.length) return;
+-    const fresh: THREE.Object3D[] = []; scene.traverse((o) => { if (((o as THREE.SkinnedMesh).isSkinnedMesh || (o as THREE.Sprite).isSprite) && !known.has(o)) { known.add(o); fresh.push(o); } });
+-    if (!fresh.length) return; const was = officeOn, target = renderer.getRenderTarget(), hid = fresh.map((o) => [o.visible, o.frustumCulled] as const);
++    const fresh: THREE.Object3D[] = []; scene.traverse((o) => { if (((o as THREE.SkinnedMesh).isSkinnedMesh || (o as THREE.Sprite).isSprite || o.userData.warm) && !known.has(o)) { known.add(o); fresh.push(o); } });
++    if (!fresh.length) return; const was = officeOn, target = renderer.getRenderTarget(), hid = fresh.map((o) => [o.visible, o.frustumCulled] as const), closed: THREE.Object3D[] = [];
++    for (const o of fresh) if (o.userData.warm) for (let q = o.parent; q; q = q.parent) if (!q.visible) { closed.push(q); q.visible = true; }
+     renderer.setRenderTarget(tiny); // drawn, not only compiled: the graphics chip finishes its share on the first real draw
+     for (const o of fresh) { o.visible = true; o.frustumCulled = false; }
+     for (const on of [!was, was]) { for (const l of office) l.visible = on; if (on) for (const sh of shadows) sh.needsUpdate = true; renderer.render(scene, camera); }
+-    fresh.forEach((o, i) => { [o.visible, o.frustumCulled] = hid[i]; }); renderer.setRenderTarget(target); tiny.dispose();
++    fresh.forEach((o, i) => { [o.visible, o.frustumCulled] = hid[i]; }); for (const q of closed) q.visible = false; renderer.setRenderTarget(target); tiny.dispose();
+   }
+ 
+   // Look at every place once from the lobby, one view a frame, into a picture nobody sees. Shaders and textures are ready afterwards.
+-- 
+2.50.1 (Apple Git-155)
+
