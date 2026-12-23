@@ -13,6 +13,14 @@ function sign(text, color, w, h, font = 'bold 150px Georgia') {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
 }
 
+// The drinks machine: a lit case of cans, one row sold out
+function vendFront() {
+  const c = document.createElement('canvas'); c.width = 480; c.height = 768; const g = c.getContext('2d'); g.fillStyle = '#c8e2ee'; g.fillRect(0, 0, 480, 768); g.fillStyle = '#14303c'; g.fillRect(0, 0, 480, 104); g.fillStyle = '#e8f6ff'; g.font = 'bold 64px Georgia'; g.textAlign = 'center'; g.fillText('ICE COLD', 240, 74);
+  const cans = ['#b3262e', '#1f5f8f', '#d58a1e', '#2f7a4a', '#5b3a7a'];
+  for (let r = 0; r < 5; r++) { const y = 128 + r * 122; for (let i = 0; i < 6; i++) if (r !== 3 || i > 4) { const x = 30 + i * 72; g.fillStyle = cans[(r * 2 + (i >> 1)) % 5]; g.fillRect(x, y, 52, 84); g.fillStyle = '#ffffff55'; g.fillRect(x + 8, y, 8, 84); g.fillStyle = '#d9dee0'; g.fillRect(x + 3, y - 5, 46, 7); g.fillStyle = '#ffffffcc'; g.fillRect(x + 6, y + 32, 40, 14); } g.fillStyle = '#26363d'; g.fillRect(14, y + 88, 452, 12); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: t });
+}
+
 // office and forecourt: false for hosts that dress their own; sky: false leaves out ambient light, moon and lightning.
 // Real lights are a pool of POOL that moves to the nearest lamps, so the cost stays flat however big the motel gets.
 const POOL = 7;
@@ -38,7 +46,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   P(B(1.1, 0.9, 0.55, cream, 18.6, 0.6, 3.5)); B(1.0, 0.25, 0.45, linen, 18.6, 1.18, 3.5); P(B(0.4, 0.7, 0.4, red, 19.4, 0.5, 3.5));
   B(0.34, 0.015, 0.46, dark, 18.35, 1.33, 3.6); const log = paper(documents.housekeeping, 0.31, 0.42); log.position.set(18.35, 1.345, 3.6); log.rotation.set(-Math.PI / 2, 0, 0); g.add(log); // clipboard on the cart, read from the corridor side
   // Ice room: ice machine and a vending machine
-  B(1.2, 1.9, 0.8, steel, 12.9, 0.95, 0.55); B(1.0, 1.9, 0.8, std(0x7b1f2a, 0.4), 15.2, 0.95, 0.55); const vend = add(new THREE.PlaneGeometry(0.75, 1.2), glow(0x9fd8ff, 0.9), 15.2, 1.15, 0.96);
+  B(1.2, 1.9, 0.8, steel, 12.9, 0.95, 0.55); B(1.0, 1.9, 0.8, std(0x7b1f2a, 0.4), 15.2, 0.95, 0.55); const vend = add(new THREE.PlaneGeometry(0.75, 1.2), vendFront(), 15.2, 1.15, 0.96);
   const note = paper(iceNote, 0.3, 0.4); note.position.set(12.9, 1.42, 0.965); note.rotation.z = 0.05; g.add(note);
   // Guest rooms, mirrored: bed, headboard, nightstand, TV, wardrobe
   for (const [x0, s, n] of [[15, 1, 11], [28, -1, 13]]) {
@@ -67,6 +75,8 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   const vacancy = sign('VACANCY', '#4cff8a', 3.0, 0.7, 'bold 130px Georgia'); vacancy.position.set(14.5, 6.45, -12.8); front.add(vacancy);
   const officeSign = sign('OFFICE', '#ffc98a', 1.6, 0.4, 'bold 140px Georgia'); officeSign.position.set(2, 2.55, -0.12); officeSign.rotation.y = Math.PI; front.add(officeSign);
   for (const [t, x] of [['11', 17], ['13', 25.5], ['10', 21], ['12', 27]]) { const n = sign(t, '#c9a86a', 0.3, 0.3, 'bold 620px Georgia'); const south = x === 17 || x === 25.5; n.position.set(x + 0.8, 1.65, south ? 5.31 : 3.09); n.rotation.y = south ? Math.PI : 0; g.add(n); }
+  // ICE hangs out over the corridor, so it reads from both ends
+  B(0.72, 0.34, 0.07, dark, 14, 2.4, 3.42, Math.PI / 2); for (const s of [-1, 1]) { const n = sign('ICE', '#9fd8ff', 0.62, 0.28, 'bold 330px Georgia'); n.position.set(14 + s * 0.045, 2.4, 3.42); n.rotation.y = s * Math.PI / 2; g.add(n); }
   for (let x = 10; x < 44; x += 3) B(0.08, 2.4, 0.08, steel, x, 1.2, 33.5);
 
   B(0.16, 6, 0.16, steel, 20, 3, 22); B(1.2, 0.12, 0.3, dark, 20.4, 6, 22); add(new THREE.PlaneGeometry(0.9, 0.22), glow(0xffd2a0, 3), 20.4, 5.93, 22).rotation.set(Math.PI / 2, 0, 0);
@@ -123,7 +133,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
       for (const k of near) if (!pool.some((p) => p.k === k)) { const p = pool.find((q) => !q.k); if (p) { p.k = k; p.l.color.copy(k.color); p.l.distance = k.dist; p.l.position.set(k.x, k.y, k.z); } }
       for (const p of pool) if (p.k && near.includes(p.k)) { const want = p.k.i * p.k.on; p.l.intensity = p.k.on < 0.95 ? want : p.l.intensity + (want - p.l.intensity) * Math.min(1, dt * 9); }
       shades.forEach((s, i) => { s.material.color.setHex(0xffc98a).multiplyScalar(0.05 + 2.2 * lights[i].on); }); tubes.forEach((s, i) => s.material.color.setHex(0xffc98a).multiplyScalar(0.05 + 1.6 * lights[3 + i].on));
-      vend.material.color.setHex(0x9fd8ff).multiplyScalar(0.03 + 0.9 * lights[7].on); const neon = lights[13].on * (Math.sin(t * 31) > 0.97 ? 0.4 : 1); motelSign.material.opacity = back.material.opacity = 0.08 + 0.92 * neon; vacancy.material.opacity = 0.08 + 0.92 * neon; officeSign.material.opacity = 0.1 + 0.9 * lights[14].on;
+      vend.material.color.setScalar(0.03 + 0.85 * lights[7].on); const neon = lights[13].on * (Math.sin(t * 31) > 0.97 ? 0.4 : 1); motelSign.material.opacity = back.material.opacity = 0.08 + 0.92 * neon; vacancy.material.opacity = 0.08 + 0.92 * neon; officeSign.material.opacity = 0.1 + 0.9 * lights[14].on;
       tv.material.color.setHex(0x7fb2d8).multiplyScalar(0.35 + Math.random() * 0.25);
       nextFlash -= dt; if (nextFlash < 0) { flash = 1; nextFlash = 9 + Math.random() * 14; } flash = Math.max(0, flash - dt * 4); moon.intensity = 0.9 + (flash > 0.75 || (flash > 0.3 && flash < 0.5) ? 5 : 0);
       for (let i = 0; i < N; i++) { const d = drops[i]; d[1] -= d[3] * dt; if (d[1] < 0) d[1] += 11; pos.set([d[0], d[1], d[2], d[0] + 0.05, d[1] + 0.42, d[2]], i * 6); } rg.attributes.position.needsUpdate = true;

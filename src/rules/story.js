@@ -83,10 +83,11 @@ export const endings = {
 export const nudges = {
   'Get the lights back': ['room', 'The breaker lid ticks against its spring.', 'One of you holds the lid. Two of your cards have the order between them.'],
   'Somebody left a message': ['room', 'A red light blinks on the desk.', 'Play the answering machine.'],
-  'Find a way into Room 11': ['room', 'Two hooks on the key rack are empty.', 'Look at the ice machine, and read what is stuck to it.'],
+  'Get into Room 11, next door to 13': ['room', 'Two hooks on the key rack are empty.', 'Look at the ice machine, and read what is stuck to it.'],
   'Prove to Dolores that Voss never left': ['dolores', 'Stop looking at my register.', 'The tape, the register, the key rack. Show Dolores two of them.'],
   'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'One of you holds the ICE switch at the breaker. The other waits by the machine.'],
   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
+  'Ask Dolores who the towels are for': ['dolores', 'You\'ve been at my cart.', 'Talk to Dolores and show the housekeeping log.'],
   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
   'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the squares, wall to wall.'],
   'Two catches, one moment': ['voss', 'Both. Or not at all.', 'One in the wardrobe, one behind the chairs in thirteen. On three.'],
@@ -113,6 +114,7 @@ export function opening(npc, s, said = []) {
 // The [E] prompt for a spot, or null while showing it would give the game away.
 export function spotLabel(id, s) {
   if (id === 'catchLeft' || id === 'catchRight') return s.clues.short && !s.doors.wardrobe ? 'Hold: a catch, stiff with paint' : null;
+  if (id === 'wardrobe' || id === 'door:wardrobe') return s.doors.wardrobe ? undefined : s.clues.short ? null : 'Try the connecting door';
   if (id === 'count') return s.doors.room11 && s.doors.room13 && !s.clues.short ? 'Pace out the room' : null;
   return undefined; // no opinion: use your own label
 }

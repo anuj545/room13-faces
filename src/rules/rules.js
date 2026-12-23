@@ -50,6 +50,7 @@ export function act(s, me, a, { now, pos = {} }) {
       if (!near(a.id)) return no('too far'); if (other(s, a.id, me)) return no('someone has it');
       if (a.id === 'thaw' && !s.power) return no('no power'); if (a.id === 'grate' && !s.ownerHere) return no('rusted shut');
       s.holds[me] = a.id; ev('hold', { id: a.id, by: me });
+      if (a.id === 'lid' && !s.power && !s.cardsHint) { s.cardsHint = true; ev('line', { text: 'Two of your private cards have the switch order. Open your notes and read them out.' }); }
       if (a.id === 'thaw') ev('corridorDark', { dark: true });
       if (a.id === 'grate') { s.doors.grate = true; ev('door', { id: 'grate', open: true }); }
       if (a.id.startsWith('catch')) {
@@ -97,6 +98,7 @@ export function act(s, me, a, { now, pos = {} }) {
       if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); return done(); }
       if (d === 'room13') { if (!s.items.key13) return no('locked'); open(d); clue('empty13'); ev('line', { npc: 'voss', text: 'wrong_wall', muffled: true }); return done(); }
       if (['laundry', 'hatch13', 'hatchLaundry'].includes(d)) { if (!s.ownerHere) return no('locked'); open(d); return done(); }
+      if (d === 'wardrobe' && !has(s, 'short')) ev('line', { text: s.tried11 ? 'Locked from the other side.' : 'Locked from the other side. In there, somebody stops breathing.' }), s.tried11 = true; // Room 11 has to pay for the key it cost
       return no({ 'office-corridor': 'Dolores has the buzzer', front: s.ownerHere ? 'the owner is out there' : 'chained', wardrobe: 'the back panel gives a little, then stops', grate: 'it needs holding', gate: 'two cranks' }[d] || 'locked');
     }
     // Step 6: count the carpet, one person in each room.
@@ -136,7 +138,7 @@ export function rejoin(s, me) { if (!s.players.includes(me)) s.players.push(me);
 
 // One line for the screen. Never the whole list.
 export function goal(s) {
-  if (s.over) return ''; if (!s.power) return 'Get the lights back'; if (!s.clues.tape) return 'Somebody left a message'; if (!s.doors['office-corridor']) return 'Prove to Dolores that Voss never left'; if (!s.items.key11) return s.clues.ice ? 'Get the key out of the ice' : 'Find a way into Room 11'; if (!s.items.key13) return 'Find out who has been in 13';
+  if (s.over) return ''; if (!s.power) return 'Get the lights back'; if (!s.clues.tape) return 'Somebody left a message'; if (!s.doors['office-corridor']) return 'Prove to Dolores that Voss never left'; if (!s.items.key11) return s.clues.ice ? 'Get the key out of the ice' : 'Get into Room 11, next door to 13'; if (!s.items.key13) return s.clues.log ? 'Ask Dolores who the towels are for' : 'Find out who has been in 13';
   if (!s.doors.room13) return 'Open Room 13'; if (!s.clues.short) return 'Rooms 11 and 13 should be twins. Are they?'; if (!s.doors.wardrobe) return 'Two catches, one moment'; if (!s.ledger) return 'What he wrote down against what he banked'; if (!s.ownerHere) return 'Decide about the ledger'; if (!s.doors.gate) return 'Get out the back'; return 'Who gets the seat';
 }
 // After four quiet minutes, a nudge a character or the room can deliver. Null while the team is moving.

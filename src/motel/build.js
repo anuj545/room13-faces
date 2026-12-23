@@ -64,7 +64,7 @@ export function buildMotel({ office = true, ground = true } = {}) {
   const isShell = (w) => w[0] <= 10 && w[2] <= 10 && w[1] <= 8 && w[3] <= 8;
   for (const wall of walls) {
     if (!office && isShell(wall) && !wall[4].some((o) => o.id === 'office-corridor')) continue;
-    const [x1, z1, x2, z2, all, matName, outside] = wall; const hostWall = !office && isShell(wall); // the host cuts this wall; we only hang the door
+    const [x1, z1, x2, z2, all, matName, outside, linings] = wall; const hostWall = !office && isShell(wall); // the host cuts this wall; we only hang the door
     const openings = all;
     const alongX = z1 === z2; const len = Math.abs(alongX ? x2 - x1 : z2 - z1);
     const h = matName === 'block' ? 1.3 : H + 0.06; const mat = wallMat[matName];
@@ -78,31 +78,37 @@ export function buildMotel({ office = true, ground = true } = {}) {
       const strip = (a, b, y1, y2) => { const f = Math.max(y1, outside.from || 0); clad(a, b, f, Math.min(y2, 0.95), tealMat); clad(a, b, Math.max(f, 0.95), y2, stuccoMat); };
       for (const [r1, r2] of outside.ranges || [[0, len]]) { let at = r1; for (const o of [...openings].sort((p, q) => p.at - q.at)) { const a = o.at - o.w / 2, b = o.at + o.w / 2; if (b < r1 || a > r2) continue; strip(at, a, 0, h); strip(a, b, 0, o.sill); strip(a, b, Math.min(h, o.sill + o.h), h); at = b; } strip(at, r2, 0, h); }
     }
+    for (const { side, from, to, mat: m } of hostWall ? [] : linings || []) {
+      const off = side * (T / 2 + 0.034), face = (a, b, y1, y2, mm, t = 0.02) => { if (b - a < 0.02 || y2 - y1 < 0.02) return; const c = (a + b) / 2, o = off + side * (t - 0.02) / 2; (alongX ? box(b - a, y2 - y1, t, mm, x1 + c, (y1 + y2) / 2, z1 + o) : box(t, y2 - y1, b - a, mm, x1 + o, (y1 + y2) / 2, z1 + c)).castShadow = false; };
+      const strip = (a, b, y1, y2) => { if (!dadoMat[m]) return face(a, b, y1, y2, wallMat[m]); if (y1 > 0) return face(a, b, Math.max(y1, 0.98), y2, wallMat[m]); face(a, b, 0, 0.92, dadoMat[m]); face(a, b, 0.92, 0.98, trimMat, 0.035); face(a, b, 0.98, y2, wallMat[m]); };
+      let at = from; for (const o of [...openings].sort((p, q) => p.at - q.at)) { const pad = o.kind === 'gap' ? 0 : 0.06, a = o.at - o.w / 2 - pad, b = o.at + o.w / 2 + pad; if (b < from || a > to) continue; strip(at, a, 0, H); strip(a, b, Math.min(H, o.sill + o.h + pad), H); at = b; } strip(at, to, 0, H);
+    }
     const collide = (a, b, y1, y2, doorId) => {
       if (hostWall && !doorId) return;
       const c = alongX ? { x1: x1 + a, x2: x1 + b, z1: z1 - T / 2, z2: z1 + T / 2 } : { x1: x1 - T / 2, x2: x1 + T / 2, z1: z1 + a, z2: z1 + b };
       colliders.push({ ...c, y1, y2, door: doorId });
     };
     const trim = (a, b) => { if (matName === 'block' || matName === 'tile' || b - a < 0.05) return; piece(a, b, 0, 0.12, trimMat, T + 0.03); piece(a, b, 0.12, 0.92, dadoMat[matName] || dadoMat.plaster, T + 0.012); piece(a, b, 0.92, 0.98, trimMat, T + 0.04); };
-    let cur = 0;
+    let cur = 0, eased = 0;
     for (const o of [...openings].sort((p, q) => p.at - q.at)) {
       const a = o.at - o.w / 2, b = o.at + o.w / 2, top = Math.min(h, o.sill + o.h);
-      occluders.push(piece(cur, a, 0, h)); collide(cur, a, 0, h); trim(cur, a);
+      const ease = o.kind === 'door' ? 0.12 : 0; // shoulders brush the frame instead of catching on it
+      occluders.push(piece(cur, a, 0, h)); collide(cur - eased, a - ease, 0, h); trim(cur, a);
       occluders.push(piece(a, b, top, h)); occluders.push(piece(a, b, 0, o.sill)); collide(a, b, top, h);
-      if (o.kind === 'window') { collide(a, b, 0, top); piece(a, b, o.sill, top, glass, 0.02).castShadow = false; }
+      if (o.kind === 'window') { collide(a, b, 0, top); const pane = piece(a, b, o.sill, top, glass, 0.02); if (pane) { pane.castShadow = false; occluders.push(pane); } } // the camera stays indoors
       if (o.kind === 'door' || o.kind === 'hatch') {
-        piece(a - 0.05, a, 0, top, frameMat, T + 0.06); piece(b, b + 0.05, 0, top, frameMat, T + 0.06);
+        piece(a - 0.06, a + 0.015, 0, top + 0.06, frameMat, T + 0.1); piece(b - 0.015, b + 0.06, 0, top + 0.06, frameMat, T + 0.1); piece(a + 0.015, b - 0.015, top - 0.012, top + 0.06, frameMat, T + 0.1); // laps round the end of the wall: frame and wallpaper must never share a face, or they flicker
         const pivot = new THREE.Group(); pivot.userData.dynamic = true; // hinge on the start side
         pivot.position.set(alongX ? x1 + a : x1, 0, alongX ? z1 : z1 + a); if (!alongX) pivot.rotation.y = -Math.PI / 2;
-        const leaf = new THREE.Mesh(new THREE.BoxGeometry(o.w, o.h, 0.05), o.kind === 'hatch' ? frameMat : doorMat);
-        leaf.position.set(o.w / 2, o.h / 2 + 0.01, 0); leaf.castShadow = leaf.receiveShadow = true; pivot.add(leaf); occluders.push(leaf);
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(o.w - 0.034, o.h - 0.024, 0.05), o.kind === 'hatch' ? frameMat : doorMat);
+        leaf.position.set(o.w / 2, o.h / 2, 0); leaf.castShadow = leaf.receiveShadow = true; pivot.add(leaf); occluders.push(leaf);
         if (o.kind === 'door') { const k = new THREE.Mesh(new THREE.SphereGeometry(0.035, 12, 8), std({ color: 0xc9a86a, metalness: 0.9, roughness: 0.3 })); k.position.set(o.w - 0.1, 1.0, 0.05); pivot.add(k); const k2 = k.clone(); k2.position.z = -0.05; pivot.add(k2); }
         root.add(pivot); collide(a, b, 0, top, o.id);
         doors[o.id] = { id: o.id, pivot, base: pivot.rotation.y, open: false, t: 0, dead: !!o.dead, kind: o.kind, x: alongX ? x1 + o.at : x1, z: alongX ? z1 : z1 + o.at };
       }
-      cur = b;
+      cur = b; eased = -ease;
     }
-    occluders.push(piece(cur, len, 0, h)); collide(cur, len, 0, h); trim(cur, len);
+    occluders.push(piece(cur, len, 0, h)); collide(cur - eased, len, 0, h); trim(cur, len);
   }
 
   for (const a of areas) {
