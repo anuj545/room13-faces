@@ -38,7 +38,7 @@ export const cordNote = 'A phone cord, painted over, runs along the skirting and
 export const dryerNote = 'NOT AFTER 10 PM. The whole motel can hear it, and it runs on after you let go. D.M.';
 
 // How a line is said, for the recordings. Pine's notes. The pause and the sound before a line travel with the rules' line event.
-export const directions = { read_it_then: { slow: 0.88, quietEnd: 1.3 }, not_again: { slow: 0.9, soft: 0.8 } };
+export const directions = { read_it_then: { slow: 0.88, quietEnd: 1.3 }, not_again: { slow: 0.9, soft: 0.8 }, on_the_line: { beat: { after: 'breathing.', seconds: 0.7, slow: 0.88 } }, back_way: { slow: 1.14 } };
 
 export const lines = { // sent by the rules as { type: 'line', text: id }
   dolores_guards_register: ['That book is not for guests. Put it down.', 'Hands off. I have kept that register for nineteen years, and you have not earned a page.', 'I said put it down. Don\'t make me say who I\'ll call.'],
