@@ -1,0 +1,238 @@
+From 92bce9a325cfc50a10a4d24d0e085a2a51cc759a Mon Sep 17 00:00:00 2001
+From: anuj545 <318222617+anuj545@users.noreply.github.com>
+Date: Wed, 23 Dec 2026 15:22:56 +0530
+Subject: [PATCH] Smoothness: shadows only near the office, office lights out
+ where they cannot reach, warm-up, 60 fps cap, edge smoothing
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+---
+ scripts/perf-tour.mjs | 35 ++++++++++++++++++++++++
+ src/main.ts           | 10 +++++++
+ src/pacer.d.ts        |  1 +
+ src/pacer.js          | 18 +++++++++++++
+ src/pacer.test.mjs    |  7 +++++
+ src/smooth.ts         | 62 +++++++++++++++++++++++++++++++++++++++++++
+ src/world.ts          |  1 +
+ 7 files changed, 134 insertions(+)
+ create mode 100644 scripts/perf-tour.mjs
+ create mode 100644 src/pacer.d.ts
+ create mode 100644 src/pacer.js
+ create mode 100644 src/pacer.test.mjs
+ create mode 100644 src/smooth.ts
+
+diff --git a/scripts/perf-tour.mjs b/scripts/perf-tour.mjs
+new file mode 100644
+index 0000000..21728fe
+--- /dev/null
++++ b/scripts/perf-tour.mjs
+@@ -0,0 +1,35 @@
++// Frame cost on a real GPU, muted: node scripts/perf-tour.mjs [--root .] [--port 8981] [--scale 2]. About 35 s.
++// Prints for each place: longest frame on arrival, then average ms per frame with the frame cap off, and draw calls.
++import { chromium } from 'playwright'; import { spawn } from 'node:child_process'; import path from 'node:path'; import { CHROME } from './e2e-helpers.mjs';
++const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; }, PORT = arg('port', '8981'), ROOT = path.resolve(arg('root', '.'));
++if (PORT === '8090') throw new Error('never the live port');
++const srv = spawn('node', ['server/server.mjs'], { cwd: ROOT, env: { ...process.env, PORT, OPENCODE_GO_API_KEY: '', ROOM13_MODE: 'night_audit', NIGHT_AUDIT_TEST_CLOCK: '1' }, stdio: ['ignore', 'pipe', 'inherit'] });
++await new Promise((r) => srv.stdout.on('data', (d) => /server on/.test(String(d)) && r()));
++const b = await chromium.launch({ executablePath: CHROME, headless: false, args: ['--headless=new', '--use-angle=metal', '--enable-gpu', '--mute-audio', '--disable-gpu-vsync', '--disable-frame-rate-limit', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
++try {
++  const p = await (await b.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: Number(arg('scale', '2')) })).newPage(); const errs = []; p.on('pageerror', (e) => errs.push(e.message)); p.on('console', (m) => /build failed/.test(m.text()) && errs.push(m.text()));
++  await p.addInitScript(() => { const P = WebGL2RenderingContext.prototype; window.__c = 0; window.__sh = 0; window.__r13NoCap = true; for (const n of ['drawElements', 'drawArrays', 'drawElementsInstanced', 'drawArraysInstanced']) { const o = P[n]; P[n] = function (...a) { window.__c++; return o.apply(this, a); }; } const l = P.linkProgram; P.linkProgram = function (x) { window.__sh++; const src = this.getAttachedShaders(x).map((q) => this.getShaderSource(q)).join('\n'); (window.__late ??= []).push((src.match(/#define (SHADER_TYPE|SHADER_NAME|USE_\w+|DOUBLE_SIDED|OPAQUE|NUM_POINT_LIGHTS \d+|NUM_SPOT_LIGHT\w* \d+)[^\n]*/g) || []).map((d) => d.slice(8)).join(',')); return l.call(this, x); }; });
++  if (arg('samples')) await p.addInitScript((n) => { window.__r13Samples = n; }, Number(arg('samples')));
++  await p.goto(`http://127.0.0.1:${PORT}/${arg('query', '')}`); await p.waitForTimeout(1500);
++  console.log(await p.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); }));
++  await p.fill('#name-input', 'Perf'); await p.click('#btn-join, #btn-checkin, button:has-text("CHECK IN")'); await p.waitForSelector('#btn-start'); await p.waitForTimeout(2500); await p.waitForFunction(() => !window.__r13.smooth || (window.__r13.smooth.warmed && !window.__r13.smooth.warming), null, { timeout: 12000 }).catch(() => console.log('still warming'));
++  const code = await p.evaluate(() => (document.body.innerText.match(/ROOM CODE\s+([A-Z0-9]{4})/) || [])[1] || new URL(location.href).searchParams.get('room')), two = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); // Night Audit starts with two
++  await new Promise((r) => (two.onopen = r)); two.send(JSON.stringify({ t: 'join', room: code, name: 'Two' })); const beat = setInterval(() => two.send(JSON.stringify({ t: 'ping' })), 4000); await p.waitForFunction(() => document.querySelectorAll('#lobby-players .lobby-player').length === 2, null, { timeout: 8000 });
++  await p.evaluate(() => { window.__long = 0; let l = performance.now(); (function f() { requestAnimationFrame(f); const n = performance.now(); window.__long = Math.max(window.__long, n - l); l = n; })(); });
++  await p.click('#btn-start'); await p.waitForFunction(() => window.__r13.phase === 'game', null, { timeout: 8000 }); await p.waitForTimeout(1500); await p.evaluate(() => document.getElementById('btn-notebook-close')?.click());
++  console.log('start of game: longest frame', Math.round(await p.evaluate(() => window.__long)), 'ms');
++  for (const [name, x, z, y] of [['office', 0, 2.6, 0], ['desk', -4, -2, -1.4], ['corridor', -8, 3.2, 1.57], ['ice', -11, 5.6, 3.1], ['room 11', -13, -0.4, 1.57], ['false 13', -20.3, 0.9, 0], ['real 13', -19, -3, -1], ['room 12', -24.5, 6, 2], ['lot', -18, -10, 3.14], ['office again', 0, 2.6, 0]].filter(([n]) => !arg('places') || arg('places').split(',').includes(n))) {
++    const r = await p.evaluate(async ([x, z, y]) => { const raf = () => new Promise((r) => requestAnimationFrame(r)); const s0 = window.__sh; window.__late = []; window.__long = 0; window.__r13.teleport(x, z); window.__r13.setView(y, 0.05); const t0 = performance.now(); while (performance.now() - t0 < 900) await raf(); const first = window.__long; const c0 = window.__c, t = performance.now(); let n = 0; while (performance.now() - t < 1400) { await raf(); n++; } return { first, ms: (performance.now() - t) / n, calls: (window.__c - c0) / n, sh: window.__sh - s0 }; }, [x, z, y]);
++    console.log(name.padEnd(13), 'arrive', String(Math.round(r.first)).padStart(4), 'ms |', r.ms.toFixed(1).padStart(5), 'ms a frame |', String(Math.round(r.calls)).padStart(5), 'draws |', r.sh, 'new shaders'); if (r.sh && process.argv.includes('--why')) console.log('   ', (await p.evaluate(() => window.__late)).join('\n    ').slice(0, 900));
++  }
++  if (arg('shots')) for (const [name, x, z, y] of [['office', 0, 2.6, 0], ['desk', -1, 1, -0.6], ['corridor', -8, 3.2, 1.57], ['room-11', -13, -0.4, 1.57], ['real-13', -19, -3, -1], ['lot', -18, -14, 3.14]]) { await p.evaluate(([x, z, y]) => { window.__r13NoFlash = true; window.__r13.teleport(x, z); window.__r13.setView(y, 0.05); }, [x, z, y]); await p.waitForTimeout(700); await p.locator('#scene canvas').screenshot({ path: `${arg('shots')}/${name}.png`, scale: 'css' }); }
++  if (arg('lights')) for (const [name, x, z, y] of [['11 to corridor', -13, 1.2, 3.14], ['11 bed', -13, -0.4, 1.57], ['11 window', -13, -0.4, 0], ['false 13', -20.3, 0.9, 0], ['13 to corridor', -20.3, 1.2, 3.14], ['real 13', -19, -3, -1], ['room 12', -24.5, 6, 2], ['lot to motel', -18, -14, 3.14], ['lot to office', -14, -10, -1.57]]) {
++    const shot = async (on) => { await p.evaluate(([x, z, y, on]) => { window.__r13Office = on; window.__r13NoFlash = true; window.__r13.teleport(x, z); window.__r13.setView(y, 0.05); }, [x, z, y, on]); await p.waitForTimeout(500); return (await p.locator('#scene canvas').screenshot({ scale: 'css' })).toString('base64'); };
++    const a = await shot(true), c = await shot(true), d = await shot(false);
++    const diff = (u, v) => p.evaluate(async ([u, v]) => { const px = async (s) => { const i = await createImageBitmap(await (await fetch('data:image/png;base64,' + s)).blob()), c = new OffscreenCanvas(i.width, i.height), g = c.getContext('2d'); g.drawImage(i, 0, 0); return g.getImageData(0, 0, i.width, i.height).data; }; const A = await px(u), B = await px(v); let t = 0, big = 0; for (let k = 0; k < A.length; k += 4) { const e = (Math.abs(A[k] - B[k]) + Math.abs(A[k + 1] - B[k + 1]) + Math.abs(A[k + 2] - B[k + 2])) / 3; t += e; if (e > 12) big++; } return (t / (A.length / 4)).toFixed(2) + ' / ' + (100 * big / (A.length / 4)).toFixed(1) + '%'; }, [u, v]);
++    console.log(name.padEnd(15), 'same lights twice', await diff(a, c), '| office lights off', await diff(a, d));
++    if (arg('lights') !== '1') { const { writeFileSync } = await import('node:fs'); const f = name.replace(/ /g, '-'); writeFileSync(`${arg('lights')}/${f}-on.png`, Buffer.from(a, 'base64')); writeFileSync(`${arg('lights')}/${f}-off.png`, Buffer.from(d, 'base64')); }
++  }
++  if (errs.length) console.log('ERRORS', errs.slice(0, 3));
++  clearInterval(beat); two.close();
++} finally { await b.close(); srv.kill(); }
+diff --git a/src/main.ts b/src/main.ts
+index 03b3a2e..6598620 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -8,6 +8,7 @@ import { buildWorld } from './world';
+ import { loadDolores, type DoloresRig } from './dolores';
+ import type { World } from './world';
+ import { createCharacter, preloadRocketbox, preloadMoves } from './character-glb';
++import { createSmoothness } from './smooth';
+ import { cast as motelCast, VOSS_CLOSE_UP, furniture as motelFurniture } from './areas/motel';
+ import type { Character, Palette } from './character-glb';
+ import { Net } from './net';
+@@ -108,6 +109,8 @@ composer.addPass(new RenderPass(scene, camera));
+ const bloomPass = new UnrealBloomPass(new THREE.Vector2(window.innerWidth, window.innerHeight), 0.28, 0.55, 0.86);
+ composer.addPass(bloomPass);
+ composer.addPass(new OutputPass());
++const smooth = createSmoothness(renderer, scene, composer);
++let warmed = false;
+ 
+ window.addEventListener('resize', () => {
+   const w = window.innerWidth, h = window.innerHeight;
+@@ -1625,6 +1628,7 @@ window.addEventListener('load', () => {
+ let lastTime = performance.now();
+ function frame(now: number): void {
+   requestAnimationFrame(frame);
++  if (!smooth.due(now)) return;
+   const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+   lastTime = now;
+   elapsedTotal += dt;
+@@ -1659,12 +1663,18 @@ function frame(now: number): void {
+     try { doloresRig.update(dt, { dialogOpen: dlgNpc === 'dolores', suspicion: meters.dolores.suspicion, trust: meters.dolores.trust }); } catch {}
+   }
+ 
++  // Once the real furniture and Voss are in, look at every room from the lobby so that nobody waits for one later.
++  if (!warmed && motelFurniture.state !== 'loading' && motelFurniture.state !== 'idle' && (motelCast.voss || elapsedTotal > 20)) { warmed = true; smooth.startWarm(); }
++  const vx = localChar ? localChar.x : camPos.x, vz = localChar ? localChar.z : camPos.z;
++  if (smooth.warming) { smooth.warmStep((x, z) => { try { world.setViewer?.(x, z); world.update?.(0, elapsedTotal, { ...worldState(), breaker: ['sign', 'office', 'corridor', 'ice room'], feed: 'corridor' }); } catch { /* the game comes first */ } }, motelCast.voss?.root ?? null); world.setViewer?.(vx, vz); world.update?.(0, elapsedTotal, worldState()); }
++  smooth.lightStep(vx, vz); smooth.peopleStep(camera); smooth.shadowStep(vx, vz);
+   composer.render();
+ }
+ requestAnimationFrame(frame);
+ 
+ // debug hook (used by automated playtests; harmless in play)
+ (window as any).__r13 = {
++  get smooth() { return { warming: smooth.warming, warmed, ratio: smooth.ratio }; },
+   get phase() { return phase; },
+   get conn() { return { state: connState, net: net.status, attempt: net.info.attempt, myId, room: roomCode, resumes: resumeCount, resumedAt, banner: connBanner.dataset.state || null, bannerVisible: !connBanner.classList.contains('hidden') }; },
+   get myId() { return myId; },
+diff --git a/src/pacer.d.ts b/src/pacer.d.ts
+new file mode 100644
+index 0000000..68f7484
+--- /dev/null
++++ b/src/pacer.d.ts
+@@ -0,0 +1 @@
++export function createPacer(o: { ratio: number; min?: number; set: (ratio: number) => void; slow?: number; frames?: number; rest?: number; start?: number }): { readonly ratio: number; readonly done: boolean; frame(ms: number): void };
+diff --git a/src/pacer.js b/src/pacer.js
+new file mode 100644
+index 0000000..3222b2d
+--- /dev/null
++++ b/src/pacer.js
+@@ -0,0 +1,18 @@
++// Lowers the picture's sharpness on a machine that cannot keep up, and puts it back if that did not help
++// (a laptop in low power mode draws 30 frames a second however little there is to draw). Never raises it otherwise, so nothing pumps.
++export function createPacer({ ratio, min = 0.9, set, slow = 21, frames = 90, rest = 60, start = 120 }) {
++  let sum = 0, count = 0, settle = start, tried = null, done = false;
++  return {
++    get ratio() { return ratio; },
++    get done() { return done; },
++    frame(ms) {
++      if (done || ms > 120) return; // a hitch or a hidden tab says nothing about the machine
++      if (settle > 0) { settle--; return; }
++      sum += ms; if (++count < frames) return;
++      const avg = sum / count; sum = count = 0;
++      if (tried && avg > tried.avg * 0.93) { ratio = tried.ratio; done = true; set(ratio); return; }
++      tried = null; if (avg <= slow) return; if (ratio <= min) { done = true; return; }
++      tried = { avg, ratio }; ratio = Math.max(min, ratio * 0.84); settle = rest; set(ratio);
++    },
++  };
++}
+diff --git a/src/pacer.test.mjs b/src/pacer.test.mjs
+new file mode 100644
+index 0000000..1858102
+--- /dev/null
++++ b/src/pacer.test.mjs
+@@ -0,0 +1,7 @@
++import test from 'node:test'; import assert from 'node:assert/strict'; import { createPacer } from './pacer.js';
++const run = (cost, n = 3000, start = 1.75) => { const seen = []; const p = createPacer({ ratio: start, set: (r) => seen.push(r) }); for (let i = 0; i < n; i++) p.frame(cost(p.ratio)); return { p, seen }; };
++test('a fast machine keeps its sharpness', () => { const { p, seen } = run(() => 16.7); assert.equal(p.ratio, 1.75); assert.equal(seen.length, 0); });
++test('a machine that is short of pixels steps down until it is smooth, then stops', () => { const { p, seen } = run((r) => 12 * r * r); assert.ok(12 * p.ratio ** 2 <= 21, String(p.ratio)); assert.ok(seen.length >= 1 && seen.length <= 3); });
++test('low power mode, 30 frames a second whatever is drawn: the sharpness goes back and stays', () => { const { p } = run(() => 33.3); assert.equal(p.ratio, 1.75); assert.ok(p.done); });
++test('never below the floor', () => { const { p } = run((r) => 90 * r); assert.ok(p.ratio >= 0.9); });
++test('one long hitch changes nothing', () => { const { seen } = run((() => { let i = 0; return () => (++i % 200 === 0 ? 900 : 16.7); })()); assert.equal(seen.length, 0); });
+diff --git a/src/smooth.ts b/src/smooth.ts
+new file mode 100644
+index 0000000..6a3b102
+--- /dev/null
++++ b/src/smooth.ts
+@@ -0,0 +1,62 @@
++// Everything that keeps the picture steady: edge smoothing, shadows only where somebody can see them, a 60 fps cap,
++// a sharpness that steps down on a slow machine, and a warm-up so no room freezes the game the first time it is seen.
++import * as THREE from 'three';
++import { createPacer } from './pacer.js';
++import type { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
++
++/** Where the warm-up looks: host x, z of every place, seen before anybody walks there. */
++const PLACES: [number, number][] = [[0, 2.6], [-4, -2], [3, -0.6], [-8, 3.2], [-16, 3.2], [-26, 3.2], [-11, 5.6], [-13, -0.4], [-20.3, 0.9], [-19, -3], [-24.5, 6], [-27, -1], [-18, -10], [-28, -14]];
++
++export function createSmoothness(renderer: THREE.WebGLRenderer, scene: THREE.Scene, composer: EffectComposer) {
++  // The scene is drawn into renderTarget2. The canvas's own antialias never applied, because the effects draw in between.
++  const samples = (window as any).__r13Samples ?? (renderer.getPixelRatio() >= 1.5 ? 2 : 4); composer.renderTarget2.samples = samples; // small pixels need less of it
++
++  // Three lights throw shadows, all of them in the office. Redrawing them was two thirds of every frame, everywhere.
++  const shadows: THREE.LightShadow[] = [];
++  const claim = () => scene.traverse((o) => { const l = o as THREE.SpotLight; if (l.isLight && l.castShadow && l.shadow?.autoUpdate) { l.shadow.autoUpdate = false; l.shadow.needsUpdate = true; shadows.push(l.shadow); } });
++  claim();
++  let n = 0;
++  function shadowStep(x: number, z: number): void {
++    if (!shadows.length) return; n++;
++    const inOffice = x > -7 && x < 7 && z > -6 && z < 9, inSight = x > -14 && x < 9 && z > -9 && z < 11;
++    if (inOffice || (inSight && n % 4 === 0)) shadows[n % shadows.length].needsUpdate = true; // one light a frame
++  }
++
++  // Fifteen lights belong to the office, and every pixel of every room paid for them. They go out where no wall lets them in:
++  // the guest rooms, the crawl and the back lot. Never in the corridor, which looks into the office.
++  const office: THREE.Light[] = []; let officeOn = true;
++  function lightStep(x: number, z: number): void {
++    if (!office.length) scene.traverse((o) => { const l = o as THREE.Light; if (!l.isLight || (l as any).isHemisphereLight) return; for (let q = o.parent; q; q = q.parent) if (q.name.startsWith('area:')) return; office.push(l); });
++    const on = (window as any).__r13Office ?? !(x < -12.4 && (z < 1.95 || z > 4.45)); if (on === officeOn) return; officeOn = on; for (const l of office) l.visible = on;
++  }
++
++  const pacer = createPacer({ ratio: renderer.getPixelRatio(), set: (r: number) => { renderer.setPixelRatio(r); composer.setPixelRatio(r); } });
++
++  // A 120 Hz screen gets every second frame: nobody can tell, and the laptop stays cool.
++  let last = 0;
++  function due(now: number): boolean { if (now - last < 10 && !(window as any).__r13NoCap) return false; if (last && !(window as any).__r13NoCap) { if (!document.hidden) pacer.frame(now - last); } last = now; return true; }
++
++  // People arrive after the warm-up. Build their shaders for both sets of lights when they load, not when somebody opens a door.
++  const known = new WeakSet<THREE.Object3D>(); let tick = 0;
++  function peopleStep(camera: THREE.Camera): void {
++    if (++tick % 30 || left.length || !office.length) return;
++    const fresh: THREE.Object3D[] = []; scene.traverse((o) => { if (((o as THREE.SkinnedMesh).isSkinnedMesh || (o as THREE.Sprite).isSprite) && !known.has(o)) { known.add(o); fresh.push(o); } });
++    if (!fresh.length) return; const was = officeOn, target = renderer.getRenderTarget(), hid = fresh.map((o) => [o.visible, o.frustumCulled] as const);
++    renderer.setRenderTarget(tiny); // drawn, not only compiled: the graphics chip finishes its share on the first real draw
++    for (const o of fresh) { o.visible = true; o.frustumCulled = false; }
++    for (const on of [!was, was]) { for (const l of office) l.visible = on; if (on) for (const sh of shadows) sh.needsUpdate = true; renderer.render(scene, camera); }
++    fresh.forEach((o, i) => { [o.visible, o.frustumCulled] = hid[i]; }); renderer.setRenderTarget(target); tiny.dispose();
++  }
++
++  // Look at every place once from the lobby, one view a frame, into a picture nobody sees. Shaders and textures are ready afterwards.
++  const tiny = new THREE.WebGLRenderTarget(64, 40, { type: THREE.HalfFloatType, samples }), cam = new THREE.PerspectiveCamera(95, 1.6, 0.05, 80), queue: [number, number, number][] = [];
++  for (const [x, z] of PLACES) for (let k = 0; k < 4; k++) queue.push([x, z, (k * Math.PI) / 2]);
++  let left: typeof queue = [];
++  function warmStep(look: (x: number, z: number) => void, extra: THREE.Object3D | null): void {
++    const v = left.shift(); if (!v) return; const [x, z, yaw] = v; look(x, z); lightStep(x, z);
++    const was = extra?.visible; if (extra) extra.visible = true;
++    cam.position.set(x, 1.6, z); cam.rotation.set(0, yaw, 0); cam.updateMatrixWorld(); renderer.setRenderTarget(tiny); renderer.render(scene, cam); renderer.setRenderTarget(null);
++    if (extra) extra.visible = !!was; if (!left.length) tiny.dispose();
++  }
++  return { shadowStep, lightStep, peopleStep, due, warmStep, startWarm: () => { claim(); left = queue.slice(); }, get warming() { return left.length > 0; }, get ratio() { return pacer.ratio; } };
++}
+diff --git a/src/world.ts b/src/world.ts
+index 673dafa..12eb492 100644
+--- a/src/world.ts
++++ b/src/world.ts
+@@ -1420,6 +1420,7 @@ export function buildWorld(scene: THREE.Scene): World {
+   }
+   function setViewer(x: number, z: number): void {
+     viewerX = x; viewerZ = z;
++    backdrop.visible = z > -5.5; // painted for the front windows; from the back lot it stood over the roof as a blue oblong
+     for (const ai of areaInstances) { try { ai.setViewer?.(x, z); } catch (e) { /* area kept alive */ } }
+   }
+   function areaAt(x: number, z: number): { id: string; name: string } | undefined {
+-- 
+2.50.1 (Apple Git-155)
+
