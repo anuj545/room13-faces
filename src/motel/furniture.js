@@ -44,7 +44,7 @@ function bedsideLamp(x, y, z, on) {
 }
 
 export async function furnish(dress, { url = '/fast/props.glb', loader = modelLoader(), motel = null } = {}) {
-  const gltf = await loader.loadAsync(url), kit = {}; for (const o of [...gltf.scene.children]) kit[o.name.replace(/^prop_/, '')] = o;
+  const [gltf] = await Promise.all([loader.loadAsync(url), dress.lobby?.load(loader)]), kit = {}; for (const o of [...gltf.scene.children]) kit[o.name.replace(/^prop_/, '')] = o;
   const g = new THREE.Group(); g.name = 'furniture';
   for (const [name, x, y, z, turn, k] of PLACE) {
     const src = kit[name]; if (!src) { console.warn('no prop', name); continue; }

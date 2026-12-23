@@ -1,4 +1,5 @@
 // Dressing, light, weather and the power state for the motel.
+import { buildLobby } from './lobby.js';
 import { surface } from './surfaces.js';
 import * as THREE from 'three';
 import { makeCar } from './cars.js';
@@ -50,13 +51,12 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   };
   const wood = std(0x5a3d28, 0.55), dark = std(0x17181c, 0.5, 0.3), steel = std(0x9aa0a3, 0.35, 0.85), cream = std(0xe6dcc6, 0.8), linen = std(0x9c8f7c, 1), red = std(0x7b2430, 1); surface(wood, 'wood', { size: 1.4, bump: 0.6, grain: 0.7, dirt: 0.6 }); surface(cream, 'plaster', { size: 1, bump: 0.3, grain: 0.3, dirt: 0.5 }); surface(red, 'carpet', { size: 0.5, bump: 0.8, grain: 0.4 }); surface(steel, 'plaster', { size: 1.3, bump: 0.12, grain: 0.3, dirt: 0.7 });
 
-  if (office) {
+  let lobby = null; if (office) {
   for (let y = 0.96; y < 2.2; y += 0.085) { const b = add(new THREE.BoxGeometry(3.55, 0.008, 0.07), cream, 6.4, y, 0.12); b.rotation.x = 0.5; } // blinds, so passing headlights throw bars
   // Office: counter, key board, desk, waiting chairs, breaker, plant
-  B(4.2, 1.08, 0.7, wood, 6.6, 0.54, 4.6); B(4.4, 0.05, 0.85, surface(std(0xb9ae98, 0.38), 'lino', { size: 0.8, bump: 0.35, grain: 0.7 }), 6.6, 1.1, 4.6); B(0.7, 1.08, 2.6, wood, 8.6, 0.54, 6.2 - 0.3);
-  B(2.4, 1.1, 0.05, dark, 6.4, 1.75, 7.9); for (let i = 0; i < 16; i++) B(0.06, 0.12, 0.02, std(0xc9a86a, 0.3, 0.9), 5.4 + (i % 8) * 0.29, 1.95 - Math.floor(i / 8) * 0.45, 7.86);
-  B(1.7, 0.75, 0.75, wood, 1.2, 0.375, 7.3); B(0.5, 0.32, 0.03, dark, 1.2, 0.98, 7.45); B(0.45, 0.7, 0.18, std(0x59646a, 0.5, 0.6), 0.2, 1.5, 4.6, Math.PI / 2);
-  for (const z of [1.6, 2.5]) { B(0.7, 0.42, 0.7, red, 9.4, 0.28, z - 0.4); B(0.14, 0.6, 0.7, red, 9.75, 0.65, z - 0.4); }
+  // Plain blocks, never seen: they keep people from walking through what lobby.js draws
+  for (const m of [B(4.2, 1.08, 0.7, wood, 6.6, 0.54, 4.6), B(0.7, 1.08, 2.6, wood, 8.6, 0.54, 5.9), B(1.7, 0.75, 0.75, wood, 1.2, 0.375, 7.3), B(0.74, 0.7, 0.74, wood, 9.45, 0.35, 0.95), B(0.74, 0.7, 0.74, wood, 9.45, 0.35, 1.85), B(0.42, 0.9, 0.42, wood, 9.6, 0.45, 2.7)]) g.remove(m);
+  lobby = buildLobby(); g.add(lobby.group); colliders.push(...lobby.colliders); B(0.45, 0.7, 0.18, std(0x59646a, 0.5, 0.6), 0.2, 1.5, 4.6, Math.PI / 2); // and the breaker box
   }
   // Corridor: housekeeping cart, wall lights, skirting
   P(B(1.1, 0.9, 0.55, cream, 18.6, 0.6, 3.5)); B(1.0, 0.25, 0.45, linen, 18.6, 1.18, 3.5); P(B(0.4, 0.7, 0.4, red, 19.4, 0.5, 3.5));
@@ -159,11 +159,12 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
     ring(line, seconds = 5) { ringLine = line; ringLeft = seconds; }, // the lamp over that line blinks
     setDark(v) { blackout = !!v; }, // the ice switch takes the corridor lights with it
     setCranking(v) { turning = v ? 1 : 0; }, // wheels turn while both are held
+    openSafe(v) { lobby?.openSafe(v); }, lobby,
     group: g, swap, tv, colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; },
     // at: where the viewer is, in motel coordinates
     update(dt, t, at = { x: 0, z: 0 }) {
       if (drumOn) tumble.rotation.z += dt * 7; run.material.color.setHex(0xffb347).multiplyScalar(drumOn ? 1.8 + Math.sin(t * 9) * 0.4 : 0.05); ringLeft -= dt; lamp5.lamps.forEach((l, i) => l.material.color.setHex(0xffb347).multiplyScalar(ringLeft > 0 && ringLine === i + 1 && Math.sin(t * 14) > -0.2 ? 2.4 : 0.012));
-      ownerStep(dt); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of Object.values(wickets)) { w.t += ((w.open ? 1 : 0) - w.t) * Math.min(1, dt * 2.5); w.p.rotation.y = w.ry + w.t * 1.5; } for (const w of wheels) w.rotation.z += turning * dt * 2.4;
+      ownerStep(dt); lobby?.update(dt); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of Object.values(wickets)) { w.t += ((w.open ? 1 : 0) - w.t) * Math.min(1, dt * 2.5); w.p.rotation.y = w.ry + w.t * 1.5; } for (const w of wheels) w.rotation.z += turning * dt * 2.4;
       for (const k of lights) { const lit = !k.mains || (on && since > k.delay); let v = lit && !(blackout && k.corridor) ? 1 : 0; if (v && k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.on = v; }
       const near = lights.filter((k) => (office || !(k.x < 10 && k.z > 0 && k.z < 8)) && (forecourt || k.z > -0.5) && k.on > 0).map((k) => [k, Math.hypot(k.x - at.x, k.z - at.z) / Math.sqrt(k.dist)]).sort((a, b) => a[1] - b[1]).slice(0, POOL).map((e) => e[0]);
       for (const p of pool) if (p.k && !near.includes(p.k)) { p.l.intensity *= Math.max(0, 1 - dt * 8); if (p.l.intensity < 0.05) { p.k = null; p.l.intensity = 0; } }

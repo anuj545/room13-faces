@@ -101,3 +101,4 @@ Do not turn a switch on until its spots work, or players will be stuck.
 - `src/motel/contact.js`: the soft dark where things meet.
 - `src/motel/patrol.js`: a robot that walks the whole motel looking for holes, traps and bad camera views.
 - `dress.setWicket(id, 0 to 1)`: the owner's two gates in the back fence, `yard` and `corner`.
+- `src/motel/lobby.js`: the office furniture. The key board is a clue: nothing hangs on 11 or 13. `dress.openSafe(true)` swings the safe open. The chairs and the plant come from `tools/pack_lobby.sh`.

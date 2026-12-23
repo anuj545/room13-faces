@@ -154,11 +154,15 @@ export function spotLabel(id, s) {
 }
 
 const pick = (list, said = []) => list.find((l) => !said.includes(l)) || list[said.filter((l) => list.includes(l)).length % list.length]; // all said: go round again, never the same one twice running
+// When somebody keeps asking and there is nothing left to say. Pine's. Nothing here gives anything away, and none comes back until the rest have been used.
+const SPARES = { dolores: ['Coffee\'s cold. So\'s the night. Keep talking.', 'I\'ve said what I\'m going to say.', 'Don\'t look at me. Look at the keys.'], voss: ['Doesn\'t matter. I was never here.', 'Ask someone who counts better than I do.', 'Same answer. Different hour. Think about that.'] };
+const BOOK_SPARE = 'Ask me again. The answer\'s still the ledger.'; // Dolores, and only once they have it: until then she swears there is no such book
+const leastSaid = (list, said) => { const n = (l) => said.filter((x) => x === l).length, low = Math.min(...list.map(n)); return list.find((l) => n(l) === low && (list.length < 2 || l !== said[said.length - 1])) || list.find((l) => l !== said[said.length - 1]) || list[0]; };
 // Scripted line: for a slow or broken model, and for the moment a lie dies.
 export function scripted(npc, state, { said = [], justDied = null } = {}) {
   if (justDied && lies[npc][justDied]) return pick(lies[npc][justDied].dead, said);
-  const b = npcBrief(state)[npc]; if (!b) return null; if (b.lie) return pick(lies[npc][b.lie].lie, said);
-  const last = npc === 'dolores' ? lies.dolores.no_second_books.dead : state.ledger ? lies.voss.dolores_sold_me_out.dead : lies.voss.held_by_the_owner.dead; return pick(last, said);
+  const b = npcBrief(state)[npc]; if (!b) return null; const spares = npc === 'dolores' && state.ledger ? [...SPARES.dolores, BOOK_SPARE] : SPARES[npc]; if (b.lie) return leastSaid([...lies[npc][b.lie].lie, ...spares], said);
+  const last = npc === 'dolores' ? lies.dolores.no_second_books.dead : state.ledger ? lies.voss.dolores_sold_me_out.dead : lies.voss.held_by_the_owner.dead; return leastSaid([...last, ...spares], said);
 }
 // The system prompt. Only what this character may know at this point goes in, so there is nothing to leak.
 export function promptFor(npc, state, { player = 'hon', said = [] } = {}) {
@@ -176,7 +180,7 @@ export function promptFor(npc, state, { player = 'hon', said = [] } = {}) {
 const VOSS_LINES = ['wrong_wall', 'part_they_let_you_see', 'where_he_wrote_it', 'on_the_line', 'you_counted', 'not_again', 'nobody_there', 'now_there_is'];
 export function spokenLines() {
   const out = [], add = (who, list) => { for (const text of list) if (!out.some((o) => o.who === who && o.text === text)) out.push({ who, text }); };
-  add('owner', tape); add('voss', firstSight); for (const who of ['dolores', 'voss']) { for (const l of Object.values(lies[who])) add(who, [...l.lie, ...l.dead]); add(who, stalls[who]); }
+  add('owner', tape); add('voss', firstSight); for (const who of ['dolores', 'voss']) { for (const l of Object.values(lies[who])) add(who, [...l.lie, ...l.dead]); add(who, stalls[who]); add(who, SPARES[who]); } add('dolores', [BOOK_SPARE]);
   for (const [id, list] of Object.entries(lines)) add(id.startsWith('voss') || VOSS_LINES.includes(id) ? 'voss' : 'dolores', list);
   for (const list of Object.values(OPENINGS)) add('dolores', list); for (const list of Object.values(VOSS_OPENINGS)) add('voss', list);
   for (const [who, ...texts] of Object.values(nudges)) if (who !== 'room') add(who, [texts[0], texts[1]]); return out;

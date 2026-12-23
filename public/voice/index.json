@@ -120,6 +120,18 @@
    "file": "dolores-c1fdf3c0c2.m4a",
    "seconds": 1.3
   },
+  "dolores|Coffee's cold. So's the night. Keep talking.": {
+   "file": "dolores-a2a66e2ed5.m4a",
+   "seconds": 3.15
+  },
+  "dolores|I've said what I'm going to say.": {
+   "file": "dolores-e79f6f9c3c.m4a",
+   "seconds": 1.76
+  },
+  "dolores|Don't look at me. Look at the keys.": {
+   "file": "dolores-2c485ed8e5.m4a",
+   "seconds": 2.11
+  },
   "voss|I'm a guest the owner is holding. Find me the key.": {
    "file": "voss-3531655bd7.m4a",
    "seconds": 3.13
@@ -179,6 +191,22 @@
   "voss|Say that again.": {
    "file": "voss-012d64f9ca.m4a",
    "seconds": 1.2
+  },
+  "voss|Doesn't matter. I was never here.": {
+   "file": "voss-1c8fc07de2.m4a",
+   "seconds": 2.1
+  },
+  "voss|Ask someone who counts better than I do.": {
+   "file": "voss-ddb6416253.m4a",
+   "seconds": 2.38
+  },
+  "voss|Same answer. Different hour. Think about that.": {
+   "file": "voss-ecb5644666.m4a",
+   "seconds": 2.91
+  },
+  "dolores|Ask me again. The answer's still the ledger.": {
+   "file": "dolores-ca09ea8b92.m4a",
+   "seconds": 2.73
   },
   "dolores|That book is not for guests. Put it down.": {
    "file": "dolores-c6133ca66c.m4a",
