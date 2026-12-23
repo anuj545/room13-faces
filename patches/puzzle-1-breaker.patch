@@ -1,0 +1,619 @@
+diff --git a/scripts/e2e-berry.mjs b/scripts/e2e-berry.mjs
+index aae0e4d..c6ce5f1 100644
+--- a/scripts/e2e-berry.mjs
++++ b/scripts/e2e-berry.mjs
+@@ -11,6 +11,7 @@ import fs from 'node:fs';
+ import { SPOTS } from '../src/night/rules.js';
+ import { MOTEL_DOORS as D } from '../server/motel-doors.mjs';
+ import { CHROME } from './e2e-helpers.mjs';
++const breakerOrder = async (A, B) => { await A.page.waitForFunction(() => window.__r13.night.chart); const chart = await A.page.evaluate(() => window.__r13.night.chart), tape = await B.page.evaluate(() => window.__r13.night.state.breaker), amps = (n) => chart.find((c) => c.load === tape[n - 1]).amps; return [1, 2, 3, 4].sort((a, b) => amps(a) - amps(b)); }; // what the two players tell each other
+ 
+ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+ const LABEL = arg('label', 'after');
+@@ -98,9 +99,9 @@ try {
+ 
+   // ---- power (fast-forward through the real rules) ----
+   await act(A, at('lid'), { type: 'hold', id: 'lid' });
+-  for (const n of [3, 1, 4]) await act(B, at('switches', 0.4, 0.2), { type: 'switch', n });
++  const order = await breakerOrder(A, B); for (const n of order.slice(0, 3)) await act(B, at('switches', 0.4, 0.2), { type: 'switch', n });
+   const powerToast = B.page.waitForFunction(() => /Power/.test(document.querySelector('#toast:not(.hidden)')?.textContent || ''), null, { timeout: 8000 }); powerToast.catch(() => {});
+-  await act(B, at('switches', 0.4, 0.2), { type: 'switch', n: 2 }); await powerToast; await frames(B, 5); // measure while the big POWER toast is up
++  await act(B, at('switches', 0.4, 0.2), { type: 'switch', n: order[3] }); await powerToast; await frames(B, 5); // measure while the big POWER toast is up
+   await act(A, null, { type: 'release' });
+ 
+   // ---- 2. narrow HUD: the goal shows at 918 px and overlaps nothing, not even the big toast ----
+diff --git a/scripts/e2e-night-polish.mjs b/scripts/e2e-night-polish.mjs
+index fa31900..97c5b55 100644
+--- a/scripts/e2e-night-polish.mjs
++++ b/scripts/e2e-night-polish.mjs
+@@ -14,6 +14,7 @@ import { lies, firstSight, endings } from '../src/night/story.js';
+ import { opening } from '../server/night-audit/story.js';
+ import { MOTEL_DOORS as D } from '../server/motel-doors.mjs';
+ import { CHROME } from './e2e-helpers.mjs';
++const breakerOrder = async (A, B) => { await A.page.waitForFunction(() => window.__r13.night.chart); const chart = await A.page.evaluate(() => window.__r13.night.chart), tape = await B.page.evaluate(() => window.__r13.night.state.breaker), amps = (n) => chart.find((c) => c.load === tape[n - 1]).amps; return [1, 2, 3, 4].sort((a, b) => amps(a) - amps(b)); }; // what the two players tell each other
+ 
+ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+ const LABEL = arg('label', 'after');
+@@ -82,7 +83,7 @@ try {
+ 
+   // ---- power (fast-forward through the real rules) ----
+   await act(A, at('lid'), { type: 'hold', id: 'lid' });
+-  for (const n of [3, 1, 4, 2]) await act(B, at('switches', 0.4, 0.2), { type: 'switch', n });
++  for (const n of await breakerOrder(A, B)) await act(B, at('switches', 0.4, 0.2), { type: 'switch', n });
+   await act(A, null, { type: 'release' });
+ 
+   // ---- 1. Dolores dialogue: night mode, no classic greeting / trust meters ----
+diff --git a/scripts/e2e-night.mjs b/scripts/e2e-night.mjs
+index 5ec3ada..15bd6b9 100644
+--- a/scripts/e2e-night.mjs
++++ b/scripts/e2e-night.mjs
+@@ -10,6 +10,7 @@ import path from 'node:path';
+ import fs from 'node:fs';
+ import { SPOTS } from '../src/night/rules.js';
+ import { MOTEL_DOORS as D } from '../server/motel-doors.mjs';
++const breakerOrder = async (A, B) => { await A.page.waitForFunction(() => window.__r13.night.chart); const chart = await A.page.evaluate(() => window.__r13.night.chart), tape = await B.page.evaluate(() => window.__r13.night.state.breaker), amps = (n) => chart.find((c) => c.load === tape[n - 1]).amps; return [1, 2, 3, 4].sort((a, b) => amps(a) - amps(b)); }; // what the two players tell each other
+ 
+ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+ const MODE = arg('mode', 'after');
+@@ -89,7 +90,7 @@ try {
+   ok(true, 'two players in game', `room ${code}`);
+   const WEST = Math.PI / 2;
+ 
+-  // ---- 1. objective + breaker: hold the lid (A), throw 3-1-4-2 (B) ----
++  // ---- 1. objective + breaker: hold the lid (A), throw them in chart order (B) ----
+   if (nightA) await nightA;
+   await place(A, ...at('lid'), WEST, 0.1); await place(B, ...at('switches', 0.5, 0.25), WEST + 0.35, 0.1);
+   const obj = (await A.page.textContent('#obj-list')).trim();
+@@ -115,11 +116,11 @@ try {
+     ok(Math.hypot(pa.x - SPOTS.lid.x, pa.z - SPOTS.lid.z) < 0.01, 'holding pins the player (W does nothing)');
+     await B.page.waitForSelector('.breaker-ui:not(.hidden)');
+     ok(/HOLDING: ALICE · BREAKER LID/.test(await B.page.textContent('#hud-status')), 'B sees who holds the lid', await B.page.textContent('#hud-status'));
+-    for (const n of [3, 1]) { const sw = nightEv(B, 'switch', (e) => e.n === n); await B.page.keyboard.press(String(n)); await sw; }
++    const order = await breakerOrder(A, B); for (const n of order.slice(0, 2)) { const sw = nightEv(B, 'switch', (e) => e.n === n); await B.page.keyboard.press(String(n)); await sw; }
+     await frames(B, 20); await shot(B, '02-lid-held-switches.png');
+     const power = nightEv(A, 'power');
+-    for (const n of [4, 2]) await B.page.keyboard.press(String(n));
+-    await power; ok(true, '3-1-4-2 with a held lid: power on (rules)');
++    for (const n of order.slice(2)) await B.page.keyboard.press(String(n));
++    await power; ok(true, 'smallest load to largest with a held lid: power on (rules)');
+     const rel = sent(A, (m) => m.t === 'night_action' && m.action?.type === 'release');
+     await A.page.keyboard.up('KeyE'); await rel;
+     await A.page.waitForFunction(() => Object.keys(window.__r13.night.state.holds).length === 0);
+diff --git a/server/night-audit/README.md b/server/night-audit/README.md
+index 4275fee..a639bf7 100644
+--- a/server/night-audit/README.md
++++ b/server/night-audit/README.md
+@@ -70,8 +70,7 @@ Server → client:
+ - Round end: `ended` with `ending`, `seat`, `ledger`.
+ 
+ Role cards come from `story.cards` (auditor, regular, witness, handyman), never re-typed. Card j goes to player j % n in
+-that order, so 2, 3 and 4 players hold 2/2, 2/1/1 and 1/1/1/1 cards, and the breaker halves (auditor 3, 1; regular 4, 2)
+-never share a pocket. Each seat's cards go only in its own `started`/`welcome`. Classic rooms keep `ROLES` in `server.mjs`.
++that order, so 2, 3 and 4 players hold 2/2, 2/1/1 and 1/1/1/1 cards, and no card holds a puzzle answer. The breaker order is new every game: the chart goes as a private `document` (id `chart`) to whoever holds the lid, the tape beside the switches is public as `night.breaker`. Each seat's cards go only in its own `started`/`welcome`. Classic rooms keep `ROLES` in `server.mjs`.
+ 
+ The two wardrobe catches open when pulled by two seats within `TUNE.catchWindow` (2 s, upstream @8d6869d).
+ 
+diff --git a/server/night-audit/adapter.mjs b/server/night-audit/adapter.mjs
+index ef3478f..f6cb9c1 100644
+--- a/server/night-audit/adapter.mjs
++++ b/server/night-audit/adapter.mjs
+@@ -59,8 +59,7 @@ export const DOOR_SPOTS = Object.fromEntries([
+ ]);
+ 
+ // Role cards for this mode: the words are story.cards, never re-typed here. Card j goes to player j % n, so 2, 3 and 4
+-// players hold 2/2, 2/1/1 and 1/1/1/1 cards, and the two halves of the breaker order (auditor 3-1, regular 4-2) are
+-// always in different pockets. Each seat only ever receives its own cards.
++// players hold 2/2, 2/1/1 and 1/1/1/1 cards. Cards say who you are and what you noticed, never an answer. Each seat only ever receives its own cards.
+ export const DEAL_ORDER = ['auditor', 'regular', 'witness', 'handyman'];
+ export const ROLES = DEAL_ORDER.map((id) => ({ id, title: 'THE ' + id.toUpperCase(), subtitle: '', text: story.cards[id] }));
+ export function dealRoles(playerIds) {
+diff --git a/server/night-audit/adapter.test.mjs b/server/night-audit/adapter.test.mjs
+index f3ebb0f..bde92cf 100644
+--- a/server/night-audit/adapter.test.mjs
++++ b/server/night-audit/adapter.test.mjs
+@@ -70,7 +70,7 @@ test('timers are seconds: tape counts when it ends, the clock ends the game', ()
+   assert.ok(naTick(na, 1000 + TUNE.tapeSeconds).public.some((e) => e.type === 'clue' && e.id === 'tape'));
+   assert.ok(naTick(na, 1000 + MINUTES * 60).public.some((e) => e.type === 'end' && e.won === false));
+ });
+-test('role cards: story.js words, balanced for 2/3/4, breaker halves never in one pocket, nothing secret', () => {
++test('role cards: story.js words, balanced for 2/3/4, no puzzle answer on a card, nothing secret', () => {
+   for (const id of Object.keys(story.cards)) assert.ok(ROLES.some((r) => r.id === id && r.text === story.cards[id]), id);
+   const sizes = { 2: [2, 2], 3: [2, 1, 1], 4: [1, 1, 1, 1] };
+   for (const n of [2, 3, 4]) {
+@@ -79,7 +79,7 @@ test('role cards: story.js words, balanced for 2/3/4, breaker halves never in on
+     assert.deepEqual(ids.flatMap((id) => d[id].map((c) => c.id)).sort(), Object.keys(story.cards).sort(), n + ': every card once');
+     for (const id of ids) {
+       const t = d[id].map((c) => c.text).join(' ');
+-      assert.ok(!(/\b3\b/.test(t) && /\b4\b/.test(t)), n + ': whole breaker order in one pocket');
++      assert.ok(!/\d/.test(t), n + ': a number on a card'); // the breaker order is worked out at the breaker
+       assert.ok(!/brother|sister|ledger|second set|signed/i.test(t), n + ': secret on a card');
+       assert.ok(!t.includes(na.s.secret.code.join('')), n + ': code on a card');
+     }
+diff --git a/server/night-audit/rules.js b/server/night-audit/rules.js
+index a9e044b..9ebcb82 100644
+--- a/server/night-audit/rules.js
++++ b/server/night-audit/rules.js
+@@ -22,7 +22,10 @@ export const SPOTS = {
+ const inRoom = { room11: [15, 5.4, 21.5, 12.4], decoy13: [21.5, 5.4, 28, 8.4], real13: [21.5, 8.4, 28, 12.4] };
+ const within = (p, [x1, z1, x2, z2]) => { const x = 4 - SHIFT_X - p.x, z = 7.4 - p.z; return x >= x1 && x <= x2 && z >= z1 && z <= z2; };
+ 
+-const ORDER = [3, 1, 4, 2], SQUARES = { room11: 14, decoy13: 6 };
++// Step 1: a new breaker every game. Which switch feeds what is taped beside the switches (public); what each one draws is on
++// the chart inside the lid, which only the person holding it open can read. Smallest load first.
++const LOADS = ['sign', 'office', 'corridor', 'ice room'], AMPS = [5, 10, 15, 20, 30, 40];
++const SQUARES = { room11: 14, decoy13: 6 };
+ export const TUNE = { tapeSeconds: 14, thawSeconds: 20, refreeze: 0.5, catchWindow: 2, crankSeconds: 6, ownerDelay: 25 };
+ 
+ function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+@@ -32,8 +35,11 @@ export function createGame(players, { now = 0, seed = Math.floor(Math.random() *
+   // Step 8: the wall in 13 has what was banked, the office register has what was written down. Each gap is one digit, in thousands.
+   const days = [3 + Math.floor(r() * 4), 10 + Math.floor(r() * 4), 17 + Math.floor(r() * 4)];
+   const books = days.map((day, i) => { const banked = (1 + Math.floor(r() * 8)) * 1000 + Math.floor(r() * 10) * 100; return { day, banked, written: banked + code[i] * 1000 }; });
+-  return { players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, counts: {}, catches: {}, crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
+-    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books } };
++  const shuffle = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
++  const breaker = shuffle(LOADS), draws = shuffle(AMPS), chart = LOADS.map((load, i) => ({ load, amps: draws[i] })), amps = (load) => chart.find((c) => c.load === load).amps;
++  const order = [1, 2, 3, 4].sort((a, b) => amps(breaker[a - 1]) - amps(breaker[b - 1]));
++  return { breaker, players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, counts: {}, catches: {}, crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
++    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books, chart, order } };
+ }
+ 
+ const holder = (s, id) => Object.keys(s.holds).filter((p) => s.holds[p] === id);
+@@ -56,6 +62,7 @@ export function act(s, me, a, { now, pos = {} }) {
+       if (!near(a.id)) return no('too far'); if (other(s, a.id, me)) return no('someone has it');
+       if (a.id === 'thaw' && !s.power) return no('no power'); if (a.id === 'grate' && !s.ownerHere) return no('rusted shut');
+       s.holds[me] = a.id; ev('hold', { id: a.id, by: me });
++      if (a.id === 'lid' && !s.power) ev('document', { id: 'chart', to: me, pages: s.secret.chart });
+       if (a.id === 'thaw') ev('corridorDark', { dark: true });
+       if (a.id === 'grate') { s.doors.grate = true; ev('door', { id: 'grate', open: true }); }
+       if (a.id.startsWith('catch')) {
+@@ -70,11 +77,11 @@ export function act(s, me, a, { now, pos = {} }) {
+     }
+     case 'release': { const id = s.holds[me]; if (!id) return no('holding nothing'); delete s.holds[me]; ev('release', { id, by: me }); if (id === 'thaw') ev('corridorDark', { dark: false }); if (id === 'lid' && !s.power) { s.seq = []; } if (id === 'grate' && !holder(s, 'grate').length) { s.doors.grate = false; ev('door', { id: 'grate', open: false }); } return done(); }
+ 
+-    // Step 1: one holds the lid, another throws 3, 1, 4, 2.
++    // Step 1: one holds the lid, reads the chart inside it, another throws the switches from smallest load to largest.
+     case 'switch': {
+       if (s.power) return no('already on'); if (!near('switches')) return no('too far'); if (!other(s, 'lid', me)) return no('the lid snaps shut unless someone holds it');
+-      s.seq.push(a.n); if (ORDER[s.seq.length - 1] !== a.n) { s.seq = []; ev('trip'); return done(); }
+-      ev('switch', { n: a.n }); if (s.seq.length === ORDER.length) { s.power = true; s.lastProgress = now; ev('power', { on: true }); } return done();
++      s.seq.push(a.n); if (s.secret.order[s.seq.length - 1] !== a.n) { s.seq = []; ev('trip'); return done(); }
++      ev('switch', { n: a.n }); if (s.seq.length === s.secret.order.length) { s.power = true; s.lastProgress = now; ev('power', { on: true }); } return done();
+     }
+     // Step 2: tape, register, key rack. The register is behind the counter: somebody else has to keep Dolores talking.
+     case 'playTape': { if (!s.power) return no('dead'); if (!near('tape')) return no('too far'); s.tapeAt = now; ev('tape', { seconds: TUNE.tapeSeconds }); return done(); }
+diff --git a/server/night-audit/rules.test.mjs b/server/night-audit/rules.test.mjs
+index 81497b4..b373fff 100644
+--- a/server/night-audit/rules.test.mjs
++++ b/server/night-audit/rules.test.mjs
+@@ -10,8 +10,10 @@ function table(n, seed = 7) {
+   w.go = (p, spot) => { w.pos[p] = typeof spot === 'string' ? at(spot) : spot; }; w.do = (p, a) => { const r = act(w.s, p, a, w); w.log.push(...r.events); return r; };
+   w.wait = (sec) => { for (let i = 0; i < sec * 4; i++) { w.now += 0.25; w.log.push(...tick(w.s, w.now).events); } }; w.ok = (p, a) => { const r = w.do(p, a); assert.ok(r.ok, `${p} ${JSON.stringify(a)}: ${JSON.stringify(r.why)}`); return r; }; w.had = (t) => w.log.some((e) => e.type === t); return w;
+ }
++// what two people can work out: the chart from the lid, the tape from the switches
++const solve = (chart, tape) => [1, 2, 3, 4].sort((a, b) => chart.find((c) => c.load === tape[a - 1]).amps - chart.find((c) => c.load === tape[b - 1]).amps);
+ const steps = {
+-  power(w, a = 'p1', b = 'p2') { w.go(a, 'lid'); w.ok(a, { type: 'hold', id: 'lid' }); w.go(b, 'switches'); for (const n of [3, 1, 4, 2]) w.ok(b, { type: 'switch', n }); w.ok(a, { type: 'release' }); },
++  power(w, a = 'p1', b = 'p2') { w.go(a, 'lid'); const chart = w.ok(a, { type: 'hold', id: 'lid' }).events.find((e) => e.type === 'document').pages; w.go(b, 'switches'); for (const n of solve(chart, publicState(w.s).breaker)) w.ok(b, { type: 'switch', n }); w.ok(a, { type: 'release' }); },
+   dolores(w, a = 'p1', b = 'p2') { w.go(a, 'tape'); w.ok(a, { type: 'playTape' }); w.wait(TUNE.tapeSeconds + 1); w.go(a, 'dolores'); w.ok(a, { type: 'talk', npc: 'dolores' }); w.go(b, 'register'); w.ok(b, { type: 'read', id: 'register' }); w.ok(a, { type: 'show', npc: 'dolores', clue: 'tape' }); assert.equal(w.s.doors['office-corridor'], false); w.ok(a, { type: 'show', npc: 'dolores', clue: 'register' }); w.ok(a, { type: 'endTalk' }); },
+   ice(w, a = 'p1', b = 'p2') { w.go(a, 'thaw'); w.ok(a, { type: 'hold', id: 'thaw' }); w.go(b, 'key11'); w.wait(TUNE.thawSeconds + 1); w.ok(b, { type: 'take', id: 'key11' }); w.ok(a, { type: 'release' }); },
+   key13(w, a = 'p1', b = 'p2') { w.go(b, 'housekeeping'); w.ok(b, { type: 'read', id: 'housekeeping' }); w.go(a, 'dolores'); w.ok(a, { type: 'show', npc: 'dolores', clue: 'log' }); w.ok(b, { type: 'useDoor', id: 'room11' }); w.ok(a, { type: 'useDoor', id: 'room13' }); },
+@@ -48,7 +50,11 @@ test('nobody hears about the brother before the wardrobe opens', () => { const w
+ test('knowing the code is not enough', () => { const w = upTo(table(2), 'power'); w.go('p1', 'safe'); w.do('p1', { type: 'safe', code: w.s.secret.code.join('') }); assert.equal(w.s.ledger, null); });
+ test('clients never receive the code or the books', () => { const t = JSON.stringify(publicState(table(2).s)); assert.ok(!t.includes('secret') && !t.includes('banked')); });
+ test('you cannot act from across the building', () => { const w = table(2); w.go('p1', { x: 5, z: 4 }); assert.equal(w.do('p1', { type: 'hold', id: 'lid' }).why, 'too far'); });
+-test('a wrong switch trips and resets', () => { const w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); w.go('p2', 'switches'); w.do('p2', { type: 'switch', n: 3 }); w.do('p2', { type: 'switch', n: 2 }); assert.ok(w.had('trip')); for (const n of [3, 1, 4, 2]) w.do('p2', { type: 'switch', n }); assert.ok(w.s.power); });
++test('the breaker differs between games, and neither half gives it away', () => {
++  const orders = new Set(); for (let i = 1; i <= 60; i++) { const s = createGame(['p1', 'p2'], { seed: i * 7919 }); orders.add(s.secret.order.join('')); assert.equal(new Set(s.secret.chart.map((c) => c.amps)).size, 4); const pub = JSON.stringify(publicState(s)); assert.ok(!/amps|order|chart/.test(pub)); }
++  assert.ok(orders.size > 12); const w = table(2); w.go('p1', 'lid'); const docs = w.ok('p1', { type: 'hold', id: 'lid' }).events.filter((e) => e.type === 'document'); assert.deepEqual(docs.map((d) => [d.id, d.to]), [['chart', 'p1']]);
++});
++test('a wrong switch trips and resets', () => { const w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); w.go('p2', 'switches'); const [first, , , last] = w.s.secret.order; w.do('p2', { type: 'switch', n: first }); w.do('p2', { type: 'switch', n: last }); assert.ok(w.had('trip')); for (const n of w.s.secret.order) w.do('p2', { type: 'switch', n }); assert.ok(w.s.power); });
+ test('a player leaving with the key passes it on, and the rest can finish', () => { const w = upTo(table(3), 'ice'); assert.equal(w.s.items.key11, 'p2'); leave(w.s, 'p2'); assert.ok(['p1', 'p3'].includes(w.s.items.key11)); for (const k of ['key13', 'count', 'reveal', 'safe', 'out']) steps[k](w, 'p1', 'p3'); steps.car(w, 'nobody'); assert.ok(w.s.over.won); });
+ test('the vote has to be unanimous, and the endings differ', () => { const w = upTo(table(2), 'out'); w.go('p1', 'car'); w.go('p2', 'car'); w.do('p1', { type: 'vote', seat: 'voss' }); w.do('p2', { type: 'vote', seat: 'dolores' }); assert.equal(w.s.over, null); w.do('p1', { type: 'vote', seat: 'dolores' }); assert.equal(w.s.over.ending, 'dolores_held'); });
+ test('burning the ledger changes the ending', () => { const w = upTo(table(2), 'safe'); w.go('p2', 'dolores'); w.ok('p2', { type: 'burnLedger' }); steps.out(w); steps.car(w); assert.equal(w.s.over.ending, 'voss_burned'); });
+diff --git a/server/night-audit/story.js b/server/night-audit/story.js
+index 79bcd68..37a21d4 100644
+--- a/server/night-audit/story.js
++++ b/server/night-audit/story.js
+@@ -33,10 +33,10 @@ export const firstSight = ['Both catches. Somebody finally trusted somebody.', '
+ export const stalls = { dolores: ['Hm.', 'Well now.', 'Let me think, hon.'], voss: ['Wait.', 'Quiet. Listen.', 'Say that again.'] }; // play one if the reply takes over 1.5 s
+ 
+ export const cards = {
+-  auditor: 'Breaker order starts 3, then 1. A wrong switch trips it. The numbers you trust are the ones two people wrote down.',
+-  regular: 'Forty nights here. The last two switches are 4, then 2. Dolores\'s daughter June just got into nursing school. Be gentle about it.',
++  auditor: 'You check other people\'s sums for a living. The numbers you trust are the ones two people wrote down. When they differ, the gap is the story.',
++  regular: 'Forty nights here. The power goes in every storm, and it always comes back the same way: little things first, the greedy ones last. Dolores\'s daughter June just got into nursing school. Be gentle about it.',
+   witness: 'At check-in you heard the owner on the phone: "Thirteen. Three weeks. Put them in the one with the short room." You never heard "checked out".',
+-  handyman: 'The breaker lid is spring-loaded: one holds, one throws. The ice machine only thaws while somebody holds its switch, and it takes the corridor lights with it.',
++  handyman: 'You have fixed worse than this. Whoever wired this place painted the load chart inside the breaker lid, where nobody at the switches can read it. The ice machine only thaws while somebody holds its switch, and it takes the corridor lights with it.',
+ };
+ 
+ export const endings = {
+@@ -51,7 +51,7 @@ export const endings = {
+ 
+ // Nudges for a stuck team, by goal. gentle after four quiet minutes, plain after seven. who says it: dolores, voss or the room itself.
+ export const nudges = {
+-  'Get the lights back': ['room', 'The breaker lid ticks against its spring.', 'One of you holds the lid. Two of your cards have the order between them.'],
++  'Get the lights back': ['room', 'The breaker lid ticks against its spring.', 'The lid springs shut, so one of you holds it and reads out the chart inside. Smallest load first.'],
+   'Prove to Dolores that Voss never left': ['dolores', 'Stop looking at my register.', 'The tape, the register, the key rack. Show Dolores two of them.'],
+   'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'Somebody holds the ice switch at the breaker. Somebody else waits by the machine.'],
+   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
+diff --git a/server/night-audit/ws-roles.test.mjs b/server/night-audit/ws-roles.test.mjs
+index 993bd2f..92c28a0 100644
+--- a/server/night-audit/ws-roles.test.mjs
++++ b/server/night-audit/ws-roles.test.mjs
+@@ -55,7 +55,7 @@ try {
+       for (const o of cs) if (o !== c) for (const t of texts(o.started.roleCards)) assert.ok(!wire.includes(JSON.stringify(t).slice(1, -1)), `seat ${c.id} saw ${o.id}'s card`);
+       for (const leak of ['"secret"', '"banked"', '"books"', 'npcBrief', '"admits"', 'brother', 'sister']) assert.ok(!wire.includes(leak), leak);
+     }
+-    step(`${n} players: ${sizes.join('/')} story.js cards, each sent only to its own seat, breaker halves split, no secrets`);
++    step(`${n} players: ${sizes.join('/')} story.js cards, each sent only to its own seat, no secrets`);
+   }
+   {
+     const [A] = open; A.ws.close(); await new Promise((r) => setTimeout(r, 150));
+diff --git a/server/night-audit/ws-story.test.mjs b/server/night-audit/ws-story.test.mjs
+index 1e4fcfa..413feff 100644
+--- a/server/night-audit/ws-story.test.mjs
++++ b/server/night-audit/ws-story.test.mjs
+@@ -54,6 +54,7 @@ async function say(c, npc, message) {
+   const r = (await c.wait((m) => m.t === 'event' && m.event.kind === 'npc_reply' && m.event.byId === c.id, 8000, 'npc_reply ' + message)).event;
+   return { ...r, call: calls.slice(before).at(-1) || null };
+ }
++const breakerOrder = (chart, tape) => [1, 2, 3, 4].sort((a, b) => chart.find((c) => c.load === tape[a - 1]).amps - chart.find((c) => c.load === tape[b - 1]).amps); // the chart from the lid + the tape by the switches
+ const CLASSIC = /JSON|trustDelta|middle number|safe numbers|intercom|"reply"/i;
+ const replies = { dolores: [], voss: [] };
+ 
+@@ -67,7 +68,8 @@ try {
+ 
+   // power
+   await moveTo(A, at('lid')); await ok(A, { type: 'hold', id: 'lid' }); await moveTo(B, at('switches'));
+-  for (const k of [3, 1, 4, 2]) await ok(B, { type: 'switch', n: k });
++  const lidChart = (await A.wait(nev('document', (e) => e.id === 'chart'))).event.pages, tape = (await B.wait((m) => m.t === 'night_state')).night.breaker;
++  for (const k of breakerOrder(lidChart, tape)) await ok(B, { type: 'switch', n: k });
+   await ok(A, { type: 'release' });
+ 
+   // register guarded: canonical text, to everyone, never twice in a row
+diff --git a/server/night-audit/ws.test.mjs b/server/night-audit/ws.test.mjs
+index f25814c..930bdf0 100644
+--- a/server/night-audit/ws.test.mjs
++++ b/server/night-audit/ws.test.mjs
+@@ -34,6 +34,7 @@ async function moveTo(c, p) { c.send({ t: 'move', x: p.x, z: p.z, rotY: 0, speed
+ const at = (id) => ({ x: SPOTS[id].x, z: SPOTS[id].z });
+ const night = (c) => [...c.log].reverse().find((m) => m.t === 'night_state' || (m.night && (m.t === 'welcome' || m.t === 'started'))).night;
+ const hostState = (c) => [...c.log].reverse().find((m) => m.t === 'state' || m.t === 'room' || m.t === 'welcome').state;
++const breakerOrder = (chart, tape) => [1, 2, 3, 4].sort((a, b) => chart.find((c) => c.load === tape[a - 1]).amps - chart.find((c) => c.load === tape[b - 1]).amps); // the chart from the lid + the tape by the switches
+ async function advance(c, seconds) { c.send({ t: 'night_test_advance', seconds }); await c.wait((m) => m.t === 'night_test_advanced'); }
+ 
+ const srv = await boot(PORT, { NIGHT_AUDIT_TEST_CLOCK: '1', RESUME_GRACE_MS: '1500' });
+@@ -106,8 +107,10 @@ try {
+   assert.ok(ra.night.players.includes(A.id)); assert.deepEqual(ra.pos && [ra.pos.x, ra.pos.z], [SPOTS.lid.x, SPOTS.lid.z]);
+   const bogus = client(PORT); await bogus.open; bogus.send({ t: 'resume', room: 'NITE', token: 'x'.repeat(43) }); await bogus.wait((m) => m.t === 'resume_failed'); bogus.ws.close();
+   assert.ok((await act(A2, { type: 'hold', id: 'lid' })).ok);
+-  for (const n of [3, 1, 4]) assert.ok((await act(B, { type: 'switch', n })).ok);
+-  assert.equal((await act(B, { type: 'switch', n: 2 })).ok, true);
++  const chart = (await A2.wait((m) => m.t === 'night_event' && m.event.type === 'document' && m.event.id === 'chart')).event.pages, order = breakerOrder(chart, night(B).breaker);
++  assert.ok(!B.log.some((m) => m.t === 'night_event' && m.event.type === 'document')); assert.ok(!B.log.some((m) => m.night && JSON.stringify(m.night).includes('amps'))); // the chart stays with the lid
++  for (const n of order.slice(0, 3)) assert.ok((await act(B, { type: 'switch', n })).ok);
++  assert.equal((await act(B, { type: 'switch', n: order[3] })).ok, true);
+   await B.wait((m) => m.t === 'state' && m.state.power === true);
+   assert.ok((await act(A2, { type: 'release' })).ok);
+   step('resume keeps seat id, role cards, position and rule membership; bad token refused; power restored by two seats');
+@@ -141,7 +144,7 @@ try {
+   // ---- documents persist across a reconnect; ice needs one at the breaker and one at the machine
+   A2.ws.terminate(); await B.wait((m) => m.t === 'event' && m.event.kind === 'presence' && m.event.online === false && m.event.id === A.id);
+   const A3 = client(PORT); await A3.open; A3.send({ t: 'resume', room: 'NITE', token: A.token }); const r3 = await A3.wait((m) => m.t === 'welcome'); A3.id = r3.id;
+-  assert.deepEqual(r3.nightDocs.map((d) => d.id), ['register']);
++  assert.deepEqual(r3.nightDocs.map((d) => d.id), ['chart', 'register']);
+   const rb = client(PORT); await rb.open; rb.send({ t: 'resume', room: 'NITE', token: B.token }); const r3b = await rb.wait((m) => m.t === 'welcome');
+   assert.deepEqual(r3b.nightDocs, []); await B.closed; B.ws = rb.ws; Object.assign(B, { log: rb.log, waiters: rb.waiters, send: rb.send, wait: rb.wait, since: rb.since, mark: rb.mark });
+   assert.equal(r3b.night.talking[B.id], undefined, 'superseded socket ended the talk');
+diff --git a/src/areas/types.ts b/src/areas/types.ts
+index ebd3456..320c5f7 100644
+--- a/src/areas/types.ts
++++ b/src/areas/types.ts
+@@ -2,7 +2,7 @@ import type * as THREE from 'three';
+ 
+ /** minY/maxY (metres) are optional: absent = full height. `door` = id of the door leaf this box belongs to; skipped while state.doors[id] is true. */
+ export interface AABB { minX: number; maxX: number; minZ: number; maxZ: number; minY?: number; maxY?: number; door?: string; }
+-export interface WorldState { power: boolean; panelOpen: boolean; drawerOpen: boolean; safeOpen: boolean; doorOpen: boolean; tapePlaying: boolean; /** server-authoritative area doors, id -> open (no `door:` prefix) */ doors?: Record<string, boolean>; /** Night Audit: hands on holdables, and the owner is home (area runs the arrival) */ holds?: Record<string, string>; ownerHere?: boolean; }
++export interface WorldState { power: boolean; panelOpen: boolean; drawerOpen: boolean; safeOpen: boolean; doorOpen: boolean; tapePlaying: boolean; /** server-authoritative area doors, id -> open (no `door:` prefix) */ doors?: Record<string, boolean>; /** Night Audit: hands on holdables, and the owner is home (area runs the arrival) */ holds?: Record<string, string>; ownerHere?: boolean; /** what each breaker switch feeds, 1 to 4 */ breaker?: string[]; }
+ export interface Interactable { id: string; label: string; x: number; z: number; r: number; }
+ 
+ /** Shared context handed to every area module. Coordinates: metres, Y up. The base office spans x -6..6, z -4.5..4.5; its front door is at z=+4.5 (x 0). */
+diff --git a/src/main.ts b/src/main.ts
+index 7a4b69e..787e28e 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -120,7 +120,7 @@ window.addEventListener('resize', () => {
+ // dynamic breaker UI + lock hint
+ const breakerUI = document.createElement('div');
+ breakerUI.className = 'breaker-ui hidden';
+-breakerUI.innerHTML = `<div class="bu-title">BREAKER PANEL</div><div class="bu-sub"></div><div class="bu-grid">${[1, 2, 3, 4].map(n => `<button data-sw="${n}">${n}</button>`).join('')}</div><div class="bu-order"></div>`;
++breakerUI.innerHTML = `<div class="bu-title">BREAKER PANEL</div><div class="bu-sub"></div><div class="bu-grid">${[1, 2, 3, 4].map(n => `<button data-sw="${n}">${n}</button>`).join('')}</div><div class="bu-chart hidden"></div><div class="bu-order"></div>`;
+ document.getElementById('app')!.appendChild(breakerUI);
+ breakerUI.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+   const sw = Number((b as HTMLElement).dataset.sw);
+@@ -663,10 +663,20 @@ function renderNightBreaker(): void {
+   const show = !!ns && !ns.power && !!lidHolder && phase === 'game' && !overlayOpen() && (pr?.use?.id === 'switches' || pr?.use?.id === 'lid');
+   breakerUI.classList.toggle('hidden', !show);
+   if (!ns) return;
+-  breakerUI.querySelectorAll('button').forEach(b => b.classList.toggle('seq', (ns.seq || []).includes(Number((b as HTMLElement).dataset.sw))));
+-  const orderEl = breakerUI.querySelector('.bu-order'); if (orderEl) orderEl.textContent = (ns.seq || []).length ? `THROWN: ${ns.seq.join(' → ')}` : 'NOTHING THROWN YET';
+-  const subEl = breakerUI.querySelector('.bu-sub'); const mine = lidHolder === myId;
+-  if (subEl) subEl.textContent = mine ? 'You are holding the lid — keep E held. Someone else throws the switches.' : `${night.bridge.state && lidHolder ? playerList.find((p: any) => p.id === lidHolder)?.name || 'Someone' : ''} is holding the lid. Keys 1–4 throw the switches.`;
++  // Two halves of one answer: whoever holds the lid sees the chart inside it, whoever is at the switches sees the tape beside them.
++  const mine = lidHolder === myId, seq: number[] = ns.seq || [], tape: string[] = ns.breaker || [];
++  breakerUI.querySelectorAll('button').forEach(b => {
++    const n = Number((b as HTMLElement).dataset.sw), html = `${n}<small>${tape[n - 1] || ''}</small>`;
++    if (b.innerHTML !== html) b.innerHTML = html;
++    b.classList.toggle('seq', seq.includes(n));
++  });
++  const pages = night.bridge.docs.chart?.pages as { load: string; amps: number }[] | undefined;
++  const chart = breakerUI.querySelector('.bu-chart') as HTMLElement, rows = mine && pages ? `<b>AFTER A TRIP</b>${pages.map((c) => `<span>${c.load}<i>${c.amps} A</i></span>`).join('')}<em>smallest load first, or it trips again</em>` : '';
++  if (chart.innerHTML !== rows) chart.innerHTML = rows;
++  chart.classList.toggle('hidden', !rows); breakerUI.querySelector('.bu-grid')!.classList.toggle('hidden', mine);
++  const orderEl = breakerUI.querySelector('.bu-order'); if (orderEl) orderEl.textContent = seq.length ? `${seq.length} OF 4 HOLDING` : mine ? 'NOTHING THROWN YET' : 'KEYS 1 TO 4';
++  const subEl = breakerUI.querySelector('.bu-sub'); const who = playerList.find((p: any) => p.id === lidHolder)?.name || 'Someone';
++  if (subEl) subEl.textContent = mine ? 'You have the lid, and your nose in the chart. You cannot reach the switches from here.' : `${who} has the lid open. There is a chart inside it, but the figures are too worn to read from here.`;
+   breakerUI.classList.toggle('holding', mine);
+ }
+ 
+@@ -1680,7 +1690,7 @@ requestAnimationFrame(frame);
+   get furniture() { return motelFurniture.state; },
+   get crouchPose() { return localChar ? localChar.char.hasCrouch : null; },
+   get revealView() { return { on: revealView, local: localChar ? localChar.char.group.visible || (view.first && !bodiesHidden()) : null, remotes: [...remotes.values()].map((r) => r.char.group.visible), hud: $('hud').classList.contains('revealing'), lockHint: lockHint.classList.contains('reveal-hide') }; },
+-  get night() { return { active: night.active, state: night.state, prompt: night.prompt(), revealing: night.revealing, doc: night.doc, held: night.held, pinned: night.pinned(), sent: night.bridge.sent.slice(-10), refusal: night.bridge.lastRefusal, camera: { x: camera.position.x, y: camera.position.y, z: camera.position.z, fov: camera.fov } }; },
++  get night() { return { chart: night.bridge.docs.chart?.pages || null, active: night.active, state: night.state, prompt: night.prompt(), revealing: night.revealing, doc: night.doc, held: night.held, pinned: night.pinned(), sent: night.bridge.sent.slice(-10), refusal: night.bridge.lastRefusal, camera: { x: camera.position.x, y: camera.position.y, z: camera.position.z, fov: camera.fov } }; },
+   get occluders() { return world.occluders?.length || 0; },
+   get view() { return { first: view.first, yaw, pitch, fov: camera.fov, body: !!localChar?.char.group.visible }; },
+   get camArea() { return world.areaAt ? world.areaAt(camera.position.x, camera.position.z)?.id || null : null; },
+diff --git a/src/night/bridge.ts b/src/night/bridge.ts
+index 5c32084..9236c1a 100644
+--- a/src/night/bridge.ts
++++ b/src/night/bridge.ts
+@@ -13,7 +13,7 @@ import { SPOTS } from './rules.js';
+ 
+ export type NightEvent = { type: string; [k: string]: any };
+ export interface NightState {
+-  players: string[]; power: boolean; seq: number[]; thaw: number; holds: Record<string, string>; talking: Record<string, string>;
++  players: string[]; power: boolean; seq: number[]; breaker?: string[]; thaw: number; holds: Record<string, string>; talking: Record<string, string>;
+   clues: Record<string, { by: string | null; at: number }>; items: Record<string, string | null>; counts: Record<string, { by: string; n: number }>;
+   doors: Record<string, boolean>; ownerHere: boolean; ownerAt: number | null; ledger: null | 'held' | 'burned'; votes: Record<string, string>;
+   shown?: Record<string, boolean>; over: null | { won: boolean; ending: string; seat?: string; seconds: number; found?: string[] }; goal: string;
+diff --git a/src/night/client.ts b/src/night/client.ts
+index a3ff1b1..e1f1f61 100644
+--- a/src/night/client.ts
++++ b/src/night/client.ts
+@@ -147,7 +147,7 @@ export function createNightClient(deps: NightDeps) {
+         case 'release': if (e.by !== me && e.id === 'lid') deps.log(`${deps.name(e.by)} lets go of the lid.`); break;
+         case 'tape': deps.subtitle('TAPE', '(the answering machine clicks and the tape starts to roll)', (e.seconds || 14) * 1000); play('phone', { rings: 1, gain: 0.3 }); break;
+         case 'clue': deps.log(`Found: ${NIGHT_CLUE_LABEL[e.id] || e.id}${e.by && e.by !== me ? ` (${deps.name(e.by)})` : ''}`); if (e.id !== 'voss') deps.toast(NIGHT_CLUE_LABEL[e.id] || e.id); break;
+-        case 'document': if (!e.to || e.to === me) showDoc(e.id, e.pages); break;
++        case 'document': if ((!e.to || e.to === me) && e.id !== 'chart') showDoc(e.id, e.pages); break; // the lid's chart is drawn in the breaker panel
+         case 'door': play('door'); deps.log(`${DOOR_NAME[e.id] || 'A door'} ${e.id === 'office-corridor' ? 'buzzes' : 'swings'} ${e.open ? 'open' : 'shut'}.`); break;
+         case 'lieDead': { const t = deadText(e); if (t) npcLine(String(e.npc || 'dolores'), t, 6000); break; }
+         case 'item': deps.log(`${e.by === me ? 'You have' : deps.name(e.by) + ' has'} ${e.id === 'key11' ? 'key 11' : e.id === 'key13' ? 'key 13' : 'the ledger'}.`); break;
+@@ -209,7 +209,7 @@ export function createNightClient(deps: NightDeps) {
+     const offer = (d: number, pr: Prompt) => { if (!best || d < best.d) best = { d, pr }; };
+     for (const u of NIGHT_USES) {
+       const d = Math.hypot(p.x - u.x, p.z - u.z); if (d > u.r) continue;
+-      if (u.id === 'switches') { if (st.power) continue; const holder = bridge.holderOf('lid')[0]; offer(d + 0.05, { key: '1-4', text: holder ? `${holder === deps.myId() ? 'You hold' : deps.name(holder) + ' holds'} the lid: throw switches 1-4` : 'Switches: somebody has to hold the lid', use: u }); continue; }
++      if (u.id === 'switches') { if (st.power) continue; const holder = bridge.holderOf('lid')[0]; offer(d + 0.05, { key: '1-4', text: holder ? `${holder === deps.myId() ? 'You hold' : deps.name(holder) + ' holds'} the lid open: throw switches 1-4` : 'Switches: somebody has to hold the lid', use: u }); continue; }
+       if (u.id === 'lid' && (st.power || bridge.holderOf('lid').some((q) => q !== deps.myId()))) continue; // someone else has it: offer the switches
+       if (u.id === 'thaw' && (st.items?.key11 || !st.power)) continue;
+       if (u.id === 'key11' && st.items?.key11) continue;
+@@ -246,7 +246,7 @@ export function createNightClient(deps: NightDeps) {
+     switch (u.id) {
+       case 'tape': bridge.act({ type: 'playTape' }); return;
+       case 'key11': bridge.act({ type: 'take', id: 'key11' }); return;
+-      case 'switches': deps.toast('Keys 1-4 throw the switches while someone else holds the lid.'); return;
++      case 'switches': deps.toast(bridge.holderOf('lid').length ? 'Keys 1 to 4 throw the switches.' : 'The lid springs shut. Somebody has to hold it open.'); return;
+       case 'safe': deps.openPad('FLOOR SAFE', 3, (code) => bridge.act({ type: 'safe', code })); return;
+       case 'dolores': case 'voss': bridge.act({ type: 'talk', npc: u.id }); dlgNpc = u.id; deps.openDialogue(u.id); renderChips(u.id); return;
+       case 'car': vote.classList.remove('hidden'); renderVote(bridge.state); document.exitPointerLock?.(); return;
+@@ -300,7 +300,7 @@ export function createNightClient(deps: NightDeps) {
+     },
+     worldPatch(): Record<string, any> | null {
+       const st = bridge.state; if (!st) return null; const held = Object.values(st.holds || {});
+-      return { power: !!st.power, panelOpen: held.includes('lid') && !st.power, tapePlaying: st.tapeAt != null, safeOpen: !!st.ledger, drawerOpen: false, doorOpen: !!st.doors?.front, doors: { ...(st.doors || {}) }, holds: { ...(st.holds || {}) }, ownerHere: !!st.ownerHere };
++      return { power: !!st.power, panelOpen: held.includes('lid') && !st.power, tapePlaying: st.tapeAt != null, safeOpen: !!st.ledger, drawerOpen: false, doorOpen: !!st.doors?.front, doors: { ...(st.doors || {}) }, holds: { ...(st.holds || {}) }, ownerHere: !!st.ownerHere, breaker: st.breaker };
+     },
+     /** Per frame: ambience by area, and the reveal camera. Returns true while this client owns the camera. */
+     frame(dt: number, camera: THREE.PerspectiveCamera): boolean {
+diff --git a/src/night/rules.js b/src/night/rules.js
+index 041229d..795a07a 100644
+--- a/src/night/rules.js
++++ b/src/night/rules.js
+@@ -22,7 +22,10 @@ export const SPOTS = {
+ const inRoom = { room11: [15, 5.4, 21.5, 12.4], decoy13: [21.5, 5.4, 28, 8.4], real13: [21.5, 8.4, 28, 12.4] };
+ const within = (p, [x1, z1, x2, z2]) => { const x = 4 - SHIFT_X - p.x, z = 7.4 - p.z; return x >= x1 && x <= x2 && z >= z1 && z <= z2; };
+ 
+-const ORDER = [3, 1, 4, 2], SQUARES = { room11: 14, decoy13: 6 };
++// Step 1: a new breaker every game. Which switch feeds what is taped beside the switches (public); what each one draws is on
++// the chart inside the lid, which only the person holding it open can read. Smallest load first.
++const LOADS = ['sign', 'office', 'corridor', 'ice room'], AMPS = [5, 10, 15, 20, 30, 40];
++const SQUARES = { room11: 14, decoy13: 6 };
+ export const TUNE = { tapeSeconds: 14, thawSeconds: 20, refreeze: 0.5, catchWindow: 1.2, crankSeconds: 6, ownerDelay: 25 };
+ 
+ function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+@@ -32,8 +35,11 @@ export function createGame(players, { now = 0, seed = Math.floor(Math.random() *
+   // Step 8: the wall in 13 has what was banked, the office register has what was written down. Each gap is one digit, in thousands.
+   const days = [3 + Math.floor(r() * 4), 10 + Math.floor(r() * 4), 17 + Math.floor(r() * 4)];
+   const books = days.map((day, i) => { const banked = (1 + Math.floor(r() * 8)) * 1000 + Math.floor(r() * 10) * 100; return { day, banked, written: banked + code[i] * 1000 }; });
+-  return { players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, counts: {}, catches: {}, crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
+-    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books } };
++  const shuffle = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
++  const breaker = shuffle(LOADS), draws = shuffle(AMPS), chart = LOADS.map((load, i) => ({ load, amps: draws[i] })), amps = (load) => chart.find((c) => c.load === load).amps;
++  const order = [1, 2, 3, 4].sort((a, b) => amps(breaker[a - 1]) - amps(breaker[b - 1]));
++  return { breaker, players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, counts: {}, catches: {}, crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
++    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books, chart, order } };
+ }
+ 
+ const holder = (s, id) => Object.keys(s.holds).filter((p) => s.holds[p] === id);
+@@ -56,6 +62,7 @@ export function act(s, me, a, { now, pos = {} }) {
+       if (!near(a.id)) return no('too far'); if (other(s, a.id, me)) return no('someone has it');
+       if (a.id === 'thaw' && !s.power) return no('no power'); if (a.id === 'grate' && !s.ownerHere) return no('rusted shut');
+       s.holds[me] = a.id; ev('hold', { id: a.id, by: me });
++      if (a.id === 'lid' && !s.power) ev('document', { id: 'chart', to: me, pages: s.secret.chart });
+       if (a.id === 'thaw') ev('corridorDark', { dark: true });
+       if (a.id === 'grate') { s.doors.grate = true; ev('door', { id: 'grate', open: true }); }
+       if (a.id.startsWith('catch')) {
+@@ -70,11 +77,11 @@ export function act(s, me, a, { now, pos = {} }) {
+     }
+     case 'release': { const id = s.holds[me]; if (!id) return no('holding nothing'); delete s.holds[me]; ev('release', { id, by: me }); if (id === 'thaw') ev('corridorDark', { dark: false }); if (id === 'lid' && !s.power) { s.seq = []; } if (id === 'grate' && !holder(s, 'grate').length) { s.doors.grate = false; ev('door', { id: 'grate', open: false }); } return done(); }
+ 
+-    // Step 1: one holds the lid, another throws 3, 1, 4, 2.
++    // Step 1: one holds the lid, reads the chart inside it, another throws the switches from smallest load to largest.
+     case 'switch': {
+       if (s.power) return no('already on'); if (!near('switches')) return no('too far'); if (!other(s, 'lid', me)) return no('the lid snaps shut unless someone holds it');
+-      s.seq.push(a.n); if (ORDER[s.seq.length - 1] !== a.n) { s.seq = []; ev('trip'); return done(); }
+-      ev('switch', { n: a.n }); if (s.seq.length === ORDER.length) { s.power = true; s.lastProgress = now; ev('power', { on: true }); } return done();
++      s.seq.push(a.n); if (s.secret.order[s.seq.length - 1] !== a.n) { s.seq = []; ev('trip'); return done(); }
++      ev('switch', { n: a.n }); if (s.seq.length === s.secret.order.length) { s.power = true; s.lastProgress = now; ev('power', { on: true }); } return done();
+     }
+     // Step 2: tape, register, key rack. The register is behind the counter: somebody else has to keep Dolores talking.
+     case 'playTape': { if (!s.power) return no('dead'); if (!near('tape')) return no('too far'); s.tapeAt = now; ev('tape', { seconds: TUNE.tapeSeconds }); return done(); }
+diff --git a/src/night/rules.test.mjs b/src/night/rules.test.mjs
+index 1abed3e..926dc74 100644
+--- a/src/night/rules.test.mjs
++++ b/src/night/rules.test.mjs
+@@ -10,8 +10,10 @@ function table(n, seed = 7) {
+   w.go = (p, spot) => { w.pos[p] = typeof spot === 'string' ? at(spot) : spot; }; w.do = (p, a) => { const r = act(w.s, p, a, w); w.log.push(...r.events); return r; };
+   w.wait = (sec) => { for (let i = 0; i < sec * 4; i++) { w.now += 0.25; w.log.push(...tick(w.s, w.now).events); } }; w.ok = (p, a) => { const r = w.do(p, a); assert.ok(r.ok, `${p} ${JSON.stringify(a)}: ${JSON.stringify(r.why)}`); return r; }; w.had = (t) => w.log.some((e) => e.type === t); return w;
+ }
++// what two people can work out: the chart from the lid, the tape from the switches
++const solve = (chart, tape) => [1, 2, 3, 4].sort((a, b) => chart.find((c) => c.load === tape[a - 1]).amps - chart.find((c) => c.load === tape[b - 1]).amps);
+ const steps = {
+-  power(w, a = 'p1', b = 'p2') { w.go(a, 'lid'); w.ok(a, { type: 'hold', id: 'lid' }); w.go(b, 'switches'); for (const n of [3, 1, 4, 2]) w.ok(b, { type: 'switch', n }); w.ok(a, { type: 'release' }); },
++  power(w, a = 'p1', b = 'p2') { w.go(a, 'lid'); const chart = w.ok(a, { type: 'hold', id: 'lid' }).events.find((e) => e.type === 'document').pages; w.go(b, 'switches'); for (const n of solve(chart, publicState(w.s).breaker)) w.ok(b, { type: 'switch', n }); w.ok(a, { type: 'release' }); },
+   dolores(w, a = 'p1', b = 'p2') { w.go(a, 'tape'); w.ok(a, { type: 'playTape' }); w.wait(TUNE.tapeSeconds + 1); w.go(a, 'dolores'); w.ok(a, { type: 'talk', npc: 'dolores' }); w.go(b, 'register'); w.ok(b, { type: 'read', id: 'register' }); w.ok(a, { type: 'show', npc: 'dolores', clue: 'tape' }); assert.equal(w.s.doors['office-corridor'], false); w.ok(a, { type: 'show', npc: 'dolores', clue: 'register' }); w.ok(a, { type: 'endTalk' }); },
+   ice(w, a = 'p1', b = 'p2') { w.go(a, 'thaw'); w.ok(a, { type: 'hold', id: 'thaw' }); w.go(b, 'key11'); w.wait(TUNE.thawSeconds + 1); w.ok(b, { type: 'take', id: 'key11' }); w.ok(a, { type: 'release' }); },
+   key13(w, a = 'p1', b = 'p2') { w.go(b, 'housekeeping'); w.ok(b, { type: 'read', id: 'housekeeping' }); w.go(a, 'dolores'); w.ok(a, { type: 'show', npc: 'dolores', clue: 'log' }); w.ok(b, { type: 'useDoor', id: 'room11' }); w.ok(a, { type: 'useDoor', id: 'room13' }); },
+@@ -48,7 +50,11 @@ test('nobody hears about the brother before the wardrobe opens', () => { const w
+ test('knowing the code is not enough', () => { const w = upTo(table(2), 'power'); w.go('p1', 'safe'); w.do('p1', { type: 'safe', code: w.s.secret.code.join('') }); assert.equal(w.s.ledger, null); });
+ test('clients never receive the code or the books', () => { const t = JSON.stringify(publicState(table(2).s)); assert.ok(!t.includes('secret') && !t.includes('banked')); });
+ test('you cannot act from across the building', () => { const w = table(2); w.go('p1', { x: 5, z: 4 }); assert.equal(w.do('p1', { type: 'hold', id: 'lid' }).why, 'too far'); });
+-test('a wrong switch trips and resets', () => { const w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); w.go('p2', 'switches'); w.do('p2', { type: 'switch', n: 3 }); w.do('p2', { type: 'switch', n: 2 }); assert.ok(w.had('trip')); for (const n of [3, 1, 4, 2]) w.do('p2', { type: 'switch', n }); assert.ok(w.s.power); });
++test('the breaker differs between games, and neither half gives it away', () => {
++  const orders = new Set(); for (let i = 1; i <= 60; i++) { const s = createGame(['p1', 'p2'], { seed: i * 7919 }); orders.add(s.secret.order.join('')); assert.equal(new Set(s.secret.chart.map((c) => c.amps)).size, 4); const pub = JSON.stringify(publicState(s)); assert.ok(!/amps|order|chart/.test(pub)); }
++  assert.ok(orders.size > 12); const w = table(2); w.go('p1', 'lid'); const docs = w.ok('p1', { type: 'hold', id: 'lid' }).events.filter((e) => e.type === 'document'); assert.deepEqual(docs.map((d) => [d.id, d.to]), [['chart', 'p1']]);
++});
++test('a wrong switch trips and resets', () => { const w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); w.go('p2', 'switches'); const [first, , , last] = w.s.secret.order; w.do('p2', { type: 'switch', n: first }); w.do('p2', { type: 'switch', n: last }); assert.ok(w.had('trip')); for (const n of w.s.secret.order) w.do('p2', { type: 'switch', n }); assert.ok(w.s.power); });
+ test('a player leaving with the key passes it on, and the rest can finish', () => { const w = upTo(table(3), 'ice'); assert.equal(w.s.items.key11, 'p2'); leave(w.s, 'p2'); assert.ok(['p1', 'p3'].includes(w.s.items.key11)); for (const k of ['key13', 'count', 'reveal', 'safe', 'out']) steps[k](w, 'p1', 'p3'); steps.car(w, 'nobody'); assert.ok(w.s.over.won); });
+ test('the vote has to be unanimous, and the endings differ', () => { const w = upTo(table(2), 'out'); w.go('p1', 'car'); w.go('p2', 'car'); w.do('p1', { type: 'vote', seat: 'voss' }); w.do('p2', { type: 'vote', seat: 'dolores' }); assert.equal(w.s.over, null); w.do('p1', { type: 'vote', seat: 'dolores' }); assert.equal(w.s.over.ending, 'dolores_held'); });
+ test('burning the ledger changes the ending', () => { const w = upTo(table(2), 'safe'); w.go('p2', 'dolores'); w.ok('p2', { type: 'burnLedger' }); steps.out(w); steps.car(w); assert.equal(w.s.over.ending, 'voss_burned'); });
+diff --git a/src/night/story.js b/src/night/story.js
+index 667c176..5bc1021 100644
+--- a/src/night/story.js
++++ b/src/night/story.js
+@@ -33,10 +33,10 @@ export const firstSight = ['Both catches. Somebody finally trusted somebody.', '
+ export const stalls = { dolores: ['Hm.', 'Well now.', 'Let me think, hon.'], voss: ['Wait.', 'Quiet. Listen.', 'Say that again.'] }; // play one if the reply takes over 1.5 s
+ 
+ export const cards = {
+-  auditor: 'Breaker order starts 3, then 1. A wrong switch trips it. The numbers you trust are the ones two people wrote down.',
+-  regular: 'Forty nights here. The last two switches are 4, then 2. Dolores\'s daughter June just got into nursing school. Be gentle about it.',
++  auditor: 'You check other people\'s sums for a living. The numbers you trust are the ones two people wrote down. When they differ, the gap is the story.',
++  regular: 'Forty nights here. The power goes in every storm, and it always comes back the same way: little things first, the greedy ones last. Dolores\'s daughter June just got into nursing school. Be gentle about it.',
+   witness: 'At check-in you heard the owner on the phone: "Thirteen. Three weeks. Put them in the one with the short room." You never heard "checked out".',
+-  handyman: 'The breaker lid is spring-loaded: one holds, one throws. The ice machine only thaws while somebody holds its switch, and it takes the corridor lights with it.',
++  handyman: 'You have fixed worse than this. Whoever wired this place painted the load chart inside the breaker lid, where nobody at the switches can read it. The ice machine only thaws while somebody holds its switch, and it takes the corridor lights with it.',
+ };
+ 
+ export const endings = {
+@@ -51,7 +51,7 @@ export const endings = {
+ 
+ // Nudges for a stuck team, by goal. gentle after four quiet minutes, plain after seven. who says it: dolores, voss or the room itself.
+ export const nudges = {
+-  'Get the lights back': ['room', 'The breaker lid ticks against its spring.', 'One of you holds the lid. Two of your cards have the order between them.'],
++  'Get the lights back': ['room', 'The breaker lid ticks against its spring.', 'The lid springs shut, so one of you holds it and reads out the chart inside. Smallest load first.'],
+   'Prove to Dolores that Voss never left': ['dolores', 'Stop looking at my register.', 'The tape, the register, the key rack. Show Dolores two of them.'],
+   'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'Somebody holds the ice switch at the breaker. Somebody else waits by the machine.'],
+   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
+diff --git a/src/style.css b/src/style.css
+index 2cddec0..8e8f576 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -237,6 +237,12 @@ body.conn-down .lobby-panel { filter: grayscale(0.8); opacity: 0.6; }
+ .dlg-typing:not(.hidden) { display: flex; align-items: center; gap: 8px; font-size: 14px; color: var(--amber); padding: 4px 4px 8px; }
+ .dlg-typing:not(.hidden)::after { content: ''; width: 26px; height: 8px; background: radial-gradient(circle, currentColor 2.5px, transparent 3px) 0 50% / 9px 8px repeat-x; animation: dlg-think 1.1s steps(4) infinite; }
+ @keyframes dlg-think { from { width: 0; } to { width: 27px; } }
++.breaker-ui button small { display: block; margin-top: 3px; padding: 2px 4px; background: #d9d0b4; color: #2a2522; font: 600 10px/1.2 'Special Elite', 'Courier New', monospace; text-transform: uppercase; transform: rotate(-1deg); }
++.breaker-ui .bu-chart { display: grid; gap: 5px; padding: 12px; background: #c9c0a4; color: #3a332a; font: 14px/1.3 'Special Elite', 'Courier New', monospace; text-transform: uppercase; border-radius: 2px; }
++.breaker-ui .bu-chart.hidden { display: none; }
++.breaker-ui .bu-chart span { display: flex; justify-content: space-between; border-bottom: 1px solid rgba(58,51,42,0.25); }
++.breaker-ui .bu-chart i { font-style: normal; font-weight: 700; }
++.breaker-ui .bu-chart em { font-size: 11px; color: #8a2a1e; text-transform: none; }
+ .breaker-ui.holding button { opacity: 0.35; pointer-events: none; }
+ .breaker-ui.holding .bu-sub { color: var(--amber); }
+ 
+diff --git a/src/world.ts b/src/world.ts
+index e31d833..57de0e1 100644
+--- a/src/world.ts
++++ b/src/world.ts
+@@ -740,6 +740,8 @@ export function buildWorld(scene: THREE.Scene): World {
+   // =====================================================================
+   const lidPivot = new THREE.Group();
+   const switches: THREE.Mesh[] = [];
++  // Night Audit: the load chart replaces the office game's painted 5, and tape beside each switch says what it feeds
++  let lidDigit!: THREE.Mesh, lidChart!: THREE.Mesh, taped = ''; const tapes: THREE.Mesh[] = [];
+   const mPanelLamp = new THREE.MeshBasicMaterial({ color: 0x551008, toneMapped: false });
+   {
+     const bp = group(root, -RX, 1.45, -2.6); // local +x points into the room
+@@ -763,6 +765,7 @@ export function buildWorld(scene: THREE.Scene): World {
+       const sw = box(bp, 0.05, 0.075, 0.035, mBakelite, 0.055, v * ih, -u * iw);
+       sw.rotation.z = 0.5;
+       switches.push(sw);
++      const strip = plane(bp, 0.12, 0.03, std(0xffffff, 0.9, 0), 0.036, v * ih - 0.105, -u * iw, PI / 2); strip.visible = false; tapes.push(strip);
+     }
+     const lamp = sph(bp, 0.012, mPanelLamp, 0.04, H / 2 - 0.07, -W / 2 + 0.06, false);
+     lamp.receiveShadow = false;
+@@ -775,7 +778,8 @@ export function buildWorld(scene: THREE.Scene): World {
+     box(lidPivot, 0.014, H + 0.02, W + 0.02, mPanel, 0, 0, W / 2);
+     box(lidPivot, 0.02, 0.08, 0.03, mSteelDark, 0.012, 0, W - 0.03);
+     plane(lidPivot, 0.3, 0.22, signMat(T.textTex('', { w: 384, h: 280, bg: '#d8b020', fg: '#141210', border: '#141210', lines: ['DANGER', 'HIGH VOLTAGE'], size: 62, grime: true, seed: 17 })), 0.0075, 0.1, W / 2, PI / 2);
+-    plane(lidPivot, 0.34, 0.425, new THREE.MeshStandardMaterial({ map: T.paintedDigit('5'), transparent: true, roughness: 0.6 }), -0.0075, 0, W / 2, -PI / 2);
++    lidDigit = plane(lidPivot, 0.34, 0.425, new THREE.MeshStandardMaterial({ map: T.paintedDigit('5'), transparent: true, roughness: 0.6 }), -0.0085, 0, W / 2, -PI / 2);
++    lidChart = plane(lidPivot, 0.36, 0.45, std(0xffffff, 0.9, 0, { map: T.loadChart() }), -0.0085, 0, W / 2, -PI / 2); lidChart.visible = false;
+     for (const hy of [-0.22, 0.22]) cyl(lidPivot, 0.008, 0.008, 0.08, mSteelDark, 0, hy, 0, 6);
+   }
+   {
+@@ -1394,6 +1398,11 @@ export function buildWorld(scene: THREE.Scene): World {
+       openDoors = { ...doors }; colliderCache.clear();
+     }
+     updateBase(dt, elapsed, state);
++    const night = !!state.breaker?.length; lidDigit.visible = !night; lidChart.visible = night;
++    if (night && taped !== state.breaker!.join()) {
++      taped = state.breaker!.join();
++      tapes.forEach((m, i) => { const mt = m.material as THREE.MeshStandardMaterial; mt.map?.dispose(); mt.map = T.textTex(state.breaker![i].toUpperCase(), { w: 256, h: 64, bg: '#d9d0b4', fg: '#2a2522' }); mt.needsUpdate = true; m.visible = true; });
++    }
+     for (const ai of areaInstances) { try { ai.update?.(dt, elapsed, state); } catch (e) { /* area kept alive */ } }
+   }
+   function setViewer(x: number, z: number): void {
+diff --git a/src/world/textures.ts b/src/world/textures.ts
+index df1c6b3..202c5d4 100644
+--- a/src/world/textures.ts
++++ b/src/world/textures.ts
+@@ -476,6 +476,23 @@ export function backdrop(): THREE.CanvasTexture {
+   }, { wrap: false });
+ }
+ 
++/** Load chart painted inside the breaker lid. The figures are worn away on purpose: whoever holds the lid gets them close up. */
++export function loadChart(): THREE.CanvasTexture {
++  return canvasTex(256, 320, (g, w, h) => {
++    const r = rng(77);
++    g.fillStyle = '#b9b094'; g.fillRect(0, 0, w, h);
++    speckle(g, w, h, r, 2600, ['#8d8468', '#d2caae', '#6d6450'], 0.35, 2);
++    g.fillStyle = '#4a4236'; g.textAlign = 'left'; g.font = 'bold 24px "Courier New", monospace'; g.fillText('AFTER A TRIP', 24, 44);
++    g.strokeStyle = 'rgba(74,66,54,0.6)'; g.lineWidth = 2;
++    ['SIGN', 'OFFICE', 'CORRIDOR', 'ICE ROOM'].forEach((t, i) => {
++      const y = 98 + i * 48; g.font = '22px "Courier New", monospace'; g.fillStyle = 'rgba(58,51,42,0.75)'; g.fillText(t, 24, y);
++      g.beginPath(); g.moveTo(20, y + 12); g.lineTo(w - 20, y + 12); g.stroke();
++      for (let k = 0; k < 26; k++) { g.fillStyle = `rgba(74,66,54,${0.08 + r() * 0.2})`; g.fillRect(176 + r() * 44, y - 16 + r() * 18, 3 + r() * 9, 1 + r() * 3); }
++    });
++    g.fillStyle = '#7c2d20'; g.font = 'italic 17px "Courier New", monospace'; g.fillText('smallest load first', 24, 298);
++  }, { wrap: false });
++}
++
+ /** Sloppy hand-painted digit (transparent). */
+ export function paintedDigit(d: string): THREE.CanvasTexture {
+   return canvasTex(256, 320, (g, w, h) => {
