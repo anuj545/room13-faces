@@ -6,15 +6,15 @@
 
 ## Starting
 
-1. One person opens the link, types a name and presses Check in.
-2. They press Copy link and send it to the others. Everybody allows the microphone.
-3. When everyone's name is showing, the host presses Lock the door & begin. It needs at least two.
+1. One person opens the link, types a name and presses Open a new room.
+2. They press Copy the invitation and send it to the others. Everybody presses Turn on your microphone.
+3. When everyone's name is showing, the first person presses Lock the door. It needs at least two.
 
-Tell them only this: move with WASD, look with the mouse, E to use things, hold V to talk, Tab for your notes. Your cards are private, so read them out.
+Tell them only this: move with WASD, look with the mouse, E to use things, N for your notes, M to mute. Your cards are private, so read them out.
 
 ## What to write down
 
-- The clock time each time the goal in the top right changes.
+- The clock time each time the goal in the top left changes.
 - Every time somebody says "I don't know what to do", and what was on their screen.
 - Anybody quiet for more than two minutes. The game is meant to need everyone.
 - The first time somebody lies to Dolores, or feels sorry for them.
