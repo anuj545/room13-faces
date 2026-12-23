@@ -1,0 +1,91 @@
+diff --git a/scripts/e2e-motel.mjs b/scripts/e2e-motel.mjs
+index dbf9d51..626c38b 100644
+--- a/scripts/e2e-motel.mjs
++++ b/scripts/e2e-motel.mjs
+@@ -101,7 +101,7 @@ try {
+   if (MODE === 'before') throw 'done';
+ 
+   const st0 = await A.page.evaluate(() => window.__r13.state.doors);
+-  ok(st0 && Object.keys(st0).length === 11 && Object.values(st0).every((v) => v === false), 'server state.doors: 11 motel doors, all closed at start', JSON.stringify(st0));
++  ok(st0 && Object.keys(st0).length === 13 && Object.values(st0).every((v) => v === false), 'server state.doors: 13 motel doors, all closed at start', JSON.stringify(st0));
+   await place(A, -5.0, 3.2, WEST);
+   ok(await A.page.evaluate(() => window.__r13.interact) === 'door:office-corridor', 'prompt targets door:office-corridor');
+   ok((await A.page.textContent('#prompt-text')).includes('Open: Corridor door'), 'prompt label Open: Corridor door');
+diff --git a/src/areas/motel/dress.js b/src/areas/motel/dress.js
+index fd69d6a..c9d398f 100644
+--- a/src/areas/motel/dress.js
++++ b/src/areas/motel/dress.js
+@@ -3,6 +3,7 @@ import { makeCar } from './cars.js';
+ import { buildRooms } from './rooms.js';
+ import { surface } from './surfaces.js';
+ import * as THREE from 'three';
++import { paintRoad } from './painting.js';
+ import { documents, paper, planCanvas } from './documents.js';
+ 
+ const std = (color, roughness = 0.7, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
+@@ -92,14 +93,8 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+       m(new THREE.TorusGeometry(0.03, 0.007, 10, 20, Math.PI), brass, 0, -0.03, 0.035, lever).rotation.set(0, Math.PI / 2, Math.PI); } }
+   // On the false wall of 13: a picture nobody would steal. It jumps on its nail with every knock, and the plaster sheds a little.
+   const art13 = new THREE.Group(), dust = []; let knocksLeft = 0, knockT = 0, jolt = 0;
+-  { art13.position.set(24.1, 1.98, 8.315); art13.rotation.y = Math.PI; art13.userData.dynamic = true; g.add(art13); const c = document.createElement('canvas'); c.width = 768; c.height = 576; const q = c.getContext('2d'), sky = q.createLinearGradient(0, 0, 0, 400); sky.addColorStop(0, '#4c6a78'); sky.addColorStop(0.5, '#b9a68c'); sky.addColorStop(0.85, '#e0a56c'); sky.addColorStop(1, '#d98a55'); q.fillStyle = sky; q.fillRect(0, 0, 768, 576);
+-    let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647; // the same painting in every game
+-    for (let i = 0; i < 260; i++) { const y = rnd() * 330; q.fillStyle = `rgba(${rnd() < 0.5 ? '255,226,190' : '60,80,96'},${0.03 + rnd() * 0.05})`; q.beginPath(); q.ellipse(rnd() * 768, y, 40 + rnd() * 110, 3 + rnd() * 8, 0, 0, 7); q.fill(); }
+-    for (const [base, amp, col, step] of [[352, 34, '#8f7a78', 60], [378, 74, '#7a4f42', 86], [420, 40, '#5c3a2e', 70]]) { q.fillStyle = col; q.beginPath(); q.moveTo(0, 576); let y = base; for (let x = 0; x <= 768; x += 6) { if (x % step < 6) y = base - (rnd() < 0.42 ? amp * (0.55 + rnd() * 0.45) : rnd() * 9); q.lineTo(x, y + rnd() * 4); } q.lineTo(768, 576); q.fill(); }
+-    const land = q.createLinearGradient(0, 430, 0, 576); land.addColorStop(0, '#a9764c'); land.addColorStop(1, '#6b4a30'); q.fillStyle = land; q.fillRect(0, 432, 768, 144); q.fillStyle = '#4a4440'; q.beginPath(); q.moveTo(392, 432); q.lineTo(400, 432); q.lineTo(560, 576); q.lineTo(330, 576); q.fill();
+-    for (let i = 0; i < 170; i++) { const y = 438 + rnd() * 138, k = (y - 430) / 146; q.fillStyle = rnd() < 0.5 ? 'rgba(74,84,54,.6)' : 'rgba(60,42,28,.45)'; q.beginPath(); q.ellipse(rnd() * 768, y, 3 + 12 * k, 1.5 + 5 * k, 0, 0, 7); q.fill(); }
+-    for (let i = 0; i < 2600; i++) { q.strokeStyle = `rgba(${rnd() < 0.5 ? '255,240,215' : '30,22,16'},.055)`; q.lineWidth = 1 + rnd() * 2; const x = rnd() * 768, y = rnd() * 576; q.beginPath(); q.moveTo(x, y); q.lineTo(x + 8 + rnd() * 16, y + (rnd() - 0.5) * 5); q.stroke(); }
+-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const m = (geo, mat, a, b, e) => { const p = new THREE.Mesh(geo, mat); p.position.set(a, b, e); p.castShadow = p.receiveShadow = true; art13.add(p); };
++  { art13.position.set(24.1, 1.98, 8.315); art13.rotation.y = Math.PI; art13.userData.dynamic = true; g.add(art13); 
++    const t = new THREE.CanvasTexture(paintRoad()); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const m = (geo, mat, a, b, e) => { const p = new THREE.Mesh(geo, mat); p.position.set(a, b, e); p.castShadow = p.receiveShadow = true; art13.add(p); };
+     m(new THREE.PlaneGeometry(0.63, 0.47), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }), 0, -0.29, 0.016); for (const [w, h, a, b] of [[0.7, 0.04, 0, -0.04], [0.7, 0.04, 0, -0.54], [0.04, 0.54, -0.33, -0.29], [0.04, 0.54, 0.33, -0.29]]) m(new THREE.BoxGeometry(w, h, 0.03), wood, a, b, 0.012);
+     const puff = new THREE.MeshBasicMaterial({ color: 0xcfc6b4, transparent: true, opacity: 0, depthWrite: false }); for (let i = 0; i < 44; i++) { const d = new THREE.Mesh(new THREE.CircleGeometry(0.0018 + (i % 5) * 0.0009, 6), puff); d.rotation.y = Math.PI; d.userData = { dynamic: true, life: 0, vx: 0, vy: 0 }; d.visible = false; g.add(d); dust.push(d); } dust.mat = puff; }
+   function knockStep(dt) {
+@@ -182,7 +177,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+   let on = false, since = 0, flash = 0, nextFlash = 5, corridorDark = false, leakOn = true, doorShut = true;
+   for (const k of lights) k.corridor = k.mains && k.x > 10 && k.x < 34 && k.z > 3 && k.z < 5.4; // these go out while the change-over feeds the ice room
+   // Somebody is living behind the false wall. Their lamp shows along its foot inside 13, and under 13's door once the corridor is dark; now and then they cross it.
+-  const fade = (() => { const c = document.createElement('canvas'); c.width = 8; c.height = 64; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.7, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,1)'); x.fillStyle = gr; x.fillRect(0, 0, 8, 64); return new THREE.CanvasTexture(c); })();
++  const fade = (() => { const c = document.createElement('canvas'); c.width = 128; c.height = 64; const x = c.getContext('2d'), d = x.createImageData(128, 64); for (let v = 0; v < 64; v++) for (let u = 0; u < 128; u++) { const k = v / 63, e = Math.min(1, (1 - Math.abs(u / 63.5 - 1)) / (0.06 + 0.5 * (1 - k))), o = (v * 128 + u) * 4; d.data[o] = d.data[o + 1] = d.data[o + 2] = 255; d.data[o + 3] = 255 * k ** 2.4 * e * e * (3 - 2 * e); } x.putImageData(d, 0, 0); return new THREE.CanvasTexture(c); })(); // dies away from the wall, and at both ends
+   const leak = (x, z, w, deep) => { // light lying on the floor, brightest at the wall (+z)
+     const grp = new THREE.Group(); grp.position.set(x, 0, z); g.add(grp);
+     const flat = (pw, pd, mat, y, pz) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), mat); m.rotation.x = -Math.PI / 2; m.position.set(0, y, pz); m.userData.dynamic = true; grp.add(m); return m; };
+diff --git a/src/areas/motel/painting.js b/src/areas/motel/painting.js
+new file mode 100644
+index 0000000..16ae10a
+--- /dev/null
++++ b/src/areas/motel/painting.js
+@@ -0,0 +1,34 @@
++// The motel painting on the false wall of 13: a road out to low hills at dusk. Laid out softly first, then covered in short
++// brush strokes that take their colour from the layout, large ones first. The same painting in every game.
++export function paintRoad(w = 768, h = 576) {
++  const c = document.createElement('canvas'); c.width = w; c.height = h; const q = c.getContext('2d', { willReadFrequently: true });
++  let seed = 5; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
++  const lerp = (a, b, k) => a + (b - a) * k, wave = (n) => { const p = Array.from({ length: n }, () => rnd()); return (x) => { const f = ((x % 1) + 1) % 1 * n, i = Math.floor(f), k = f - i, s = k * k * (3 - 2 * k); return lerp(p[i % n], p[(i + 1) % n], s); }; };
++  const down = (stops, y0, y1) => { const g = q.createLinearGradient(0, y0, 0, y1); stops.forEach((s, i) => g.addColorStop(i / (stops.length - 1), s)); return g; };
++  const HZ = h * 0.62;
++  q.fillStyle = down(['#4f6478', '#7f8c93', '#c3a78c', '#e3b27c', '#eec48e'], 0, HZ); q.fillRect(0, 0, w, h);
++  { const g = q.createRadialGradient(w * 0.66, HZ, 0, w * 0.66, HZ, w * 0.5); g.addColorStop(0, 'rgba(255,224,170,.75)'); g.addColorStop(1, 'rgba(255,224,170,0)'); q.fillStyle = g; q.fillRect(0, 0, w, HZ); }
++  for (let i = 0; i < 46; i++) { const y = h * (0.08 + rnd() * 0.42), x = rnd() * w, r = 50 + rnd() * 130; for (const [d, col] of [[6, 'rgba(92,92,104,.13)'], [0, 'rgba(250,206,160,.13)']]) { q.fillStyle = col; q.beginPath(); q.ellipse(x, y + d, r, 5 + r * 0.07, -0.04, 0, 7); q.fill(); } } // long flat clouds, lit from below
++  const range = (base, amp, top, foot, light, n) => { // one line of hills; the side towards the sun is warmer
++    const a = wave(n), b = wave(n * 3), d = wave(n * 9), y = (x) => base - amp * (a(x / w) * 0.68 + b(x / w) * 0.24 + d(x / w) * 0.08);
++    q.fillStyle = down([top, foot], base - amp, base + 12); q.beginPath(); q.moveTo(0, h); for (let x = 0; x <= w; x += 3) q.lineTo(x, y(x)); q.lineTo(w, h); q.fill();
++    q.strokeStyle = light; for (let x = 0; x < w; x += 5) if (y(x + 9) > y(x)) { q.lineWidth = 3 + rnd() * 4; q.beginPath(); q.moveTo(x, y(x) + 3); q.lineTo(x + 5 + rnd() * 16, y(x) + 8 + rnd() * amp * 0.45); q.stroke(); }
++  };
++  range(HZ + 2, h * 0.17, '#8d8a95', '#b9a595', 'rgba(222,180,146,.22)', 5); range(HZ + 6, h * 0.12, '#6d6068', '#94786a', 'rgba(216,150,106,.3)', 7); range(HZ + 10, h * 0.06, '#5a4844', '#7a5c48', 'rgba(206,138,88,.34)', 9);
++  q.fillStyle = down(['#b98d5e', '#9a7446', '#5f4a30'], HZ + 4, h); q.fillRect(0, HZ + 4, w, h);
++  const vx = w * 0.56, road = (l, r, col) => { q.fillStyle = col; q.beginPath(); q.moveTo(vx - 2, HZ + 5); q.lineTo(vx + 2, HZ + 5); q.lineTo(r, h); q.lineTo(l, h); q.fill(); };
++  road(w * 0.16, w * 0.79, '#94714a'); road(w * 0.22, w * 0.72, down(['#a08a78', '#5d5552', '#46413f'], HZ, h));
++  const scrub = []; for (let i = 0; i < 240; i++) { const k = rnd() ** 1.5, y = lerp(HZ + 7, h + 10, k), x = rnd() * w; if (x > lerp(vx, w * 0.14, k) - 6 && x < lerp(vx, w * 0.81, k) + 6) continue; scrub.push([x, y, 2 + 24 * k]); }
++  for (const [x, y, r] of scrub.sort((a, b) => a[1] - b[1])) for (const [dx, dy, s, col] of [[r * 0.5, r * 0.3, 1.1, 'rgba(58,40,30,.5)'], [0, 0, 1, '#5a5a3c'], [r * 0.2, -r * 0.18, 0.55, '#98864f']]) { q.fillStyle = col; q.beginPath(); q.ellipse(x + dx, y + dy, r * s, r * s * 0.5, 0, 0, 7); q.fill(); }
++  const px = q.getImageData(0, 0, w, h).data; q.lineCap = 'round';
++  for (const [n, len, wide, wob] of [[2600, 34, 11, 16], [5200, 17, 5, 22], [5200, 8, 2.2, 26]]) for (let i = 0; i < n; i++) {
++    const x = rnd() * w, y = rnd() * h, o = (Math.floor(y) * w + Math.floor(x)) * 4, v = (rnd() - 0.5) * wob, land = y > HZ, kr = (y - HZ - 5) / (h - HZ - 5), way = land && x > lerp(vx, w * 0.13, kr) && x < lerp(vx, w * 0.82, kr), a = way ? Math.atan2(y - HZ + 4, x - vx) : land ? (rnd() - 0.5) * 0.7 : -0.05 + (rnd() - 0.5) * 0.35, l = len * (0.5 + rnd() * 0.8) * (land && y < HZ + 40 ? 0.5 : 1);
++    if (len > 20 && y > HZ - h * 0.18 && y < HZ + 30) continue; // no broad brush across the hills
++    q.strokeStyle = `rgba(${px[o] + v | 0},${px[o + 1] + v | 0},${px[o + 2] + v * 0.8 | 0},.8)`; q.lineWidth = wide * (0.6 + rnd() * 0.7); q.beginPath(); q.moveTo(x - Math.cos(a) * l / 2, y - Math.sin(a) * l / 2); q.lineTo(x + Math.cos(a) * l / 2, y + Math.sin(a) * l / 2); q.stroke();
++  }
++  // the thin things go on last, over the paint
++  q.fillStyle = '#d8b476'; for (let k = 0.04; k < 1; k = k * 1.55 + 0.02) { const y = lerp(HZ + 5, h, k), y2 = lerp(HZ + 5, h, Math.min(1, k * 1.22)), x = lerp(vx, w * 0.47, k), x2 = lerp(vx, w * 0.47, Math.min(1, k * 1.22)); q.beginPath(); q.moveTo(x - 5 * k, y); q.lineTo(x + 5 * k, y); q.lineTo(x2 + 6 * k, y2); q.lineTo(x2 - 6 * k, y2); q.fill(); }
++  q.strokeStyle = '#3f3330'; for (let k = 0.03; k < 1; k = k * 1.7 + 0.02) { const x = lerp(vx, w * 0.93, k), y = lerp(HZ + 5, h, k), t = h * 0.62 * k + 6; q.lineWidth = 0.8 + 6 * k; q.beginPath(); q.moveTo(x, y); q.lineTo(x + 2 * k, y - t); q.moveTo(x - t * 0.13, y - t * 0.9); q.lineTo(x + t * 0.13, y - t * 0.91); q.stroke(); } // telegraph poles
++  { const g = q.createRadialGradient(w / 2, h / 2, h * 0.4, w / 2, h / 2, w * 0.66); g.addColorStop(0, 'rgba(60,40,16,0)'); g.addColorStop(1, 'rgba(60,40,16,.34)'); q.fillStyle = g; q.fillRect(0, 0, w, h); } // forty years of varnish
++  return c;
++}
