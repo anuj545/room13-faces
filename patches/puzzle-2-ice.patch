@@ -1,0 +1,707 @@
+diff --git a/scripts/e2e-berry.mjs b/scripts/e2e-berry.mjs
+index c6ce5f1..f79f791 100644
+--- a/scripts/e2e-berry.mjs
++++ b/scripts/e2e-berry.mjs
+@@ -153,8 +153,8 @@ try {
+   await act(B, null, { type: 'show', npc: 'dolores', clue: 'register' }).catch(() => {});
+   await act(B, null, { type: 'show', npc: 'dolores', clue: 'tape' }).catch(() => {});
+   await act(B, null, { type: 'endTalk' });
+-  await act(B, at('thaw'), { type: 'hold', id: 'thaw' }); const thawed = ev(B, 'thawed'); await advance(B, 21); await thawed;
+-  await act(A, at('key11'), { type: 'take', id: 'key11' }); await act(B, null, { type: 'release' });
++  await act(B, at('thaw'), { type: 'feed' }); const thawed = ev(B, 'thawed'); await advance(B, 21); await thawed;
++  await act(A, at('key11'), { type: 'take', id: 'key11' }); await act(B, at('thaw'), { type: 'feed' });
+   await act(A, at('housekeeping'), { type: 'read', id: 'housekeeping' }); await A.page.keyboard.press('Escape');
+   await act(B, at('dolores'), { type: 'talk', npc: 'dolores' }); await act(B, null, { type: 'show', npc: 'dolores', clue: 'log' }); await act(B, null, { type: 'endTalk' });
+   await act(A, [D.room11.x, D.room11.z + 0.8], { type: 'useDoor', id: 'room11' });
+diff --git a/scripts/e2e-night-polish.mjs b/scripts/e2e-night-polish.mjs
+index f0b96a4..b0b5437 100644
+--- a/scripts/e2e-night-polish.mjs
++++ b/scripts/e2e-night-polish.mjs
+@@ -135,16 +135,16 @@ try {
+   await step('ice', async () => {
+     const HALL = [-10, 3.2], why = async () => { try { await act(A, at('key11'), { type: 'take', id: 'key11' }); return 'taken'; } catch (e) { return e.message; } };
+     const dark = async (file) => { await place(A, ...HALL, WEST, 0.1); await frames(A, 90); await shot(A, file); };
+-    ok(/frozen solid\. Somebody has to hold the ice-room breaker/.test(await why()), 'frozen key says where the breaker is');
++    ok(/frozen solid\. Nothing in this room has any power/.test(await why()), 'frozen key says the room has no power');
+     await dark('03b-corridor-lit.png');
+-    await act(B, at('thaw'), { type: 'hold', id: 'thaw' });
+-    ok(/still frozen\. Keep that breaker held/.test(await why()), 'half-thawed key says to keep holding');
++    await act(B, at('thaw'), { type: 'feed' });
++    ok(/still frozen, but it has started to drip/.test(await why()), 'half-thawed key says it is dripping');
+     await dark('03c-corridor-dark.png');
+-    await act(B, null, { type: 'release' }); await dark('03d-corridor-back.png');
++    await act(B, at('thaw'), { type: 'feed' }); await dark('03d-corridor-back.png');
+   });
+-  await act(B, at('thaw'), { type: 'hold', id: 'thaw' }); const thawed = ev(B, 'thawed'); await advance(B, 21); await thawed;
+-  await B.page.waitForFunction(() => /Take key 11 now, while the breaker is held/.test(document.querySelector('#toast').textContent), null, { timeout: 4000 }).then(() => ok(true, 'thaw toast says to take the key now'), () => ok(false, 'thaw toast says to take the key now'));
+-  await act(A, at('key11'), { type: 'take', id: 'key11' }); await act(B, null, { type: 'release' });
++  await act(B, at('thaw'), { type: 'feed' }); const thawed = ev(B, 'thawed'); await advance(B, 21); await thawed;
++  await B.page.waitForFunction(() => /The ice has let go of key 11/.test(document.querySelector('#toast').textContent), null, { timeout: 4000 }).then(() => ok(true, 'thaw toast says the ice has let go'), () => ok(false, 'thaw toast says the ice has let go'));
++  await act(A, at('key11'), { type: 'take', id: 'key11' }); await act(B, at('thaw'), { type: 'feed' });
+   await act(A, [D.room11.x, D.room11.z + 0.8], { type: 'useDoor', id: 'room11' });
+ 
+   // ---- 4. spoiler prompts: no count before 13 is open, no catches before "short", "Pace out the room" ----
+diff --git a/scripts/e2e-night.mjs b/scripts/e2e-night.mjs
+index b1e0b36..4ecf2df 100644
+--- a/scripts/e2e-night.mjs
++++ b/scripts/e2e-night.mjs
+@@ -184,10 +184,10 @@ try {
+     if (!REAL) {
+       const ff = (as, action, pos) => ({ as, action, pos: pos ? { x: pos[0], z: pos[1] } : undefined });
+       const thawed = nightEv(A, 'thawed');
+-      await A.page.evaluate((p) => window.__nightDebug(p), [ff('Bob', { type: 'hold', id: 'thaw' }, at('thaw'))]);
++      await A.page.evaluate((p) => window.__nightDebug(p), [ff('Bob', { type: 'feed' }, at('thaw'))]);
+       await thawed; // 20 s of real rules time
+       const ffPlay = [
+-        ff('Bob', { type: 'release' }), ff('Alice', { type: 'take', id: 'key11' }, at('key11')),
++        ff('Alice', { type: 'take', id: 'key11' }, at('key11')), ff('Bob', { type: 'feed' }, at('thaw')),
+         ff('Alice', { type: 'show', npc: 'dolores', clue: 'log' }, at('dolores')),
+         ff('Alice', { type: 'useDoor', id: 'room11' }, at('key11')), ff('Alice', { type: 'useDoor', id: 'room13' }, at('key11')),
+         ff('Alice', { type: 'count', room: 'room11', n: 14 }, [4 - 18, 7.4 - 9]),
+@@ -197,9 +197,9 @@ try {
+     } else {
+       // real server: every step from a real seat at a real position (server ignores payload positions)
+       const thawed = nightEv(A, 'thawed');
+-      await ffAct(B, at('thaw'), { type: 'hold', id: 'thaw' }); await advance(B, 21); await thawed;
+-      await ffAct(A, at('key11'), { type: 'take', id: 'key11' }); // while B still holds: a released switch refreezes at once
+-      await ffAct(B, at('thaw'), { type: 'release' });
++      await ffAct(B, at('thaw'), { type: 'feed' }); await advance(B, 21); await thawed;
++      await ffAct(A, at('key11'), { type: 'take', id: 'key11' });
++      await ffAct(B, at('thaw'), { type: 'feed' }); // the log needs the corridor lights
+       await ffAct(A, at('dolores'), { type: 'show', npc: 'dolores', clue: 'log' });
+       await ffAct(A, [D.room11.x, D.room11.z + 0.8], { type: 'useDoor', id: 'room11' });
+       await ffAct(A, [D.room13.x, D.room13.z + 0.8], { type: 'useDoor', id: 'room13' });
+diff --git a/server/night-audit/README.md b/server/night-audit/README.md
+index a639bf7..8f8bf00 100644
+--- a/server/night-audit/README.md
++++ b/server/night-audit/README.md
+@@ -47,8 +47,9 @@ Client → server: `{ t: 'night_action', rid?: int, action: { type, ...fields }
+ 
+ | type | fields |
+ |---|---|
+-| hold | id: lid, thaw, catchLeft, catchRight, grate, crankA, crankB |
++| hold | id: lid, catchLeft, catchRight, grate, crankA, crankB |
+ | release, playTape, endTalk, burnLedger | none |
++| feed | none. Flips the change-over by the breaker between corridor lights and ice room; it stays where it is left |
+ | switch | n: integer 1-4 |
+ | talk | npc: dolores, voss |
+ | read | id: register, keyrack, housekeeping, wall |
+diff --git a/server/night-audit/adapter.mjs b/server/night-audit/adapter.mjs
+index f6cb9c1..fb26430 100644
+--- a/server/night-audit/adapter.mjs
++++ b/server/night-audit/adapter.mjs
+@@ -20,8 +20,9 @@ const DOOR_IDS = ['front', 'office-corridor', 'room10', 'room11', 'room12', 'roo
+ const CLUES = ['tape', 'register', 'keyrack', 'log', 'wall', 'voss', 'short', 'empty13'];
+ // type -> { field: validator }. Exactly these fields, nothing else.
+ export const ACTIONS = {
+-  hold: { id: oneOf('lid', 'thaw', 'catchLeft', 'catchRight', 'grate', 'crankA', 'crankB') },
++  hold: { id: oneOf('lid', 'catchLeft', 'catchRight', 'grate', 'crankA', 'crankB') },
+   release: {},
++  feed: {},
+   switch: { n: int(1, 4) },
+   playTape: {},
+   talk: { npc: oneOf('dolores', 'voss') },
+diff --git a/server/night-audit/adapter.test.mjs b/server/night-audit/adapter.test.mjs
+index bde92cf..1d88472 100644
+--- a/server/night-audit/adapter.test.mjs
++++ b/server/night-audit/adapter.test.mjs
+@@ -14,7 +14,7 @@ test('allowlist: unknown types, prototype keys, extra fields and wrong types are
+     assert.equal(validateAction(bad).ok, false, JSON.stringify(bad));
+   assert.deepEqual(validateAction({ type: 'switch', n: 3 }), { ok: true, action: { type: 'switch', n: 3 } });
+   assert.deepEqual(validateAction({ type: 'safe', code: '574' }).action, { type: 'safe', code: '574' });
+-  assert.equal(Object.keys(ACTIONS).length, 14);
++  assert.equal(Object.keys(ACTIONS).length, 15);
+ });
+ test('a malformed action never reaches the rules and never throws', () => {
+   const na = createNightAudit(['p1', 'p2'], { now: 0, seed: 3 });
+@@ -53,7 +53,7 @@ test('second hold with full hands is refused (ROOM13-PATCH)', () => {
+   const na = createNightAudit(['p1', 'p2'], { now: 0, seed: 3 });
+   na.s.power = true;
+   assert.ok(naAct(na, 'p1', { type: 'hold', id: 'lid' }, { now: 1, pos: at('lid') }).ok);
+-  assert.equal(naAct(na, 'p1', { type: 'hold', id: 'thaw' }, { now: 1, pos: at('thaw') }).why, 'hands full');
++  assert.equal(naAct(na, 'p1', { type: 'hold', id: 'crankA' }, { now: 1, pos: at('crankA') }).why, 'hands full');
+ });
+ test('public snapshot hides the code and books; host state mirrors rule state', () => {
+   const na = createNightAudit(['p1', 'p2'], { now: 100, seed: 3 });
+diff --git a/server/night-audit/rules.js b/server/night-audit/rules.js
+index 9ebcb82..5923afb 100644
+--- a/server/night-audit/rules.js
++++ b/server/night-audit/rules.js
+@@ -26,7 +26,7 @@ const within = (p, [x1, z1, x2, z2]) => { const x = 4 - SHIFT_X - p.x, z = 7.4 -
+ // the chart inside the lid, which only the person holding it open can read. Smallest load first.
+ const LOADS = ['sign', 'office', 'corridor', 'ice room'], AMPS = [5, 10, 15, 20, 30, 40];
+ const SQUARES = { room11: 14, decoy13: 6 };
+-export const TUNE = { tapeSeconds: 14, thawSeconds: 20, refreeze: 0.5, catchWindow: 2, crankSeconds: 6, ownerDelay: 25 };
++export const TUNE = { tapeSeconds: 14, thawSeconds: 20, catchWindow: 2, crankSeconds: 6, ownerDelay: 25 };
+ 
+ function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+ 
+@@ -38,7 +38,7 @@ export function createGame(players, { now = 0, seed = Math.floor(Math.random() *
+   const shuffle = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+   const breaker = shuffle(LOADS), draws = shuffle(AMPS), chart = LOADS.map((load, i) => ({ load, amps: draws[i] })), amps = (load) => chart.find((c) => c.load === load).amps;
+   const order = [1, 2, 3, 4].sort((a, b) => amps(breaker[a - 1]) - amps(breaker[b - 1]));
+-  return { breaker, players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, counts: {}, catches: {}, crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
++  return { breaker, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, counts: {}, catches: {}, crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
+     doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books, chart, order } };
+ }
+ 
+@@ -55,15 +55,14 @@ export function act(s, me, a, { now, pos = {} }) {
+   const done = () => ({ ok: true, events });
+ 
+   switch (a.type) {
+-    // Hold a thing with both hands: lid, thaw, catchLeft, catchRight, grate, crankA, crankB. One each. The client pins the player until release.
++    // Hold a thing with both hands: lid, catchLeft, catchRight, grate, crankA, crankB. One each. The client pins the player until release.
+     case 'hold': {
+-      if (!['lid', 'thaw', 'catchLeft', 'catchRight', 'grate', 'crankA', 'crankB'].includes(a.id)) return no('cannot hold that');
++      if (!['lid', 'catchLeft', 'catchRight', 'grate', 'crankA', 'crankB'].includes(a.id)) return no('cannot hold that');
+       if (s.holds[me] && s.holds[me] !== a.id) return no('hands full'); // ROOM13-PATCH: a second hold silently dropped the first (grate stayed open, lid kept its sequence)
+       if (!near(a.id)) return no('too far'); if (other(s, a.id, me)) return no('someone has it');
+-      if (a.id === 'thaw' && !s.power) return no('no power'); if (a.id === 'grate' && !s.ownerHere) return no('rusted shut');
++      if (a.id === 'grate' && !s.ownerHere) return no('rusted shut');
+       s.holds[me] = a.id; ev('hold', { id: a.id, by: me });
+       if (a.id === 'lid' && !s.power) ev('document', { id: 'chart', to: me, pages: s.secret.chart });
+-      if (a.id === 'thaw') ev('corridorDark', { dark: true });
+       if (a.id === 'grate') { s.doors.grate = true; ev('door', { id: 'grate', open: true }); }
+       if (a.id.startsWith('catch')) {
+         if (!has(s, 'short')) { ev('line', { text: 'Something gives, then springs back.' }); return done(); }
+@@ -75,7 +74,7 @@ export function act(s, me, a, { now, pos = {} }) {
+       }
+       return done();
+     }
+-    case 'release': { const id = s.holds[me]; if (!id) return no('holding nothing'); delete s.holds[me]; ev('release', { id, by: me }); if (id === 'thaw') ev('corridorDark', { dark: false }); if (id === 'lid' && !s.power) { s.seq = []; } if (id === 'grate' && !holder(s, 'grate').length) { s.doors.grate = false; ev('door', { id: 'grate', open: false }); } return done(); }
++    case 'release': { const id = s.holds[me]; if (!id) return no('holding nothing'); delete s.holds[me]; ev('release', { id, by: me }); if (id === 'lid' && !s.power) { s.seq = []; } if (id === 'grate' && !holder(s, 'grate').length) { s.doors.grate = false; ev('door', { id: 'grate', open: false }); } return done(); }
+ 
+     // Step 1: one holds the lid, reads the chart inside it, another throws the switches from smallest load to largest.
+     case 'switch': {
+@@ -90,7 +89,7 @@ export function act(s, me, a, { now, pos = {} }) {
+     case 'read': {
+       const need = { register: 'register', keyrack: 'keyrack', housekeeping: 'housekeeping', wall: 'wall' }[a.id]; if (!need) return no('nothing to read'); if (!near(need)) return no('too far');
+       if (a.id === 'register' && !Object.entries(s.talking).some(([q, n]) => n === 'dolores' && q !== me)) { ev('line', { npc: 'dolores', text: 'dolores_guards_register' }); return no('Dolores is watching the book'); }
+-      if (a.id === 'wall' && !s.doors.wardrobe) return no('cannot see it');
++      if (a.id === 'wall' && !s.doors.wardrobe) return no('cannot see it'); if (a.id === 'housekeeping' && s.feed === 'ice') return no('too dark to read');
+       clue(a.id === 'housekeeping' ? 'log' : a.id); ev('document', { id: a.id, to: me, pages: a.id === 'register' && has(s, 'voss') ? s.secret.books.map(({ day, written }) => ({ day, written })) : a.id === 'wall' ? s.secret.books.map(({ day, banked }) => ({ day, banked })) : undefined }); return done();
+     }
+     // Show a clue to a character. This, not chat, is what moves the story, so the model can never give a door away.
+@@ -102,8 +101,10 @@ export function act(s, me, a, { now, pos = {} }) {
+       }
+       return done();
+     }
+-    // Step 3: the key is in the ice. Thawing takes the corridor's power for as long as somebody holds the switch.
+-    case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(holder(s, 'thaw').length ? 'still frozen. Keep that breaker held' : 'frozen solid. Somebody has to hold the ice-room breaker in the office'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
++    // Step 3: the key is in the ice. One feed for two places: the change-over by the breaker sends it to the corridor lights or to the
++    // ice room, and stays where it is left. The dark shows what the lights hide: somebody has a lamp on behind Room 13.
++    case 'feed': { if (!s.power) return no('no power'); if (!near('thaw')) return no('too far'); s.feed = s.feed === 'ice' ? 'corridor' : 'ice'; ev('feed', { to: s.feed, by: me }); ev('corridorDark', { dark: s.feed === 'ice' }); return done(); }
++    case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(s.feed === 'ice' ? 'still frozen, but it has started to drip' : 'frozen solid. Nothing in this room has any power'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
+     case 'useDoor': {
+       const d = a.id; if (d === 'room10' || d === 'room12' || d === 'fire-exit' || d === 'hatchIce' || d === 'hatch12') return no('locked'); if (!(d in s.doors)) return no('no such door'); if (s.doors[d] && d !== 'grate') return no('open');
+       if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); return done(); }
+@@ -138,7 +139,7 @@ export function act(s, me, a, { now, pos = {} }) {
+ export function tick(s, now) {
+   const events = [], ev = (type, d = {}) => events.push({ type, ...d }), dt = Math.max(0, now - s.last); s.last = now; if (s.over) return { ok: true, events };
+   if (s.tapeAt !== null && now - s.tapeAt >= TUNE.tapeSeconds) { s.tapeAt = null; if (!s.clues.tape) { s.clues.tape = { by: null, at: now }; s.lastProgress = now; ev('clue', { id: 'tape' }); } } // heard when it ends, not when it starts
+-  if (!s.items.key11) { const before = s.thaw; s.thaw = Math.min(1, Math.max(0, s.thaw + (holder(s, 'thaw').length ? dt / TUNE.thawSeconds : -dt * TUNE.refreeze / TUNE.thawSeconds))); if (before < 1 && s.thaw >= 1) ev('thawed'); }
++  if (!s.items.key11 && s.feed === 'ice') { const before = s.thaw; s.thaw = Math.min(1, s.thaw + dt / TUNE.thawSeconds); if (before < 1 && s.thaw >= 1) ev('thawed'); }
+   if (s.ownerAt !== null && !s.ownerHere && now >= s.ownerAt) { s.ownerHere = true; s.lastProgress = now; ev('ownerArrives'); }
+   if (!s.doors.gate && s.ownerHere) { const a = holder(s, 'crankA')[0], b = holder(s, 'crankB')[0]; s.crank = a && b && a !== b ? s.crank + dt : Math.max(0, s.crank - dt * 2); if (s.crank >= TUNE.crankSeconds) { s.doors.gate = true; s.lastProgress = now; ev('door', { id: 'gate', open: true }); } }
+   if (now - s.t0 >= MINUTES * 60) { s.over = { won: false, ending: 'owner', found: Object.keys(s.clues), seconds: MINUTES * 60 }; ev('end', s.over); }
+diff --git a/server/night-audit/rules.test.mjs b/server/night-audit/rules.test.mjs
+index b373fff..05230f6 100644
+--- a/server/night-audit/rules.test.mjs
++++ b/server/night-audit/rules.test.mjs
+@@ -15,7 +15,7 @@ const solve = (chart, tape) => [1, 2, 3, 4].sort((a, b) => chart.find((c) => c.l
+ const steps = {
+   power(w, a = 'p1', b = 'p2') { w.go(a, 'lid'); const chart = w.ok(a, { type: 'hold', id: 'lid' }).events.find((e) => e.type === 'document').pages; w.go(b, 'switches'); for (const n of solve(chart, publicState(w.s).breaker)) w.ok(b, { type: 'switch', n }); w.ok(a, { type: 'release' }); },
+   dolores(w, a = 'p1', b = 'p2') { w.go(a, 'tape'); w.ok(a, { type: 'playTape' }); w.wait(TUNE.tapeSeconds + 1); w.go(a, 'dolores'); w.ok(a, { type: 'talk', npc: 'dolores' }); w.go(b, 'register'); w.ok(b, { type: 'read', id: 'register' }); w.ok(a, { type: 'show', npc: 'dolores', clue: 'tape' }); assert.equal(w.s.doors['office-corridor'], false); w.ok(a, { type: 'show', npc: 'dolores', clue: 'register' }); w.ok(a, { type: 'endTalk' }); },
+-  ice(w, a = 'p1', b = 'p2') { w.go(a, 'thaw'); w.ok(a, { type: 'hold', id: 'thaw' }); w.go(b, 'key11'); w.wait(TUNE.thawSeconds + 1); w.ok(b, { type: 'take', id: 'key11' }); w.ok(a, { type: 'release' }); },
++  ice(w, a = 'p1', b = 'p2') { w.go(a, 'thaw'); w.ok(a, { type: 'feed' }); w.go(b, 'key11'); w.wait(TUNE.thawSeconds + 1); w.ok(b, { type: 'take', id: 'key11' }); w.ok(a, { type: 'feed' }); },
+   key13(w, a = 'p1', b = 'p2') { w.go(b, 'housekeeping'); w.ok(b, { type: 'read', id: 'housekeeping' }); w.go(a, 'dolores'); w.ok(a, { type: 'show', npc: 'dolores', clue: 'log' }); w.ok(b, { type: 'useDoor', id: 'room11' }); w.ok(a, { type: 'useDoor', id: 'room13' }); },
+   count(w, a = 'p1', b = 'p2') { w.go(a, room.room11); w.go(b, room.decoy13); w.ok(a, { type: 'count', room: 'room11', n: 14 }); w.ok(b, { type: 'count', room: 'decoy13', n: 6 }); },
+   reveal(w, a = 'p1', b = 'p2') { w.go(a, 'catchLeft'); w.go(b, 'catchRight'); w.ok(a, { type: 'hold', id: 'catchLeft' }); w.now += 0.5; w.ok(b, { type: 'hold', id: 'catchRight' }); w.ok(a, { type: 'release' }); w.ok(b, { type: 'release' }); },
+@@ -37,7 +37,7 @@ test('a wrong count says which way to pace, and one player cannot do both rooms'
+ test('one player cannot pass any two-person step', () => {
+   let w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); assert.ok(!w.do('p1', { type: 'switch', n: 3 }).ok);
+   w = upTo(table(2), 'power'); w.go('p1', 'dolores'); w.do('p1', { type: 'talk', npc: 'dolores' }); w.go('p1', 'register'); assert.ok(!w.do('p1', { type: 'read', id: 'register' }).ok);
+-  w = upTo(table(2), 'dolores'); w.go('p1', 'thaw'); w.ok('p1', { type: 'hold', id: 'thaw' }); w.wait(30); w.ok('p1', { type: 'release' }); w.wait(12); w.go('p1', 'key11'); assert.match(w.do('p1', { type: 'take', id: 'key11' }).why, /^frozen solid/);
++  w = upTo(table(2), 'dolores'); w.go('p1', 'key11'); w.wait(60); assert.match(w.do('p1', { type: 'take', id: 'key11' }).why, /^frozen solid/);
+   w = upTo(table(2), 'key13'); w.go('p1', room.room11); w.do('p1', { type: 'count', room: 'room11', n: 14 }); w.go('p1', room.decoy13); w.do('p1', { type: 'count', room: 'decoy13', n: 6 }); assert.ok(!w.s.clues.short);
+   w = upTo(table(2), 'count'); w.go('p1', 'catchLeft'); w.do('p1', { type: 'hold', id: 'catchLeft' }); w.do('p1', { type: 'release' }); w.go('p1', 'catchRight'); w.do('p1', { type: 'hold', id: 'catchRight' }); assert.ok(!w.s.doors.wardrobe);
+   w = upTo(table(2), 'safe'); w.wait(30); w.go('p1', 'crankA'); w.ok('p1', { type: 'hold', id: 'crankA' }); w.wait(20); assert.ok(!w.s.doors.gate);
+@@ -54,6 +54,14 @@ test('the breaker differs between games, and neither half gives it away', () =>
+   const orders = new Set(); for (let i = 1; i <= 60; i++) { const s = createGame(['p1', 'p2'], { seed: i * 7919 }); orders.add(s.secret.order.join('')); assert.equal(new Set(s.secret.chart.map((c) => c.amps)).size, 4); const pub = JSON.stringify(publicState(s)); assert.ok(!/amps|order|chart/.test(pub)); }
+   assert.ok(orders.size > 12); const w = table(2); w.go('p1', 'lid'); const docs = w.ok('p1', { type: 'hold', id: 'lid' }).events.filter((e) => e.type === 'document'); assert.deepEqual(docs.map((d) => [d.id, d.to]), [['chart', 'p1']]);
+ });
++test('one feed: it stays where it is left, the ice never refreezes, and the log needs the corridor lights', () => {
++  let w = table(2); w.go('p1', 'thaw'); assert.equal(w.do('p1', { type: 'feed' }).why, 'no power');
++  w = upTo(table(2), 'dolores'); assert.equal(w.s.feed, 'corridor'); w.go('p1', 'key11'); assert.equal(w.do('p1', { type: 'feed' }).why, 'too far');
++  w.go('p1', 'thaw'); w.ok('p1', { type: 'feed' }); assert.equal(w.s.feed, 'ice'); w.wait(8); const half = w.s.thaw; assert.ok(half > 0.3 && half < 1);
++  w.go('p2', 'housekeeping'); assert.equal(w.do('p2', { type: 'read', id: 'housekeeping' }).why, 'too dark to read');
++  w.ok('p1', { type: 'feed' }); w.wait(60); assert.equal(w.s.thaw, half); w.go('p2', 'housekeeping'); w.ok('p2', { type: 'read', id: 'housekeeping' });
++  w.go('p1', 'thaw'); w.ok('p1', { type: 'feed' }); w.go('p1', 'key11'); w.wait(TUNE.thawSeconds); w.ok('p1', { type: 'take', id: 'key11' });
++});
+ test('a wrong switch trips and resets', () => { const w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); w.go('p2', 'switches'); const [first, , , last] = w.s.secret.order; w.do('p2', { type: 'switch', n: first }); w.do('p2', { type: 'switch', n: last }); assert.ok(w.had('trip')); for (const n of w.s.secret.order) w.do('p2', { type: 'switch', n }); assert.ok(w.s.power); });
+ test('a player leaving with the key passes it on, and the rest can finish', () => { const w = upTo(table(3), 'ice'); assert.equal(w.s.items.key11, 'p2'); leave(w.s, 'p2'); assert.ok(['p1', 'p3'].includes(w.s.items.key11)); for (const k of ['key13', 'count', 'reveal', 'safe', 'out']) steps[k](w, 'p1', 'p3'); steps.car(w, 'nobody'); assert.ok(w.s.over.won); });
+ test('the vote has to be unanimous, and the endings differ', () => { const w = upTo(table(2), 'out'); w.go('p1', 'car'); w.go('p2', 'car'); w.do('p1', { type: 'vote', seat: 'voss' }); w.do('p2', { type: 'vote', seat: 'dolores' }); assert.equal(w.s.over, null); w.do('p1', { type: 'vote', seat: 'dolores' }); assert.equal(w.s.over.ending, 'dolores_held'); });
+diff --git a/server/night-audit/story.js b/server/night-audit/story.js
+index 37a21d4..40c1939 100644
+--- a/server/night-audit/story.js
++++ b/server/night-audit/story.js
+@@ -36,7 +36,7 @@ export const cards = {
+   auditor: 'You check other people\'s sums for a living. The numbers you trust are the ones two people wrote down. When they differ, the gap is the story.',
+   regular: 'Forty nights here. The power goes in every storm, and it always comes back the same way: little things first, the greedy ones last. Dolores\'s daughter June just got into nursing school. Be gentle about it.',
+   witness: 'At check-in you heard the owner on the phone: "Thirteen. Three weeks. Put them in the one with the short room." You never heard "checked out".',
+-  handyman: 'You have fixed worse than this. Whoever wired this place painted the load chart inside the breaker lid, where nobody at the switches can read it. The ice machine only thaws while somebody holds its switch, and it takes the corridor lights with it.',
++  handyman: 'You have fixed worse than this. Whoever wired this place painted the load chart inside the breaker lid, where nobody at the switches can read it. The corridor lights and the ice room share one feed, and the change-over for it is on the wall beside the breaker.',
+ };
+ 
+ export const endings = {
+@@ -53,7 +53,7 @@ export const endings = {
+ export const nudges = {
+   'Get the lights back': ['room', 'The breaker lid ticks against its spring.', 'The lid springs shut, so one of you holds it and reads out the chart inside. Smallest load first.'],
+   'Prove to Dolores that Voss never left': ['dolores', 'Stop looking at my register.', 'The tape, the register, the key rack. Show Dolores two of them.'],
+-  'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'Somebody holds the ice switch at the breaker. Somebody else waits by the machine.'],
++  'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'The change-over beside the breaker feeds the corridor or the ice room, never both. Send it to the ice and wait.'],
+   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
+   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
+   'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the carpet squares from the door to the far wall.'],
+diff --git a/server/night-audit/ws-story.test.mjs b/server/night-audit/ws-story.test.mjs
+index 413feff..2c54750 100644
+--- a/server/night-audit/ws-story.test.mjs
++++ b/server/night-audit/ws-story.test.mjs
+@@ -111,9 +111,9 @@ try {
+   step('evidence: one_is_not_enough and lieDead left_tuesday carry story.js text; corridor buzzes open');
+ 
+   // ice -> key 11
+-  await moveTo(A, at('thaw')); await ok(A, { type: 'hold', id: 'thaw' }); await moveTo(B, at('key11'));
++  await moveTo(A, at('thaw')); await ok(A, { type: 'feed' }); await moveTo(B, at('key11'));
+   await advance(A, TUNE.thawSeconds + 1); await B.wait(nev('thawed'));
+-  await ok(B, { type: 'take', id: 'key11' }); await ok(A, { type: 'release' });
++  await ok(B, { type: 'take', id: 'key11' }); await ok(A, { type: 'feed' });
+ 
+   // housekeeping log: private document, then lieDead pipes_in_the_ice_room
+   await moveTo(B, at('housekeeping')); A.since(); B.since();
+diff --git a/server/night-audit/ws.test.mjs b/server/night-audit/ws.test.mjs
+index 930bdf0..6c172f8 100644
+--- a/server/night-audit/ws.test.mjs
++++ b/server/night-audit/ws.test.mjs
+@@ -148,8 +148,8 @@ try {
+   const rb = client(PORT); await rb.open; rb.send({ t: 'resume', room: 'NITE', token: B.token }); const r3b = await rb.wait((m) => m.t === 'welcome');
+   assert.deepEqual(r3b.nightDocs, []); await B.closed; B.ws = rb.ws; Object.assign(B, { log: rb.log, waiters: rb.waiters, send: rb.send, wait: rb.wait, since: rb.since, mark: rb.mark });
+   assert.equal(r3b.night.talking[B.id], undefined, 'superseded socket ended the talk');
+-  await moveTo(A3, at('thaw')); assert.ok((await act(A3, { type: 'hold', id: 'thaw' })).ok);
+-  await moveTo(B, at('key11')); assert.match((await act(B, { type: 'take', id: 'key11' })).why, /^still frozen/);
++  await moveTo(A3, at('thaw')); assert.ok((await act(A3, { type: 'feed' })).ok);
++  await moveTo(B, at('key11')); assert.match((await act(B, { type: 'take', id: 'key11' })).why, /^still frozen, but/);
+   await advance(A3, TUNE.thawSeconds + 1); await B.wait((m) => m.t === 'night_event' && m.event.type === 'thawed');
+   assert.ok((await act(B, { type: 'take', id: 'key11' })).ok);
+   await moveTo(B, { x: DOOR_SPOTS.room11.x + 3, z: DOOR_SPOTS.room11.z }); assert.equal((await act(B, { type: 'useDoor', id: 'room11' })).why, 'too far');
+diff --git a/src/areas/motel/area.js b/src/areas/motel/area.js
+index b0249b1..7923d6a 100644
+--- a/src/areas/motel/area.js
++++ b/src/areas/motel/area.js
+@@ -36,7 +36,7 @@ export default {
+       areaAt: (x, z) => { const p = toMotel(x, z); return motel.areaAt(p.x, p.z); },
+       update(dt, elapsed, state = {}) {
+         const on = !!state.power; if (on !== power) { power = on; dress.power(on); }
+-        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA') && held.includes('crankB')); dress.setCorridorDark(held.includes('thaw'));
++        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA') && held.includes('crankB')); dress.setCorridorDark(state.feed === 'ice'); dress.setLeak(!state.doors?.wardrobe, !state.doors?.room13);
+         if (state.ownerHere) dress.ownerArrives(); motel.update(dt); dress.update(dt, elapsed, view); dress.batch?.show(motel.areaAt(view.x, view.z)?.id, (id) => motel.doors[id].t > 0.02 || motel.doors[id].open);
+       },
+     };
+diff --git a/src/areas/motel/dress.js b/src/areas/motel/dress.js
+index 4fc3b9c..f331c70 100644
+--- a/src/areas/motel/dress.js
++++ b/src/areas/motel/dress.js
+@@ -95,7 +95,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+     [28.6, 11.7, 0.54, 0.54, 0.8], [28.4, 17.6, 0.54, 0.54, 0.8], // barrels
+     [19.85, 6.65, 0.9, 0.9, 0.9], [17.6, 11.98, 1.36, 0.42, 0.8], // Room 11: armchair, luggage bench
+     [22.05, 6.0, 0.7, 0.65, 1.2], [25.9, 8.02, 0.34, 0.3, 0.8], [26.55, 7.97, 0.42, 0.4, 0.8], // the 13 you are shown: stacked chairs, boxes
+-    [22.95, 11.35, 0.4, 0.4, 0.9], [25.2, 8.75, 0.76, 0.4, 0.9], // the real 13: chair, television stand
++    [23.15, 10.4, 0.4, 0.4, 0.9], [25.2, 8.75, 0.76, 0.4, 0.9], // the real 13: chair, television stand
+     [33.3, 3.55, 0.56, 0.5, 1], [28.45, 10.8, 0.4, 0.4, 0.6], // corridor end, laundry sack
+     [18.05, 14.75, 0.55, 0.55, 0.9], [16.6, 14.7, 0.45, 0.45, 0.9], [13.9, 14.6, 0.6, 0.5, 0.9], [14.85, 14.5, 0.55, 0.5, 0.9], [12.9, 17.25, 0.5, 0.45, 0.6], [13.45, 16.65, 0.55, 0.55, 0.6], [10.6, 17.35, 0.35, 0.4, 0.6], // back lot
+     [29.2, 22, 0.5, 0.5, 1.2], [38.8, 22, 0.5, 0.5, 1.2], // the two crank posts
+@@ -158,16 +158,32 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+     const lit = ownerT < 9 ? 1 : Math.max(0, 1 - (ownerT - 9) * 3); beam.intensity = 420 * lit; for (const d of lamps) d.material.color.setHex(0xfff1d0).multiplyScalar(0.05 + 14 * lit); beam.shadow.needsUpdate = ownerT < 9.4; // lights go out a few seconds after the engine
+   }
+ 
+-  let on = false, since = 0, flash = 0, nextFlash = 5, corridorDark = false;
+-  for (const k of lights) k.corridor = k.mains && k.x > 10 && k.x < 34 && k.z > 3 && k.z < 5.4; // these go out while the ice-room breaker is held
++  let on = false, since = 0, flash = 0, nextFlash = 5, corridorDark = false, leakOn = true, doorShut = true;
++  for (const k of lights) k.corridor = k.mains && k.x > 10 && k.x < 34 && k.z > 3 && k.z < 5.4; // these go out while the change-over feeds the ice room
++  // Somebody is living behind the false wall. Their lamp shows along its foot inside 13, and under 13's door once the corridor is dark; now and then they cross it.
++  const fade = (() => { const c = document.createElement('canvas'); c.width = 8; c.height = 64; const x = c.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 64); gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.7, 'rgba(255,255,255,0.22)'); gr.addColorStop(1, 'rgba(255,255,255,1)'); x.fillStyle = gr; x.fillRect(0, 0, 8, 64); return new THREE.CanvasTexture(c); })();
++  const leak = (x, z, w, deep) => { // light lying on the floor, brightest at the wall (+z)
++    const grp = new THREE.Group(); grp.position.set(x, 0, z); g.add(grp);
++    const flat = (pw, pd, mat, y, pz) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(pw, pd), mat); m.rotation.x = -Math.PI / 2; m.position.set(0, y, pz); m.userData.dynamic = true; grp.add(m); return m; };
++    const soft = flat(w, deep, new THREE.MeshBasicMaterial({ map: fade, color: 0xffb868, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0.5 }), 0.012, -deep / 2);
++    const line = flat(w, 0.022, glow(0xffc888, 1.7), 0.014, -0.011);
++    const feet = [-0.07, 0.07].map(() => flat(0.1, deep, new THREE.MeshBasicMaterial({ color: 0x030202, transparent: true, depthWrite: false, opacity: 0.86 }), 0.017, -deep / 2));
++    return { grp, soft, line, feet, w, x };
++  };
++  const leaks = [leak(25.5, 5.33, 0.94, 0.55), leak(24.75, 8.325, 6.3, 0.4)];
++  function leakStep(t) {
++    leaks[0].grp.visible = leakOn && doorShut && corridorDark; leaks[1].grp.visible = leakOn;
++    const cyc = t % 17, walk = cyc < 5 ? cyc / 5 : cyc < 9 ? -1 : cyc < 14 ? 1 - (cyc - 9) / 5 : -1, at = 22 + walk * 5.5; // across, a pause at the far side, back again
++    for (const l of leaks) l.feet.forEach((f, i) => { const x = at + (i ? 0.1 : -0.1) + Math.sin(t * 5 + i * Math.PI) * 0.05 - l.x; f.position.x = x; f.visible = walk >= 0 && Math.abs(x) < l.w / 2 - 0.05; });
++  }
+   return {
+     rooms,
+     ownerArrives() { if (ownerT < 0) ownerT = 0; }, // cue the 'ownerArrives' sound at the same moment
+     setGate(v) { gateOpen = v; }, setCranking(v) { turning = v ? 1 : 0; }, // wheels turn while both are held
+-    group: g, swap, tv, colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; }, setCorridorDark(v) { corridorDark = v; },
++    group: g, swap, tv, colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; }, setCorridorDark(v) { corridorDark = v; }, setLeak(hidden, shut) { leakOn = hidden; doorShut = shut; }, // hidden: the real 13 is still a secret. shut: the door of the false one
+     // at: where the viewer is, in motel coordinates
+     update(dt, t, at = { x: 0, z: 0 }) {
+-      ownerStep(dt); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of wheels) w.rotation.z += turning * dt * 2.4;
++      ownerStep(dt); leakStep(t); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of wheels) w.rotation.z += turning * dt * 2.4;
+       for (const k of lights) { const lit = !(k.corridor && corridorDark) && (!k.mains || (on && since > k.delay)); let v = lit ? 1 : 0; if (lit && k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.on = v; }
+       const blind = corridorDark && at.x > 10 && at.x < 34 && at.z > 3 && at.z < 5.4; // light has no walls here, so the rooms next door must not fill the dark corridor
+       const near = lights.filter((k) => !(blind && k.mains) && (office || !(k.x < 10 && k.z > 0 && k.z < 8)) && (forecourt || k.z > -0.5) && k.on > 0 && (!k.only || (at.x > k.only[0] && at.z > k.only[1] && at.x < k.only[2] && at.z < k.only[3]))).map((k) => [k, Math.hypot(k.x - at.x, k.z - at.z) / Math.sqrt(k.dist)]).sort((a, b) => a[1] - b[1]).slice(0, POOL).map((e) => e[0]);
+@@ -175,6 +191,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+       for (const k of near) if (!pool.some((p) => p.k === k)) { const p = pool.find((q) => !q.k); if (p) { p.k = k; p.l.color.copy(k.color); p.l.distance = k.dist; p.l.position.set(k.x, k.y, k.z); } }
+       for (const p of pool) if (p.k && near.includes(p.k)) { const want = p.k.i * p.k.on; p.l.intensity = p.k.on < 0.95 ? want : p.l.intensity + (want - p.l.intensity) * Math.min(1, dt * 9); }
+       shades.forEach((s, i) => { s.material.color.setHex(0xffc98a).multiplyScalar(0.05 + 2.2 * lights[i].on); }); tubes.forEach((s, i) => s.material.color.setHex(0xffc98a).multiplyScalar(0.05 + 1.6 * lights[3 + i].on));
++      if (this.bulb) this.bulb.emissiveIntensity = this.bulb.userData.lit * lights[3].on; // the corridor's wall lamps
+       rooms.setLit(lights[7].on, floorLamp.on); const neon = lights[13].on * (Math.sin(t * 31) > 0.97 ? 0.4 : 1); motelSign.material.opacity = back.material.opacity = 0.08 + 0.92 * neon; vacancy.material.opacity = 0.08 + 0.92 * neon; officeSign.material.opacity = 0.1 + 0.9 * lights[14].on;
+       tv.material.color.setHex(0x7fb2d8).multiplyScalar(0.35 + Math.random() * 0.25);
+       nextFlash -= dt; if (nextFlash < 0) { flash = 1; nextFlash = 9 + Math.random() * 14; } flash = Math.max(0, flash - dt * 4); moon.intensity = 0.9 + (flash > 0.75 || (flash > 0.3 && flash < 0.5) ? 5 : 0);
+diff --git a/src/areas/motel/furniture.js b/src/areas/motel/furniture.js
+index edd2139..146850d 100644
+--- a/src/areas/motel/furniture.js
++++ b/src/areas/motel/furniture.js
+@@ -15,7 +15,7 @@ const PLACE = [
+   // the 13 you are shown: stacked, flooded, abandoned
+   ...[0, 1, 2, 3].map((i) => ['SchoolChair_01', 22.05, i * 0.115, 6.0 + i * 0.02, 2.5 + i * 0.03, 0.92]), ['WetFloorSign_01', 24.9, 0, 6.5, 0.5, 1], ['cardboard_box_01', 26.6, 0, 8.0, 0.2, 1], ['cardboard_box_01', 26.55, 0.33, 7.98, -0.25, 0.9], ['cardboard_box_01', 27.2, 0, 7.95, 1.4, 1.05], ['trashbag', 25.9, 0, 8.02, 2.1, 0.9],
+   // the real 13: three weeks of one man working
+-  ['metal_office_desk', 22.14, 0, 11.1, Q, [0.76, 0.95, 0.76]], ['binder_notebook', 22.2, 0.755, 11.3, Q + 0.2, 1], ['desk_lamp_arm_01', 21.86, 0.83, 10.62, 0.9, 0.85], ['SchoolChair_01', 23.0, 0, 11.35, -Q - 0.4, 0.92], ['cardboard_box_01', 27.6, 0, 8.86, 1.5, 1], ['vintage_suitcase', 24.6, 0, 12.15, Math.PI, 0.8], ['trashbag', 23.9, 0, 12.0, 1, 0.7],
++  ['metal_office_desk', 22.14, 0, 11.1, Q, [0.76, 0.95, 0.76]], ['binder_notebook', 22.2, 0.755, 11.3, Q + 0.2, 1], ['desk_lamp_arm_01', 21.86, 0.83, 10.62, 0.9, 0.85], ['SchoolChair_01', 23.2, 0, 10.4, -Q - 0.75, 0.92], ['cardboard_box_01', 27.6, 0, 8.86, 1.5, 1], ['vintage_suitcase', 24.6, 0, 12.15, Math.PI, 0.8], ['trashbag', 23.9, 0, 12.0, 1, 0.7],
+   // laundry
+   ['barrel_03', 28.6, 0, 11.7, 0.3, 0.85], ['cardboard_box_01', 29.3, 0, 11.95, 0.1, 1], ['trashbag', 28.5, 0, 10.8, 0.4, 0.95], ['WetFloorSign_01', 31.4, 0, 7.0, -0.4, 1],
+   // back lot
+@@ -24,6 +24,11 @@ const PLACE = [
+ 
+ export async function furnish(dress, { url = '/props.glb', loader = new GLTFLoader(), motel = null } = {}) {
+   const [gltf] = await Promise.all([loader.loadAsync(url), dress.rooms.load().catch((e) => console.warn('some furniture is missing', e))]), kit = {}; for (const o of [...gltf.scene.children]) kit[o.name.replace(/^prop_/, '')] = o;
++  // Corridor wall lamps: the bulb follows the corridor lights, and the glass is plain see-through. As shipped it was a transmission
++  // material, which makes three.js draw the whole scene a second time in every frame that has a lamp in view.
++  kit.industrial_wall_lamp?.traverse((m) => { if (!m.isMesh) return;
++    if (/glass/.test(m.material.name)) m.material = new THREE.MeshStandardMaterial({ name: m.material.name, map: m.material.map, normalMap: m.material.normalMap, color: 0xbfc4c4, roughness: 0.12, transparent: true, opacity: 0.22, depthWrite: false });
++    else { m.material.userData.lit = m.material.emissiveIntensity; dress.bulb = m.material; } });
+   const g = new THREE.Group(); g.name = 'furniture';
+   for (const [name, x, y, z, turn, k] of PLACE) {
+     const src = kit[name]; if (!src) { console.warn('no prop', name); continue; }
+diff --git a/src/areas/types.ts b/src/areas/types.ts
+index 320c5f7..fb5f5b7 100644
+--- a/src/areas/types.ts
++++ b/src/areas/types.ts
+@@ -2,7 +2,7 @@ import type * as THREE from 'three';
+ 
+ /** minY/maxY (metres) are optional: absent = full height. `door` = id of the door leaf this box belongs to; skipped while state.doors[id] is true. */
+ export interface AABB { minX: number; maxX: number; minZ: number; maxZ: number; minY?: number; maxY?: number; door?: string; }
+-export interface WorldState { power: boolean; panelOpen: boolean; drawerOpen: boolean; safeOpen: boolean; doorOpen: boolean; tapePlaying: boolean; /** server-authoritative area doors, id -> open (no `door:` prefix) */ doors?: Record<string, boolean>; /** Night Audit: hands on holdables, and the owner is home (area runs the arrival) */ holds?: Record<string, string>; ownerHere?: boolean; /** what each breaker switch feeds, 1 to 4 */ breaker?: string[]; }
++export interface WorldState { power: boolean; panelOpen: boolean; drawerOpen: boolean; safeOpen: boolean; doorOpen: boolean; tapePlaying: boolean; /** server-authoritative area doors, id -> open (no `door:` prefix) */ doors?: Record<string, boolean>; /** Night Audit: hands on holdables, and the owner is home (area runs the arrival) */ holds?: Record<string, string>; ownerHere?: boolean; /** what each breaker switch feeds, 1 to 4 */ breaker?: string[]; /** this player has the lid, so the switches are out of their sight */ lidMine?: boolean; /** where the change-over sends the power */ feed?: 'corridor' | 'ice'; }
+ export interface Interactable { id: string; label: string; x: number; z: number; r: number; }
+ 
+ /** Shared context handed to every area module. Coordinates: metres, Y up. The base office spans x -6..6, z -4.5..4.5; its front door is at z=+4.5 (x 0). */
+diff --git a/src/night/README.md b/src/night/README.md
+index 3aafaef..9d2226b 100644
+--- a/src/night/README.md
++++ b/src/night/README.md
+@@ -35,7 +35,7 @@ These are the actions the client sends. Positions come from the existing `move`
+ 
+ | input | action |
+ |---|---|
+-| E down / E up, blur, hidden tab, pagehide | `{type:'hold', id}` / `{type:'release'}` for lid, thaw, catchLeft, catchRight, grate, crankA, crankB |
++| E down / E up, blur, hidden tab, pagehide | `{type:'hold', id}` / `{type:'release'}` for lid, catchLeft, catchRight, grate, crankA, crankB |
+ | keys 1-4 or breaker buttons at the switches | `{type:'switch', n}` |
+ | E at the answering machine | `{type:'playTape'}` |
+ | E at Dolores / Voss, Esc closes | `{type:'talk', npc}` / `{type:'endTalk'}` |
+diff --git a/src/night/bridge.ts b/src/night/bridge.ts
+index 9236c1a..3e7ba56 100644
+--- a/src/night/bridge.ts
++++ b/src/night/bridge.ts
+@@ -13,7 +13,7 @@ import { SPOTS } from './rules.js';
+ 
+ export type NightEvent = { type: string; [k: string]: any };
+ export interface NightState {
+-  players: string[]; power: boolean; seq: number[]; breaker?: string[]; thaw: number; holds: Record<string, string>; talking: Record<string, string>;
++  players: string[]; power: boolean; seq: number[]; breaker?: string[]; feed?: 'corridor' | 'ice'; thaw: number; holds: Record<string, string>; talking: Record<string, string>;
+   clues: Record<string, { by: string | null; at: number }>; items: Record<string, string | null>; counts: Record<string, { by: string; n: number }>;
+   doors: Record<string, boolean>; ownerHere: boolean; ownerAt: number | null; ledger: null | 'held' | 'burned'; votes: Record<string, string>;
+   shown?: Record<string, boolean>; over: null | { won: boolean; ending: string; seat?: string; seconds: number; found?: string[] }; goal: string;
+@@ -103,7 +103,7 @@ const U = (id: string, spot: keyof typeof SPOTS, label: string, verb: NightUse['
+ export const NIGHT_USES: NightUse[] = [
+   U('lid', 'lid', 'Hold the breaker lid open', 'hold'),
+   U('switches', 'switches', 'Breaker switches (1-4)', 'tap'),
+-  U('thaw', 'thaw', 'Hold the ice-room breaker', 'hold'),
++  U('thaw', 'thaw', 'Change-over switch', 'tap'),
+   U('tape', 'tape', 'Play the answering machine', 'tap'),
+   U('register', 'register', 'Read the register', 'read'),
+   U('keyrack', 'keyrack', 'Look at the key rack', 'read'),
+diff --git a/src/night/client.ts b/src/night/client.ts
+index e1f1f61..0e2ab93 100644
+--- a/src/night/client.ts
++++ b/src/night/client.ts
+@@ -141,7 +141,7 @@ export function createNightClient(deps: NightDeps) {
+     for (const e of evs) {
+       switch (e.type) {
+         case 'power': if (e.on) { deps.toast('The lights stutter... then hold. Power.', 'big'); deps.log('Power is back.'); play('powerUp'); } else play('powerDown'); break;
+-        case 'switch': play('breaker'); break;
++        case 'switch': case 'feed': play('breaker'); break;
+         case 'trip': deps.toast('CLACK. The breaker trips and the switches reset.', 'fail'); play('breaker'); break;
+         case 'hold': if (e.id?.startsWith('catch')) play('catch'); if (e.by !== me) deps.log(`${deps.name(e.by)} has hold of the ${label(e.id)}.`); break;
+         case 'release': if (e.by !== me && e.id === 'lid') deps.log(`${deps.name(e.by)} lets go of the lid.`); break;
+@@ -151,8 +151,8 @@ export function createNightClient(deps: NightDeps) {
+         case 'door': play('door'); deps.log(`${DOOR_NAME[e.id] || 'A door'} ${e.id === 'office-corridor' ? 'buzzes' : 'swings'} ${e.open ? 'open' : 'shut'}.`); break;
+         case 'lieDead': { const t = deadText(e); if (t) npcLine(String(e.npc || 'dolores'), t, 6000); break; }
+         case 'item': deps.log(`${e.by === me ? 'You have' : deps.name(e.by) + ' has'} ${e.id === 'key11' ? 'key 11' : e.id === 'key13' ? 'key 13' : 'the ledger'}.`); break;
+-        case 'thawed': deps.toast('The ice gives. Take key 11 now, while the breaker is held.', 'big'); break;
+-        case 'corridorDark': deps.log(e.dark ? 'The corridor goes black.' : 'The corridor lights come back.'); play(e.dark ? 'powerDown' : 'powerUp', { gain: 0.5 }); break;
++        case 'thawed': deps.toast('Water runs off the tray. The ice has let go of key 11.', 'big'); break;
++        case 'corridorDark': deps.log(e.dark ? 'The corridor goes black. Down the hall, something starts to hum.' : 'The corridor lights come back. The ice machine stops.'); play(e.dark ? 'powerDown' : 'powerUp', { gain: 0.5 }); break;
+         case 'line': {
+           const t = lineText(e); if (!t) break;
+           if (e.npc === 'voss' && revealT >= 0 && !vossLanded) { vossFirst = t; break; } // server's own first Voss line lands on the reveal beat
+@@ -211,7 +211,7 @@ export function createNightClient(deps: NightDeps) {
+       const d = Math.hypot(p.x - u.x, p.z - u.z); if (d > u.r) continue;
+       if (u.id === 'switches') { if (st.power) continue; const holder = bridge.holderOf('lid')[0]; offer(d + 0.05, { key: '1-4', text: holder ? `${holder === deps.myId() ? 'You hold' : deps.name(holder) + ' holds'} the lid open: throw switches 1-4` : 'Switches: somebody has to hold the lid', use: u }); continue; }
+       if (u.id === 'lid' && (st.power || bridge.holderOf('lid').some((q) => q !== deps.myId()))) continue; // someone else has it: offer the switches
+-      if (u.id === 'thaw' && (st.items?.key11 || !st.power)) continue;
++      if (u.id === 'thaw') { if (st.power) offer(d, { key: 'E', text: `Change-over switch: on ${st.feed === 'ice' ? 'ICE ROOM' : 'CORRIDOR'}`, use: u }); continue; }
+       if (u.id === 'key11' && st.items?.key11) continue;
+       if (u.id === 'wall' && !st.doors?.wardrobe) continue;
+       if (u.id === 'voss' && !st.doors?.wardrobe) continue; // only a voice until the reveal: no prompt, no spoiler
+@@ -245,6 +245,7 @@ export function createNightClient(deps: NightDeps) {
+     const u = pr.use; if (!u) return;
+     switch (u.id) {
+       case 'tape': bridge.act({ type: 'playTape' }); return;
++      case 'thaw': bridge.act({ type: 'feed' }); return;
+       case 'key11': bridge.act({ type: 'take', id: 'key11' }); return;
+       case 'switches': deps.toast(bridge.holderOf('lid').length ? 'Keys 1 to 4 throw the switches.' : 'The lid springs shut. Somebody has to hold it open.'); return;
+       case 'safe': deps.openPad('FLOOR SAFE', 3, (code) => bridge.act({ type: 'safe', code })); return;
+@@ -300,7 +301,7 @@ export function createNightClient(deps: NightDeps) {
+     },
+     worldPatch(): Record<string, any> | null {
+       const st = bridge.state; if (!st) return null; const held = Object.values(st.holds || {});
+-      return { power: !!st.power, panelOpen: held.includes('lid') && !st.power, tapePlaying: st.tapeAt != null, safeOpen: !!st.ledger, drawerOpen: false, doorOpen: !!st.doors?.front, doors: { ...(st.doors || {}) }, holds: { ...(st.holds || {}) }, ownerHere: !!st.ownerHere, breaker: st.breaker };
++      return { power: !!st.power, panelOpen: held.includes('lid') && !st.power, tapePlaying: st.tapeAt != null, safeOpen: !!st.ledger, drawerOpen: false, doorOpen: !!st.doors?.front, doors: { ...(st.doors || {}) }, holds: { ...(st.holds || {}) }, ownerHere: !!st.ownerHere, breaker: st.breaker, lidMine: st.holds?.[deps.myId()] === 'lid', feed: st.feed };
+     },
+     /** Per frame: ambience by area, and the reveal camera. Returns true while this client owns the camera. */
+     frame(dt: number, camera: THREE.PerspectiveCamera): boolean {
+@@ -319,7 +320,7 @@ export function createNightClient(deps: NightDeps) {
+     car: { x: NIGHT_USES.find((u) => u.id === 'car')!.x, z: NIGHT_USES.find((u) => u.id === 'car')!.z },
+     debugReveal() { startReveal(); },
+   };
+-  function label(id: string): string { return ({ lid: 'breaker lid', thaw: 'ice-room breaker', catchLeft: 'catch in 11', catchRight: 'catch in 13', grate: 'grate', crankA: 'west crank', crankB: 'east crank' } as Record<string, string>)[id] || id; }
++  function label(id: string): string { return ({ lid: 'breaker lid', catchLeft: 'catch in 11', catchRight: 'catch in 13', grate: 'grate', crankA: 'west crank', crankB: 'east crank' } as Record<string, string>)[id] || id; }
+ }
+ function esc(s: string): string { return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string)); }
+ function cap(s: string): string { return s ? s[0].toUpperCase() + s.slice(1) + (/[.!?]$/.test(s) ? '' : '.') : ''; }
+diff --git a/src/night/rules.d.ts b/src/night/rules.d.ts
+index 46c1e70..2ab80d3 100644
+--- a/src/night/rules.d.ts
++++ b/src/night/rules.d.ts
+@@ -1,7 +1,7 @@
+ // Types for the vendored rules (anuj545/room13-faces @2331b50 src/rules/rules.js). Client uses SPOTS/TUNE only.
+ export const MINUTES: number;
+ export const SPOTS: Record<'lid' | 'switches' | 'thaw' | 'tape' | 'register' | 'keyrack' | 'dolores' | 'safe' | 'key11' | 'housekeeping' | 'voss' | 'wall' | 'catchLeft' | 'catchRight' | 'grate' | 'crankA' | 'crankB' | 'car', { x: number; z: number; r: number }>;
+-export const TUNE: { tapeSeconds: number; thawSeconds: number; refreeze: number; catchWindow: number; crankSeconds: number; ownerDelay: number };
++export const TUNE: { tapeSeconds: number; thawSeconds: number; catchWindow: number; crankSeconds: number; ownerDelay: number };
+ export function createGame(players: string[], o?: { now?: number; seed?: number }): any;
+ export function act(s: any, me: string, a: any, o: { now: number; pos?: Record<string, { x: number; z: number }> }): { ok: boolean; why?: string; events: any[] };
+ export function tick(s: any, now: number): { ok: boolean; events: any[] };
+diff --git a/src/night/rules.js b/src/night/rules.js
+index 795a07a..ee20194 100644
+--- a/src/night/rules.js
++++ b/src/night/rules.js
+@@ -26,7 +26,7 @@ const within = (p, [x1, z1, x2, z2]) => { const x = 4 - SHIFT_X - p.x, z = 7.4 -
+ // the chart inside the lid, which only the person holding it open can read. Smallest load first.
+ const LOADS = ['sign', 'office', 'corridor', 'ice room'], AMPS = [5, 10, 15, 20, 30, 40];
+ const SQUARES = { room11: 14, decoy13: 6 };
+-export const TUNE = { tapeSeconds: 14, thawSeconds: 20, refreeze: 0.5, catchWindow: 1.2, crankSeconds: 6, ownerDelay: 25 };
++export const TUNE = { tapeSeconds: 14, thawSeconds: 20, catchWindow: 1.2, crankSeconds: 6, ownerDelay: 25 };
+ 
+ function rng(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+ 
+@@ -38,7 +38,7 @@ export function createGame(players, { now = 0, seed = Math.floor(Math.random() *
+   const shuffle = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+   const breaker = shuffle(LOADS), draws = shuffle(AMPS), chart = LOADS.map((load, i) => ({ load, amps: draws[i] })), amps = (load) => chart.find((c) => c.load === load).amps;
+   const order = [1, 2, 3, 4].sort((a, b) => amps(breaker[a - 1]) - amps(breaker[b - 1]));
+-  return { breaker, players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, counts: {}, catches: {}, crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
++  return { breaker, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, counts: {}, catches: {}, crank: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
+     doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false }, secret: { code, books, chart, order } };
+ }
+ 
+@@ -55,15 +55,14 @@ export function act(s, me, a, { now, pos = {} }) {
+   const done = () => ({ ok: true, events });
+ 
+   switch (a.type) {
+-    // Hold a thing with both hands: lid, thaw, catchLeft, catchRight, grate, crankA, crankB. One each. The client pins the player until release.
++    // Hold a thing with both hands: lid, catchLeft, catchRight, grate, crankA, crankB. One each. The client pins the player until release.
+     case 'hold': {
+-      if (!['lid', 'thaw', 'catchLeft', 'catchRight', 'grate', 'crankA', 'crankB'].includes(a.id)) return no('cannot hold that');
++      if (!['lid', 'catchLeft', 'catchRight', 'grate', 'crankA', 'crankB'].includes(a.id)) return no('cannot hold that');
+       if (s.holds[me] && s.holds[me] !== a.id) return no('hands full'); // ROOM13-PATCH: a second hold silently dropped the first (grate stayed open, lid kept its sequence)
+       if (!near(a.id)) return no('too far'); if (other(s, a.id, me)) return no('someone has it');
+-      if (a.id === 'thaw' && !s.power) return no('no power'); if (a.id === 'grate' && !s.ownerHere) return no('rusted shut');
++      if (a.id === 'grate' && !s.ownerHere) return no('rusted shut');
+       s.holds[me] = a.id; ev('hold', { id: a.id, by: me });
+       if (a.id === 'lid' && !s.power) ev('document', { id: 'chart', to: me, pages: s.secret.chart });
+-      if (a.id === 'thaw') ev('corridorDark', { dark: true });
+       if (a.id === 'grate') { s.doors.grate = true; ev('door', { id: 'grate', open: true }); }
+       if (a.id.startsWith('catch')) {
+         if (!has(s, 'short')) { ev('line', { text: 'Something gives, then springs back.' }); return done(); }
+@@ -75,7 +74,7 @@ export function act(s, me, a, { now, pos = {} }) {
+       }
+       return done();
+     }
+-    case 'release': { const id = s.holds[me]; if (!id) return no('holding nothing'); delete s.holds[me]; ev('release', { id, by: me }); if (id === 'thaw') ev('corridorDark', { dark: false }); if (id === 'lid' && !s.power) { s.seq = []; } if (id === 'grate' && !holder(s, 'grate').length) { s.doors.grate = false; ev('door', { id: 'grate', open: false }); } return done(); }
++    case 'release': { const id = s.holds[me]; if (!id) return no('holding nothing'); delete s.holds[me]; ev('release', { id, by: me }); if (id === 'lid' && !s.power) { s.seq = []; } if (id === 'grate' && !holder(s, 'grate').length) { s.doors.grate = false; ev('door', { id: 'grate', open: false }); } return done(); }
+ 
+     // Step 1: one holds the lid, reads the chart inside it, another throws the switches from smallest load to largest.
+     case 'switch': {
+@@ -90,7 +89,7 @@ export function act(s, me, a, { now, pos = {} }) {
+     case 'read': {
+       const need = { register: 'register', keyrack: 'keyrack', housekeeping: 'housekeeping', wall: 'wall' }[a.id]; if (!need) return no('nothing to read'); if (!near(need)) return no('too far');
+       if (a.id === 'register' && !Object.entries(s.talking).some(([q, n]) => n === 'dolores' && q !== me)) { ev('line', { npc: 'dolores', text: 'dolores_guards_register' }); return no('Dolores is watching the book'); }
+-      if (a.id === 'wall' && !s.doors.wardrobe) return no('cannot see it');
++      if (a.id === 'wall' && !s.doors.wardrobe) return no('cannot see it'); if (a.id === 'housekeeping' && s.feed === 'ice') return no('too dark to read');
+       clue(a.id === 'housekeeping' ? 'log' : a.id); ev('document', { id: a.id, to: me, pages: a.id === 'register' && has(s, 'voss') ? s.secret.books.map(({ day, written }) => ({ day, written })) : a.id === 'wall' ? s.secret.books.map(({ day, banked }) => ({ day, banked })) : undefined }); return done();
+     }
+     // Show a clue to a character. This, not chat, is what moves the story, so the model can never give a door away.
+@@ -102,8 +101,10 @@ export function act(s, me, a, { now, pos = {} }) {
+       }
+       return done();
+     }
+-    // Step 3: the key is in the ice. Thawing takes the corridor's power for as long as somebody holds the switch.
+-    case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(holder(s, 'thaw').length ? 'still frozen. Keep that breaker held' : 'frozen solid. Somebody has to hold the ice-room breaker in the office'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
++    // Step 3: the key is in the ice. One feed for two places: the change-over by the breaker sends it to the corridor lights or to the
++    // ice room, and stays where it is left. The dark shows what the lights hide: somebody has a lamp on behind Room 13.
++    case 'feed': { if (!s.power) return no('no power'); if (!near('thaw')) return no('too far'); s.feed = s.feed === 'ice' ? 'corridor' : 'ice'; ev('feed', { to: s.feed, by: me }); ev('corridorDark', { dark: s.feed === 'ice' }); return done(); }
++    case 'take': { if (a.id !== 'key11') return no('nothing there'); if (!near('key11')) return no('too far'); if (s.items.key11) return no('gone'); if (s.thaw < 1) return no(s.feed === 'ice' ? 'still frozen, but it has started to drip' : 'frozen solid. Nothing in this room has any power'); s.items.key11 = me; s.lastProgress = now; ev('item', { id: 'key11', by: me }); return done(); }
+     case 'useDoor': {
+       const d = a.id; if (d === 'room10' || d === 'room12' || d === 'fire-exit' || d === 'hatchIce' || d === 'hatch12') return no('locked'); if (!(d in s.doors)) return no('no such door'); if (s.doors[d] && d !== 'grate') return no('open');
+       if (d === 'room11') { if (!s.items.key11) return no('locked'); open(d); return done(); }
+@@ -138,7 +139,7 @@ export function act(s, me, a, { now, pos = {} }) {
+ export function tick(s, now) {
+   const events = [], ev = (type, d = {}) => events.push({ type, ...d }), dt = Math.max(0, now - s.last); s.last = now; if (s.over) return { ok: true, events };
+   if (s.tapeAt !== null && now - s.tapeAt >= TUNE.tapeSeconds) { s.tapeAt = null; if (!s.clues.tape) { s.clues.tape = { by: null, at: now }; s.lastProgress = now; ev('clue', { id: 'tape' }); } } // heard when it ends, not when it starts
+-  if (!s.items.key11) { const before = s.thaw; s.thaw = Math.min(1, Math.max(0, s.thaw + (holder(s, 'thaw').length ? dt / TUNE.thawSeconds : -dt * TUNE.refreeze / TUNE.thawSeconds))); if (before < 1 && s.thaw >= 1) ev('thawed'); }
++  if (!s.items.key11 && s.feed === 'ice') { const before = s.thaw; s.thaw = Math.min(1, s.thaw + dt / TUNE.thawSeconds); if (before < 1 && s.thaw >= 1) ev('thawed'); }
+   if (s.ownerAt !== null && !s.ownerHere && now >= s.ownerAt) { s.ownerHere = true; s.lastProgress = now; ev('ownerArrives'); }
+   if (!s.doors.gate && s.ownerHere) { const a = holder(s, 'crankA')[0], b = holder(s, 'crankB')[0]; s.crank = a && b && a !== b ? s.crank + dt : Math.max(0, s.crank - dt * 2); if (s.crank >= TUNE.crankSeconds) { s.doors.gate = true; s.lastProgress = now; ev('door', { id: 'gate', open: true }); } }
+   if (now - s.t0 >= MINUTES * 60) { s.over = { won: false, ending: 'owner', found: Object.keys(s.clues), seconds: MINUTES * 60 }; ev('end', s.over); }
+diff --git a/src/night/rules.test.mjs b/src/night/rules.test.mjs
+index 926dc74..cf73a5e 100644
+--- a/src/night/rules.test.mjs
++++ b/src/night/rules.test.mjs
+@@ -15,7 +15,7 @@ const solve = (chart, tape) => [1, 2, 3, 4].sort((a, b) => chart.find((c) => c.l
+ const steps = {
+   power(w, a = 'p1', b = 'p2') { w.go(a, 'lid'); const chart = w.ok(a, { type: 'hold', id: 'lid' }).events.find((e) => e.type === 'document').pages; w.go(b, 'switches'); for (const n of solve(chart, publicState(w.s).breaker)) w.ok(b, { type: 'switch', n }); w.ok(a, { type: 'release' }); },
+   dolores(w, a = 'p1', b = 'p2') { w.go(a, 'tape'); w.ok(a, { type: 'playTape' }); w.wait(TUNE.tapeSeconds + 1); w.go(a, 'dolores'); w.ok(a, { type: 'talk', npc: 'dolores' }); w.go(b, 'register'); w.ok(b, { type: 'read', id: 'register' }); w.ok(a, { type: 'show', npc: 'dolores', clue: 'tape' }); assert.equal(w.s.doors['office-corridor'], false); w.ok(a, { type: 'show', npc: 'dolores', clue: 'register' }); w.ok(a, { type: 'endTalk' }); },
+-  ice(w, a = 'p1', b = 'p2') { w.go(a, 'thaw'); w.ok(a, { type: 'hold', id: 'thaw' }); w.go(b, 'key11'); w.wait(TUNE.thawSeconds + 1); w.ok(b, { type: 'take', id: 'key11' }); w.ok(a, { type: 'release' }); },
++  ice(w, a = 'p1', b = 'p2') { w.go(a, 'thaw'); w.ok(a, { type: 'feed' }); w.go(b, 'key11'); w.wait(TUNE.thawSeconds + 1); w.ok(b, { type: 'take', id: 'key11' }); w.ok(a, { type: 'feed' }); },
+   key13(w, a = 'p1', b = 'p2') { w.go(b, 'housekeeping'); w.ok(b, { type: 'read', id: 'housekeeping' }); w.go(a, 'dolores'); w.ok(a, { type: 'show', npc: 'dolores', clue: 'log' }); w.ok(b, { type: 'useDoor', id: 'room11' }); w.ok(a, { type: 'useDoor', id: 'room13' }); },
+   count(w, a = 'p1', b = 'p2') { w.go(a, room.room11); w.go(b, room.decoy13); w.ok(a, { type: 'count', room: 'room11', n: 14 }); w.ok(b, { type: 'count', room: 'decoy13', n: 6 }); },
+   reveal(w, a = 'p1', b = 'p2') { w.go(a, 'catchLeft'); w.go(b, 'catchRight'); w.ok(a, { type: 'hold', id: 'catchLeft' }); w.now += 0.5; w.ok(b, { type: 'hold', id: 'catchRight' }); w.ok(a, { type: 'release' }); w.ok(b, { type: 'release' }); },
+@@ -37,7 +37,7 @@ test('a wrong count says which way to pace, and one player cannot do both rooms'
+ test('one player cannot pass any two-person step', () => {
+   let w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); assert.ok(!w.do('p1', { type: 'switch', n: 3 }).ok);
+   w = upTo(table(2), 'power'); w.go('p1', 'dolores'); w.do('p1', { type: 'talk', npc: 'dolores' }); w.go('p1', 'register'); assert.ok(!w.do('p1', { type: 'read', id: 'register' }).ok);
+-  w = upTo(table(2), 'dolores'); w.go('p1', 'thaw'); w.ok('p1', { type: 'hold', id: 'thaw' }); w.wait(30); w.ok('p1', { type: 'release' }); w.wait(12); w.go('p1', 'key11'); assert.match(w.do('p1', { type: 'take', id: 'key11' }).why, /^frozen solid/);
++  w = upTo(table(2), 'dolores'); w.go('p1', 'key11'); w.wait(60); assert.match(w.do('p1', { type: 'take', id: 'key11' }).why, /^frozen solid/);
+   w = upTo(table(2), 'key13'); w.go('p1', room.room11); w.do('p1', { type: 'count', room: 'room11', n: 14 }); w.go('p1', room.decoy13); w.do('p1', { type: 'count', room: 'decoy13', n: 6 }); assert.ok(!w.s.clues.short);
+   w = upTo(table(2), 'count'); w.go('p1', 'catchLeft'); w.do('p1', { type: 'hold', id: 'catchLeft' }); w.do('p1', { type: 'release' }); w.go('p1', 'catchRight'); w.do('p1', { type: 'hold', id: 'catchRight' }); assert.ok(!w.s.doors.wardrobe);
+   w = upTo(table(2), 'safe'); w.wait(30); w.go('p1', 'crankA'); w.ok('p1', { type: 'hold', id: 'crankA' }); w.wait(20); assert.ok(!w.s.doors.gate);
+@@ -54,6 +54,14 @@ test('the breaker differs between games, and neither half gives it away', () =>
+   const orders = new Set(); for (let i = 1; i <= 60; i++) { const s = createGame(['p1', 'p2'], { seed: i * 7919 }); orders.add(s.secret.order.join('')); assert.equal(new Set(s.secret.chart.map((c) => c.amps)).size, 4); const pub = JSON.stringify(publicState(s)); assert.ok(!/amps|order|chart/.test(pub)); }
+   assert.ok(orders.size > 12); const w = table(2); w.go('p1', 'lid'); const docs = w.ok('p1', { type: 'hold', id: 'lid' }).events.filter((e) => e.type === 'document'); assert.deepEqual(docs.map((d) => [d.id, d.to]), [['chart', 'p1']]);
+ });
++test('one feed: it stays where it is left, the ice never refreezes, and the log needs the corridor lights', () => {
++  let w = table(2); w.go('p1', 'thaw'); assert.equal(w.do('p1', { type: 'feed' }).why, 'no power');
++  w = upTo(table(2), 'dolores'); assert.equal(w.s.feed, 'corridor'); w.go('p1', 'key11'); assert.equal(w.do('p1', { type: 'feed' }).why, 'too far');
++  w.go('p1', 'thaw'); w.ok('p1', { type: 'feed' }); assert.equal(w.s.feed, 'ice'); w.wait(8); const half = w.s.thaw; assert.ok(half > 0.3 && half < 1);
++  w.go('p2', 'housekeeping'); assert.equal(w.do('p2', { type: 'read', id: 'housekeeping' }).why, 'too dark to read');
++  w.ok('p1', { type: 'feed' }); w.wait(60); assert.equal(w.s.thaw, half); w.go('p2', 'housekeeping'); w.ok('p2', { type: 'read', id: 'housekeeping' });
++  w.go('p1', 'thaw'); w.ok('p1', { type: 'feed' }); w.go('p1', 'key11'); w.wait(TUNE.thawSeconds); w.ok('p1', { type: 'take', id: 'key11' });
++});
+ test('a wrong switch trips and resets', () => { const w = table(2); w.go('p1', 'lid'); w.ok('p1', { type: 'hold', id: 'lid' }); w.go('p2', 'switches'); const [first, , , last] = w.s.secret.order; w.do('p2', { type: 'switch', n: first }); w.do('p2', { type: 'switch', n: last }); assert.ok(w.had('trip')); for (const n of w.s.secret.order) w.do('p2', { type: 'switch', n }); assert.ok(w.s.power); });
+ test('a player leaving with the key passes it on, and the rest can finish', () => { const w = upTo(table(3), 'ice'); assert.equal(w.s.items.key11, 'p2'); leave(w.s, 'p2'); assert.ok(['p1', 'p3'].includes(w.s.items.key11)); for (const k of ['key13', 'count', 'reveal', 'safe', 'out']) steps[k](w, 'p1', 'p3'); steps.car(w, 'nobody'); assert.ok(w.s.over.won); });
+ test('the vote has to be unanimous, and the endings differ', () => { const w = upTo(table(2), 'out'); w.go('p1', 'car'); w.go('p2', 'car'); w.do('p1', { type: 'vote', seat: 'voss' }); w.do('p2', { type: 'vote', seat: 'dolores' }); assert.equal(w.s.over, null); w.do('p1', { type: 'vote', seat: 'dolores' }); assert.equal(w.s.over.ending, 'dolores_held'); });
+diff --git a/src/night/story.js b/src/night/story.js
+index 5bc1021..26ee5f8 100644
+--- a/src/night/story.js
++++ b/src/night/story.js
+@@ -36,7 +36,7 @@ export const cards = {
+   auditor: 'You check other people\'s sums for a living. The numbers you trust are the ones two people wrote down. When they differ, the gap is the story.',
+   regular: 'Forty nights here. The power goes in every storm, and it always comes back the same way: little things first, the greedy ones last. Dolores\'s daughter June just got into nursing school. Be gentle about it.',
+   witness: 'At check-in you heard the owner on the phone: "Thirteen. Three weeks. Put them in the one with the short room." You never heard "checked out".',
+-  handyman: 'You have fixed worse than this. Whoever wired this place painted the load chart inside the breaker lid, where nobody at the switches can read it. The ice machine only thaws while somebody holds its switch, and it takes the corridor lights with it.',
++  handyman: 'You have fixed worse than this. Whoever wired this place painted the load chart inside the breaker lid, where nobody at the switches can read it. The corridor lights and the ice room share one feed, and the change-over for it is on the wall beside the breaker.',
+ };
+ 
+ export const endings = {
+@@ -53,7 +53,7 @@ export const endings = {
+ export const nudges = {
+   'Get the lights back': ['room', 'The breaker lid ticks against its spring.', 'The lid springs shut, so one of you holds it and reads out the chart inside. Smallest load first.'],
+   'Prove to Dolores that Voss never left': ['dolores', 'Stop looking at my register.', 'The tape, the register, the key rack. Show Dolores two of them.'],
+-  'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'Somebody holds the ice switch at the breaker. Somebody else waits by the machine.'],
++  'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'The change-over beside the breaker feeds the corridor or the ice room, never both. Send it to the ice and wait.'],
+   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
+   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
+   'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the carpet squares from the door to the far wall.'],
+diff --git a/src/world.ts b/src/world.ts
+index 57de0e1..673dafa 100644
+--- a/src/world.ts
++++ b/src/world.ts
+@@ -782,6 +782,17 @@ export function buildWorld(scene: THREE.Scene): World {
+     lidChart = plane(lidPivot, 0.36, 0.45, std(0xffffff, 0.9, 0, { map: T.loadChart() }), -0.0085, 0, W / 2, -PI / 2); lidChart.visible = false;
+     for (const hy of [-0.22, 0.22]) cyl(lidPivot, 0.008, 0.008, 0.08, mSteelDark, 0, hy, 0, 6);
+   }
++  // One feed, two places: the change-over beside the breaker panel (Night Audit)
++  const changeOver = group(root, -RX, 1.45, -1.98), feedLever = new THREE.Group(), feedLamps = [0, 1].map(() => new THREE.MeshBasicMaterial({ color: 0x221408, toneMapped: false }));
++  {
++    box(changeOver, 0.09, 0.4, 0.26, std(0x4d5457, 0.55, 0.35), 0.045, 0, 0);
++    const plate = (t: string, y: number, h: number, o = {}) => plane(changeOver, 0.21, h, signMat(T.textTex(t, { w: 384, h: Math.round(384 * h / 0.21), bg: '#d9d0b4', fg: '#2a2522', ...o })), 0.0925, y, 0, PI / 2);
++    plate('CORRIDOR', 0.155, 0.045); plate('ICE ROOM', -0.155, 0.045);
++    box(changeOver, 0.02, 0.16, 0.05, mSteelDark, 0.098, 0, 0);
++    feedLever.position.set(0.1, 0, 0); changeOver.add(feedLever); box(feedLever, 0.13, 0.022, 0.03, mBakelite, 0.065, 0, 0); sph(feedLever, 0.022, mRedPlastic, 0.135, 0, 0);
++    feedLamps.forEach((m, i) => sph(changeOver, 0.013, m, 0.095, i ? -0.085 : 0.085, -0.085, false));
++    cyl(changeOver, 0.012, 0.012, 0.32, mSteel, 0.03, 0.08, -0.2, 8).rotation.x = PI / 2;
++  }
+   {
+     const ic = group(root, -RX, 1.4, 0.8);
+     box(ic, 0.07, 0.34, 0.24, mBeige, 0.035, 0, 0);
+@@ -1142,7 +1153,7 @@ export function buildWorld(scene: THREE.Scene): World {
+   let strikeAt = -100;
+   let strikeGain = 1;
+   let tvTick = 0;
+-  let viewerX = 0, viewerZ = 0, blackout = 0; // blackout: 1 while you stand in the corridor and somebody holds the ice-room breaker
++  let viewerX = 0, viewerZ = 0, blackout = 0; // blackout: 1 while you stand in the corridor and the change-over feeds the ice room
+   const LID_OPEN = 2.25;
+   const SAFE_OPEN = -1.9;
+   const DOOR_OPEN = -0.75;
+@@ -1182,7 +1193,7 @@ export function buildWorld(scene: THREE.Scene): World {
+ 
+     // ---- lights ----
+     const inCorridor = viewerX < -6.2 && viewerX > -30.2 && viewerZ > 2 && viewerZ < 4.4;
+-    blackout = damp(blackout, inCorridor && Object.values(state.holds || {}).includes('thaw') ? 1 : 0, 9, d);
++    blackout = damp(blackout, inCorridor && state.feed === 'ice' ? 1 : 0, 9, d);
+     hemi.intensity = (HEMI_BASE + P * 1.15) * (1 - 0.8 * blackout) + flash * 3.2;
+     hemi.color.copy(hemiBaseSky).lerp(hemiPowerSky, anim.power * 0.7).lerp(flashCol, Math.min(1, flash));
+     winSpot.intensity = WIN_BASE * (1 + flash * 12);
+@@ -1398,10 +1409,12 @@ export function buildWorld(scene: THREE.Scene): World {
+       openDoors = { ...doors }; colliderCache.clear();
+     }
+     updateBase(dt, elapsed, state);
+-    const night = !!state.breaker?.length; lidDigit.visible = !night; lidChart.visible = night;
++    const night = !!state.breaker?.length; lidDigit.visible = !night; lidChart.visible = night; for (const m of tapes) m.visible = night && !state.lidMine; // behind the lid you see the chart, not the switches
++    changeOver.visible = !!state.feed; const onIce = state.feed === 'ice', live = !!state.power; feedLever.rotation.z = damp(feedLever.rotation.z, onIce ? -0.75 : 0.75, 14, Math.min(dt, 0.05));
++    feedLamps[0].color.setHex(live && !onIce ? 0xffb040 : 0x2a1a08); feedLamps[1].color.setHex(live && onIce ? 0x7fd4ff : 0x0c1c24);
+     if (night && taped !== state.breaker!.join()) {
+       taped = state.breaker!.join();
+-      tapes.forEach((m, i) => { const mt = m.material as THREE.MeshStandardMaterial; mt.map?.dispose(); mt.map = T.textTex(state.breaker![i].toUpperCase(), { w: 256, h: 64, bg: '#d9d0b4', fg: '#2a2522' }); mt.needsUpdate = true; m.visible = true; });
++      tapes.forEach((m, i) => { const mt = m.material as THREE.MeshStandardMaterial; mt.map?.dispose(); mt.map = T.textTex(state.breaker![i].toUpperCase(), { w: 256, h: 64, bg: '#d9d0b4', fg: '#2a2522' }); mt.needsUpdate = true; });
+     }
+     for (const ai of areaInstances) { try { ai.update?.(dt, elapsed, state); } catch (e) { /* area kept alive */ } }
+   }
