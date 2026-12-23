@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
-const keyOf = (m) => [m.type, m.color?.getHex(), m.roughness?.toFixed(2), m.metalness?.toFixed(2), m.map?.uuid, m.normalMap?.uuid, m.roughnessMap?.uuid, m.metalnessMap?.uuid, m.aoMap?.uuid, m.emissive?.getHex(), m.emissiveMap?.uuid, m.side, m.alphaTest, m.normalScale?.x].join('|');
+const keyOf = (m) => [m.type, m.color?.getHex(), m.roughness?.toFixed(2), m.metalness?.toFixed(2), m.map?.uuid, m.normalMap?.uuid, m.roughnessMap?.uuid, m.metalnessMap?.uuid, m.aoMap?.uuid, m.emissive?.getHex(), m.emissiveMap?.uuid, m.side, m.alphaTest, m.normalScale?.x, m.userData.surface].join('|');
 
 function plain(geo) { // only position, normal, uv, all indexed, so any two can merge
   const g = new THREE.BufferGeometry(), n = geo.attributes.position.count;

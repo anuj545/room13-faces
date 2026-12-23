@@ -93,3 +93,11 @@ Do not turn a switch on until its spots work, or players will be stuck.
 **The cranks and the owner outside.** The first turn starts `state.yardAt`. `ownerPos` then puts him by the pool on a cycle (`YARD`), and `yard` events say `coming`, `listening`, `clear`. Turning while he listens costs 45 seconds and some of the gate. Tick at least four times a second.
 
 **The dark corridor.** While anybody holds `thaw`: `dress.setDark(true)`. The `cough` event carries host x and z for the sound, and goes to everybody except the holder.
+
+## Files added on 23 December
+
+- `public/fast/`: the packed copies of every model, which is what the game loads. `tools/shrink.sh` makes them again from `public/characters` and `public/props.glb`.
+- `public/surfaces/`: six photographed surfaces (tarmac, plaster, stucco, carpet, lino, wood), made by `tools/pack_surfaces.mjs`. `src/motel/surfaces.js` lays them over the plain colours, with wear, damp and puddles.
+- `src/motel/contact.js`: the soft dark where things meet.
+- `src/motel/patrol.js`: a robot that walks the whole motel looking for holes, traps and bad camera views.
+- `dress.setWicket(id, 0 to 1)`: the owner's two gates in the back fence, `yard` and `corner`.

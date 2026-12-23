@@ -60,7 +60,7 @@ assets/tools/Blender.app/Contents/MacOS/Blender -b -P tools/rocketbox_to_glb.py 
 ```
 
 Licences: Microsoft Rocketbox avatars and animations are MIT (github.com/microsoft/Microsoft-Rocketbox).
-Code here is MIT. Furniture models are Poly Haven, CC0.
+Code here is MIT. Furniture models and the photographed surfaces are Poly Haven, CC0.
 
 ## The motel (new)
 

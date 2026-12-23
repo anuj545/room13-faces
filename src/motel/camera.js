@@ -11,9 +11,12 @@ export function createFollowCamera(camera, { occluders, body, far = 2.8, crouchF
   const clear = (o, d, max) => { ray.set(o, d); ray.near = 0; ray.far = max; const h = ray.intersectObjects(list(), false)[0]; return h ? h.distance : max; };
   // Five rays, not one: a single ray slips past a door frame and the corner of the picture ends up inside the wall
   const room = (max) => { let d = clear(pivot, back, max + skin); for (const [a, b] of [[0.14, 0.1], [-0.14, 0.1], [0.14, -0.1], [-0.14, -0.1]]) { from.copy(pivot).addScaledVector(right, a).addScaledVector(up, b); d = Math.min(d, clear(from, back, max + skin)); } return d - skin; };
+  // Your own body thins out like glass, not like sand: first its depth alone, then its colour once, so an arm never shows through a chest.
+  let twins = null; const paint = (b, v) => b.traverse((o) => { if (!o.isMesh || o.userData.twin) return; o.renderOrder = v < 1 ? 2 : 0; for (const m of [o.material].flat()) { m.userData.solid ??= !m.transparent; const thin = v < 1 || !m.userData.solid; if (m.transparent !== thin) { m.transparent = thin; m.needsUpdate = true; } m.opacity = v; } });
   function fade(v) {
-    if (Math.abs(v - alpha) < 0.01 && v !== 0 && v !== 1) return; alpha = v;
-    who()?.traverse?.((o) => { if (!o.isMesh) return; for (const m of Array.isArray(o.material) ? o.material : [o.material]) { const on = v < 1; if (m.alphaHash !== on) { m.alphaHash = on; m.needsUpdate = true; } m.opacity = v; } }); // hashed, so a half faded body needs no sorting and still casts its shadow
+    if (Math.abs(v - alpha) < 0.01 && v !== 0 && v !== 1 && twins?.of === who()) return; const b = who(); if (!b?.traverse) return; alpha = v; if (twins?.of !== b) { if (twins) { twins.list.forEach((t) => t.removeFromParent()); paint(twins.of, 1); } const list = [], meshes = []; b.traverse((o) => { if (o.isSkinnedMesh) meshes.push(o); }); const hide = new THREE.MeshBasicMaterial({ colorWrite: false }); for (const o of meshes) { if ([o.material].flat().some((m) => m.alphaTest > 0 || m.transparent)) continue; const t = new THREE.SkinnedMesh(o.geometry, hide); t.bind(o.skeleton, o.bindMatrix); t.bindMode = o.bindMode; t.morphTargetInfluences = o.morphTargetInfluences; t.frustumCulled = false; t.renderOrder = 1; t.raycast = () => {}; t.userData.twin = true; o.parent.add(t); t.position.copy(o.position); t.quaternion.copy(o.quaternion); t.scale.copy(o.scale); list.push(t); } twins = { of: b, list }; }
+    for (const t of twins.list) t.visible = v < 1 && v > 0;
+    paint(b, v);
   }
   return {
     get distance() { return dist; }, get alpha() { return alpha; }, get side() { return side; },

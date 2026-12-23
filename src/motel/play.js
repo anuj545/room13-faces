@@ -5,11 +5,13 @@ import { modelLoader } from './loader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { ContactPass, contactTarget } from './contact.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { buildMotel } from './build.js';
 import { dressMotel } from './dress.js';
 import { atTheCar, loadActor, revealShot, sampleShot } from './actors.js';
+import { reflections, surfaceTime, surfacesReady } from './surfaces.js';
 import { createFollowCamera } from './camera.js';
 import { createOwner } from './owner.js';
 import { createUmbrella } from './umbrella.js';
@@ -59,7 +61,7 @@ function connect(name, code) {
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5)); renderer.toneMapping = THREE.AgXToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; document.body.prepend(renderer.domElement);
 const scene = new THREE.Scene(); scene.background = new THREE.Color(0x0a0d16); scene.fog = new THREE.FogExp2(0x0a0d16, 0.022); const camera = new THREE.PerspectiveCamera(55, 1, 0.05, 160);
 const motel = buildMotel(); scene.add(motel.root); const dress = dressMotel(scene); motel.colliders.push(...dress.colliders); motel.occluders.push(...dress.occluders);
-const composer = new EffectComposer(renderer); composer.addPass(new RenderPass(scene, camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.28, 0.5, 1.4)); composer.addPass(new OutputPass());
+const glint = reflections(renderer); motel.asphalt.envMap = glint.outside; motel.asphalt.envMapIntensity = 1; scene.environment = glint.inside; scene.environmentIntensity = 0.05; const composer = new EffectComposer(renderer, contactTarget()); composer.addPass(new RenderPass(scene, camera)); composer.addPass(new ContactPass(camera)); composer.addPass(new UnrealBloomPass(new THREE.Vector2(256, 256), 0.28, 0.5, 1.4)); composer.addPass(new OutputPass());
 const resize = () => { renderer.setSize(innerWidth, innerHeight); composer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); }; addEventListener('resize', resize); resize();
 { // what the office still needed: a safe, a book on the counter, the answering machine's light
   const M = (geo, color, x, y, z, rough = 0.5, metal = 0) => { const o = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal })); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; scene.add(o); return o; };
@@ -75,7 +77,7 @@ function body(p, i, [x, z, h = 0.35]) {
   b.ready = people.then((g) => { const m = clone(g.scene); m.traverse((o) => { if (!o.isMesh) return; o.castShadow = true; o.frustumCulled = false; o.material = o.material.clone(); o.material.metalness = 0; o.material.roughnessMap = null; o.material.roughness = 0.72; if (i) o.material.color.set(TINT[i % 4]); }); root.add(m); // own materials each: the camera fades yours
     b.mixer = new THREE.AnimationMixer(m); for (const c of g.animations) b.acts[c.name.replace(/^[mf]_|_neutral_01$|_01$/g, '')] = b.mixer.clipAction(c); b.play = (n) => { const a = b.acts[n]; if (!a || a === b.cur) return; a.reset().fadeIn(0.2).play(); b.cur?.fadeOut(0.2); b.cur = a; }; b.play('idle'); });
 }
-const loaded = Promise.all([people, ...['dolores', 'voss'].map((n) => loadActor(n).then((a) => { actors[n] = a; scene.add(a.root); a.setState('idle'); })), createOwner(scene, { occluders: () => motel.occluders, onStep: (x, z) => snd?.play('step', { gain: 0.8 * near3(x, z) }) }).then((o) => (owner = o)), furnish(dress, { motel }) ]); loaded.then(() => stand());
+const loaded = Promise.all([surfacesReady(), people, ...['dolores', 'voss'].map((n) => loadActor(n).then((a) => { actors[n] = a; scene.add(a.root); a.setState('idle'); })), createOwner(scene, { occluders: () => motel.occluders, onStep: (x, z) => snd?.play('step', { gain: 0.8 * near3(x, z) }) }).then((o) => (owner = o)), furnish(dress, { motel }) ]); loaded.then(() => stand());
 
 // --- words and sound ---
 const near3 = (x, z) => { const a = at(); return Math.min(1, 4 / Math.max(1, Math.hypot(a.x - x, a.z - z))); };
@@ -141,7 +143,7 @@ addEventListener('keydown', (e) => {
   keys.add(e.code); if (ask) { if (e.code === 'Escape' || e.code === 'KeyE') ask = null; else if (e.code === 'Backspace') ask.got = (ask.got || '').slice(0, -1); else if (e.code === 'Enter' && ask.got) { const a = ask; ask = null; a.done(a.got); } else if (!Number.isNaN(n)) { ask.got = (ask.got || '') + n; if (ask.got.length >= ask.digits && ask.digits === 3) { const a = ask; ask = null; a.done(a.got); } } return; }
   if (!$('panel').hidden) { if (!link.state.over && ['KeyE', 'KeyN', 'Escape', 'Space'].includes(e.code)) panel(); return; }
   if (e.code === 'KeyN') return notes(); if (e.code === 'KeyM' && talk) return void show(talk.mute() ? 'Your microphone is off.' : 'Your microphone is on.');
-  if (e.code === 'Tab' && solo) { bodies[me].root.traverse((o) => { if (o.isMesh) { o.material.opacity = 1; o.material.alphaHash = false; o.material.needsUpdate = true; } }); me = P.find((p) => p !== me); choice = 0; follow.reset(); return; }
+  if (e.code === 'Tab' && solo) { me = P.find((p) => p !== me); choice = 0; follow.reset(); return; }
   const npc = link.state.talking[me]; if (npc && n > 0) { const c = showable()[n - 1]; if (c) link.send(me, { type: 'show', npc, clue: c }); return; }
   if (npc && e.code === 'KeyT') { if (model) { e.preventDefault(); keys.clear(); ask = { words: true, got: '', text: 'Say', done: (text) => { show('You: ' + text); link.send(me, { type: 'ask', npc, text }); } }; } else link.send(me, { type: 'ask', npc }); return; }
   const o = options(); if (e.code === 'KeyQ') { choice++; return; } const it = o[choice % (o.length || 1)]; if (!Number.isNaN(n)) o.find((x) => x.keys)?.keys(n); else if (e.code === 'KeyE' && it) { it.run(); choice = 0; }
@@ -170,7 +172,7 @@ const follow = createFollowCamera(camera, { occluders: () => motel.occluders, bo
 const crouched = (p) => motel.areaAt(p.x, p.z)?.id === 'crawl' || Object.values(motel.doors).some((d) => d.kind === 'hatch' && d.open && Math.hypot(d.x - p.x, d.z - p.z) < 0.8);
 let time = 0, stride = 0, powered = false, lit = false; const desk = new THREE.Vector3(5, 0, -4);
 function step(dt) {
-  time += dt; if (!begun) { motel.update(dt); if (!lit) { lit = true; dress.power(true); } dress.update(dt, time, desk); dress.batch?.show('forecourt', () => false); road(0.5 + Math.sin(time * 0.08) * 0.5); for (const n in actors) actors[n].update(dt); return; }
+  time += dt; surfaceTime(time); scene.environmentIntensity += ((powered ? 0.13 : 0.03) - scene.environmentIntensity) * Math.min(1, dt * 3); if (!begun) { motel.update(dt); if (!lit) { lit = true; dress.power(true); } dress.update(dt, time, desk); dress.batch?.show('forecourt', () => false); road(0.5 + Math.sin(time * 0.08) * 0.5); for (const n in actors) actors[n].update(dt); return; }
   link.step(dt); const s = link.state, busy = !!s.holds[me] || !!s.talking[me] || !!ask || !$('panel').hidden || cut >= 0 || intro >= 0, hidden = cut >= 0 || intro >= 0;
   for (const p of P) { const b = bodies[p], q = b.root.position, low = crouched(q); let gait = 'idle'; b.root.visible = !hidden && (solo || p === me || HERE[p]);
     if (solo || p === me) { const k = (c) => p === me && !busy && keys.has(c), f = k('KeyW') - k('KeyS'), r = k('KeyD') - k('KeyA'), run = k('ShiftLeft') && !low;
