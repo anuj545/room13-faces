@@ -5,7 +5,7 @@ import { npcBrief, goal, nudge } from './rules.js';
 export const lies = {
   dolores: {
     left_tuesday: { lie: ['Voss checked out Tuesday.', 'Thirteen? Empty since Tuesday, hon.', 'Tuesday. Paid cash, left early. People do.'], dead: ['Then he walked off with the key. People do. Go on through, then, and keep your voices down.', 'All right. So he is not on the road. That is all you get.', 'You read other people\'s books, do you. Fine. Door\'s open.'] },
-    pipes_in_the_ice_room: { lie: ['Ice room\'s shut since the flood. Pipes.', 'Those towels are for the leak.', 'Nobody down that end but the plumbing.'], dead: ['I take a guest food. He can\'t pay. And he\'s not in thirteen, thirteen\'s a store room. Here. Look for yourself.', 'Two towels a night. You try leaving a man without a towel. Take the key, it\'s only storage.'] },
+    pipes_in_the_ice_room: { lie: ['Ice room\'s shut since the flood. Pipes.', 'Those towels are for the leak.', 'Nobody down that end but the plumbing.'], dead: ['I take a guest food. He can\'t pay. And he\'s not in thirteen, thirteen\'s a store room. Here. Look for yourself.', 'Two towels a night. You try leaving a man without a towel. Take the key. I know what I said about the key.'] },
     thirteen_is_storage: { lie: ['I told you it was storage. Nobody ever believes the boring answer until they\'ve got wet feet.', 'Chairs and paint. That is thirteen.', 'It flooded. We never fixed it. There is your mystery.'], dead: ['So you found the rest of it.'] },
     no_second_books: { lie: ['No second books. The safe holds takings.', 'He counts, I sign. That is a motel.', 'There is one register and you have had your nose in it.'], dead: ['I signed what I was handed, for years. He\'d take it to the state. Burn it. He\'s my brother.', 'That is my name on every page. You think I don\'t know what it says.', 'Burn it and we all just worked here.'] },
   },
@@ -52,7 +52,7 @@ export const lines = { // sent by the rules as { type: 'line', text: id }
   voss_at_car: ['Take the book. If there is one seat, it is hers. She only signed because I was at school, and her signing paid for it.'],
   voss_at_car_burned: ['So it is gone. Then there is nothing to keep her here. The seat is hers.'],
   dolores_at_car: ['Don\'t you listen to him. He can\'t go back in that wall. Take him. And if that book is still in your hands, burn it before he talks you out of it.'],
-  where_he_wrote_it: ['That is what he banked. What he wrote down is in her register, out front. The night takings. Take one from the other, oldest first.'], // Voss, the first time somebody reads the wall
+  where_he_wrote_it: ['That is what he banked. What he wrote down is in her register, out front. She keeps things in order. I never did.'], // Voss, the first time somebody reads the wall
   voss_on_slips: ['What he banked. Now find what he wrote. Her register, night takings.'],
   voss_on_register: ['That is his version. Hold it up against my wall.'],
   voss_on_log: ['Every night. She never once asked me to stop.'],
@@ -62,6 +62,8 @@ export const lines = { // sent by the rules as { type: 'line', text: id }
   on_answered: ['A crossed line. Old wires, in weather like this.'],
   on_cord: ['It went to a phone. There was a phone. Now there isn\'t.'],
   on_the_line: ['Nobody rings this line. Is one of you standing in thirteen? Then tell them to look at the floor. Count it there. Then count it in eleven.'],
+  you_counted: ['Four metres. So one of you can count. I am in the part that is missing, and it opens from both sides at once.'], // rung after the count
+  read_it_then: ['Go on. Read it. I am tired of standing in front of it.'], // Dolores, once her brother is found
   not_again: ['Not again. She will hear it. Count the floor.'],
   wrong_wall: ['Wrong wall.'], // Voss, muffled, from behind the false wall
   part_they_let_you_see: ['Thirteen\'s short. You\'re standing in the part they let you see.'],
@@ -93,18 +95,19 @@ export const endings = {
 export const nudges = {
   'Get the lights back': ['room', 'The breaker lid ticks against its spring.', 'One of you holds the lid. Two of your cards have the order between them.'],
   'Somebody left a message': ['room', 'A red light blinks on the desk.', 'Play the answering machine.'],
-  'Get into Room 11, next door to 13': ['room', 'Two hooks on the key rack are empty.', 'Look at the ice machine, and read what is stuck to it.'],
-  'Prove to Dolores that Voss never left': ['dolores', 'Stop looking at my register.', 'The tape, the register, the key rack. Show Dolores two of them.'],
-  'Get the key out of the ice': ['room', 'Something is frozen in the ice tray.', 'One of you holds the ICE switch at the breaker. The other waits by the machine.'],
+  'Keys 11 and 13 are not on the rack': ['room', 'Two hooks on the key rack are empty.', 'Look at the ice machine, and read what is stuck to it.'],
+  'Dolores says he left on Tuesday': ['dolores', 'Stop looking at my register.', 'The tape, the register, the key rack. Show Dolores two of them.'],
+  'Key 11 is frozen solid': ['room', 'Something is frozen in the ice tray.', 'One of you holds the ICE switch at the breaker. The other waits by the machine.'],
   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
-  'Ask Dolores who the towels are for': ['dolores', 'You\'ve been at my cart.', 'Talk to Dolores and show the housekeeping log.'],
+  'Dolores signs for two towels a night. Who for?': ['dolores', 'You\'ve been at my cart.', 'Talk to Dolores and show the housekeeping log.'],
   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
   'Thirteen is empty. Look again': ['room', 'Somebody has painted over a phone cord.', 'Follow the phone cord along the back wall of 13.'],
   'Where does the phone cord go?': ['room', 'The office phone has five lines. Two have lost their labels.', 'One of you waits in 13. The other rings the two blank lines from the office phone.'],
   'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the squares, wall to wall.'],
-  'Two catches, one moment': ['voss', 'Both. Or not at all.', 'One in the wardrobe, one behind the chairs in thirteen. On three.'],
-  'What he wrote down against what he banked': ['voss', 'He writes one number and banks another.', 'Read my wall out loud to somebody at the register. Take one from the other, in thousands.'],
+  'Thirteen is four metres short': ['voss', 'Both. Or not at all.', 'One in the wardrobe, one behind the chairs in thirteen. On three.'],
+  'He did his sums on the wall': ['voss', 'He writes one number and banks another.', 'Read my wall out loud to somebody at the register. Take one from the other, in thousands, oldest night first.'],
   'Get out the back': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together.'],
+  'Get out the back, with the ledger or without it': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together. The book can burn at the counter, or at the car.'],
   'Get out the back, under some other noise': ['room', 'The dryers in the laundry roar like a truck.', 'One of you holds the dryer button and lets go. You have thirty seconds to lift the grate.'],
   'Who gets the seat': ['room', 'The engine is running.', 'Say it out loud, then all choose the same.'],
 };
@@ -116,11 +119,11 @@ const OPENINGS = {
   corridor: ['Lights are on, so you\'ve been busy. Mind your step, and keep your voices down.', 'Hm. The hallway\'s lit again. I didn\'t do that.'],
   evidence: ['You\'ve been reading things that aren\'t yours. Go on, then. Ask.', 'Careful, hon. Paper has a way of coming back on whoever carries it.'],
   room13: ['Wet feet? Good. Now you know why I said storage.'] /* the line on the housekeeping log says storage first */,
-  wardrobe: ['...You went into Eleven. Sit down, hon. No. Don\'t. Tell me what he looks like.', 'Nobody was meant to find that. Say what you think you know.'],
+  wardrobe: ['...You went into Eleven. Sit down, hon. No. Don\'t. Tell me he\'s been eating.', 'Nobody was meant to find that. Say what you think you know.'],
   ledger: ['I know what that is. Give it here. Please.'],
   owner: ['That is his car. Go. Out the back, hon, and do not stop.', 'He\'s home early. Tell me what you want to be true by morning.'],
 };
-const VOSS_OPENINGS = { ledger: ['That is the one he hides. Do not let her near a match.', 'That book is older than your career. Think carefully about what you do with it.'], start: ['Three weeks, and you are the first face that is not hers. Is she all right?', 'Night audit. Nobody else was going to do it. Talk quickly.'] };
+const VOSS_OPENINGS = { ledger: ['That is the one he hides. Do not let her near a match.', 'That book is older than your career. Think carefully about what you do with it.'], start: ['Three weeks, and you are the first face that is not hers. Is she all right out there tonight?', 'Night audit. Nobody else was going to do it. Talk quickly.'] };
 export function opening(npc, s, said = []) {
   if (npc === 'voss') return pick(s.ledger ? VOSS_OPENINGS.ledger : VOSS_OPENINGS.start, said);
   const stage = s.ownerHere ? 'owner' : s.ledger ? 'ledger' : s.doors.wardrobe ? 'wardrobe' : s.doors.room13 ? 'room13' : s.items.key13 ? 'evidence' : s.doors['office-corridor'] ? 'corridor' : 'start'; return pick(OPENINGS[stage], said);
@@ -156,7 +159,7 @@ export function promptFor(npc, state, { player = 'hon', said = [] } = {}) {
 }
 
 // Everything a character says word for word, and who says it, so it can be recorded. After changing a line run: npm run voices
-const VOSS_LINES = ['wrong_wall', 'part_they_let_you_see', 'where_he_wrote_it', 'on_the_line', 'not_again'];
+const VOSS_LINES = ['wrong_wall', 'part_they_let_you_see', 'where_he_wrote_it', 'on_the_line', 'you_counted', 'not_again'];
 export function spokenLines() {
   const out = [], add = (who, list) => { for (const text of list) if (!out.some((o) => o.who === who && o.text === text)) out.push({ who, text }); };
   add('owner', tape); add('voss', firstSight); for (const who of ['dolores', 'voss']) { for (const l of Object.values(lies[who])) add(who, [...l.lie, ...l.dead]); add(who, stalls[who]); }

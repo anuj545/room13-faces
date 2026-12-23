@@ -23,7 +23,7 @@ export const registerThirteen = { title: 'REGISTER, ROOM 13', cols: [44, 290, 42
 const money = (n) => '$' + n.toLocaleString('en-US'), nth = (d) => d + (d % 10 === 1 && d !== 11 ? 'st' : d % 10 === 2 && d !== 12 ? 'nd' : d % 10 === 3 && d !== 13 ? 'rd' : 'th');
 export function booksDoc(id, pages) {
   return id === 'wall'
-    ? { title: 'BANK SLIPS, circled in red', cols: [44, 380], rows: [['Paid in', 'Amount'], ...pages.map((p) => [nth(p.day), money(p.banked)])], foot: 'what he BANKED. what he wrote: her register' }
+    ? { title: 'BANK SLIPS, circled in red', cols: [44, 380], rows: [['Paid in', 'Amount'], ...pages.map((p) => [nth(p.day), money(p.banked)])], foot: 'what he BANKED' }
     : { title: 'REGISTER, NIGHT TAKINGS', cols: [44, 380], rows: [['Night of', 'Taken'], ...pages.map((p) => [nth(p.day), money(p.written)])], foot: 'the gap is always whole thousands' };
 }
 

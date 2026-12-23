@@ -64,9 +64,9 @@
    "file": "dolores-103e879ebd.m4a",
    "seconds": 7.19
   },
-  "dolores|Two towels a night. You try leaving a man without a towel. Take the key, it's only storage.": {
-   "file": "dolores-e2d750c01b.m4a",
-   "seconds": 6.1
+  "dolores|Two towels a night. You try leaving a man without a towel. Take the key. I know what I said about the key.": {
+   "file": "dolores-e078090f02.m4a",
+   "seconds": 6.99
   },
   "dolores|I told you it was storage. Nobody ever believes the boring answer until they've got wet feet.": {
    "file": "dolores-51f7575027.m4a",
@@ -260,9 +260,9 @@
    "file": "dolores-60216b9db4.m4a",
    "seconds": 8.46
   },
-  "voss|That is what he banked. What he wrote down is in her register, out front. The night takings. Take one from the other, oldest first.": {
-   "file": "voss-ba62b30bee.m4a",
-   "seconds": 8.18
+  "voss|That is what he banked. What he wrote down is in her register, out front. She keeps things in order. I never did.": {
+   "file": "voss-94d40479eb.m4a",
+   "seconds": 7.03
   },
   "voss|What he banked. Now find what he wrote. Her register, night takings.": {
    "file": "voss-029074f40a.m4a",
@@ -300,6 +300,14 @@
    "file": "voss-a5f3bcaf1a.m4a",
    "seconds": 8.75
   },
+  "voss|Four metres. So one of you can count. I am in the part that is missing, and it opens from both sides at once.": {
+   "file": "voss-ee6a8c611f.m4a",
+   "seconds": 7.09
+  },
+  "dolores|Go on. Read it. I am tired of standing in front of it.": {
+   "file": "dolores-63257f53f8.m4a",
+   "seconds": 3.62
+  },
   "voss|Not again. She will hear it. Count the floor.": {
    "file": "voss-10af38d310.m4a",
    "seconds": 2.74
@@ -336,9 +344,9 @@
    "file": "dolores-e09e19eba7.m4a",
    "seconds": 3.42
   },
-  "dolores|...You went into Eleven. Sit down, hon. No. Don't. Tell me what he looks like.": {
-   "file": "dolores-8d2173842c.m4a",
-   "seconds": 4.94
+  "dolores|...You went into Eleven. Sit down, hon. No. Don't. Tell me he's been eating.": {
+   "file": "dolores-502a904dc4.m4a",
+   "seconds": 4.67
   },
   "dolores|Nobody was meant to find that. Say what you think you know.": {
    "file": "dolores-1a10942279.m4a",
@@ -364,9 +372,9 @@
    "file": "voss-dddd07ed82.m4a",
    "seconds": 4.54
   },
-  "voss|Three weeks, and you are the first face that is not hers. Is she all right?": {
-   "file": "voss-8347dfc531.m4a",
-   "seconds": 4.48
+  "voss|Three weeks, and you are the first face that is not hers. Is she all right out there tonight?": {
+   "file": "voss-2b19ff78a1.m4a",
+   "seconds": 5.32
   },
   "voss|Night audit. Nobody else was going to do it. Talk quickly.": {
    "file": "voss-ee26521706.m4a",
@@ -416,9 +424,9 @@
    "file": "voss-b7cec3d6b5.m4a",
    "seconds": 2.41
   },
-  "voss|Read my wall out loud to somebody at the register. Take one from the other, in thousands.": {
-   "file": "voss-c9f01bb5ed.m4a",
-   "seconds": 5.98
+  "voss|Read my wall out loud to somebody at the register. Take one from the other, in thousands, oldest night first.": {
+   "file": "voss-39b4381f05.m4a",
+   "seconds": 7.38
   }
  }
 }
