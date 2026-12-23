@@ -34,6 +34,6 @@ Eight guests, picked in the lobby. Nobody can take one that is already taken. Tr
 
 The private cards (The Auditor, The Witness and so on) are separate from this and do not change.
 
-Browsers may keep the old bodies, because the file names are the same. Load them with `?v=2` on the end.
+The file names are the same as before, so load them with `bodyUrl(body)` from `guests.js`. It adds a version, so nobody gets an old body from their browser's cache.
 
 Bodies are from Microsoft Rocketbox, MIT licence.

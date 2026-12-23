@@ -6,7 +6,7 @@
 // It never decides anything itself. It asks through onPick, and shows whatever update() says.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { GUESTS } from './guests.js';
+import { GUESTS, bodyUrl } from './guests.js';
 
 const CSS = `
 .gp{box-sizing:border-box;width:300px;flex:none;color:#f2e9d8;font:14px/1.45 Inter,system-ui,sans-serif;background:rgba(12,9,8,.86);border:1px solid rgba(255,179,92,.28);border-radius:6px;padding:18px 18px 16px;text-align:center;user-select:none}
@@ -19,7 +19,7 @@ const CSS = `
 :has(> .gp){gap:18px;flex-wrap:wrap;overflow-y:auto;align-items:safe center;align-content:safe center;padding-block:14px;box-sizing:border-box}
 @media (max-width:980px){.gp{width:min(100%,460px)}.gp-stage{height:210px}}`;
 
-export function createGuestPicker({ onPick = () => {}, models = '/models/rocketbox-v', portraits = '/guests/', loader = new GLTFLoader() } = {}) {
+export function createGuestPicker({ onPick = () => {}, portraits = '/guests/', loader = new GLTFLoader() } = {}) {
   if (!document.getElementById('gp-css')) { const s = document.createElement('style'); s.id = 'gp-css'; s.textContent = CSS; document.head.append(s); }
   const el = document.createElement('section'); el.className = 'gp'; el.setAttribute('aria-label', 'Choose who you are');
   el.innerHTML = `<div class="gp-k">WHO CHECKED IN?</div><div class="gp-stage"><button type="button" class="gp-arrow" data-d="-1" aria-label="Previous guest">‹</button><button type="button" class="gp-arrow" data-d="1" aria-label="Next guest">›</button></div><div class="gp-name"></div><div class="gp-line" aria-live="polite"></div><div class="gp-row"></div>`;
@@ -43,7 +43,7 @@ export function createGuestPicker({ onPick = () => {}, models = '/models/rocketb
   const pool = document.createElement('canvas'); pool.width = pool.height = 128; { const c = pool.getContext('2d'), r = c.createRadialGradient(64, 64, 0, 64, 64, 64); r.addColorStop(0, 'rgba(255,196,130,.5)'); r.addColorStop(0.35, 'rgba(190,120,70,.22)'); r.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = r; c.fillRect(0, 0, 128, 128); }
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pool), transparent: true, depthWrite: false })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
   const loaded = new Map(); let figure = null, wanted = null, spin = 0.35, drag = null, raf = 0, last = 0; const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const load = (g) => { if (!loaded.has(g.body)) loaded.set(g.body, loader.loadAsync(`${models}${g.body}.glb`).then((gl) => {
+  const load = (g) => { if (!loaded.has(g.body)) loaded.set(g.body, loader.loadAsync(bodyUrl(g.body)).then((gl) => {
     const o = gl.scene, holder = new THREE.Group(), mixer = new THREE.AnimationMixer(o), idle = gl.animations.find((a) => /idle/i.test(a.name)), mats = new Set();
     if (idle) { mixer.clipAction(idle).play(); mixer.setTime(0); } o.updateMatrixWorld(true); const box = new THREE.Box3(), b = new THREE.Box3();
     o.traverse((m) => { if (!m.isMesh) return; m.frustumCulled = false; if (m.isSkinnedMesh) { m.computeBoundingBox(); box.union(b.copy(m.boundingBox).applyMatrix4(m.matrixWorld)); } for (const t of [].concat(m.material)) {  mats.add(t); } });
