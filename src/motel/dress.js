@@ -1,6 +1,7 @@
 // Dressing, light, weather and the power state for the motel.
 import * as THREE from 'three';
 import { documents, paper } from './documents.js';
+import { proofWall } from './proof.js';
 
 const std = (color, roughness = 0.7, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
 const glow = (color, k = 2) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) });
@@ -45,9 +46,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
     if (n === 11) { B(0.5, 0.7, 1.5, wood, 21.1, 0.35, 11.3); P(B(0.06, 0.6, 1.0, dark, 21.1, 1.05, 11.3)); for (const z of [8.5, 9.5]) B(0.62, 2.1, 0.05, wood, 21.12, 1.05, z); B(0.66, 0.06, 1.1, wood, 21.12, 2.12, 9.0); B(0.03, 0.03, 0.96, steel, 21.1, 1.85, 9.0); for (const z of [8.62, 8.72, 9.4]) B(0.42, 0.95, 0.05, z > 9 ? red : linen, 21.1, 1.35, z); }
   }
   // Room 13 is lived in: map wall, papers and string towards room 11's side
-  for (let i = 0; i < 26; i++) { const p = add(new THREE.PlaneGeometry(0.2 + (i % 3) * 0.06, 0.26), cream, 21.585, 1.15 + ((i * 7) % 10) * 0.11, 9.75 + ((i * 13) % 24) * 0.1, Math.PI / 2); p.rotation.x = 0; p.rotation.z = Math.sin(i * 9) * 0.12; }
-  const pins = []; for (let i = 0; i < 14; i++) pins.push(new THREE.Vector3(21.6, 1.2 + ((i * 7) % 10) * 0.11, 9.75 + ((i * 13) % 24) * 0.1));
-  g.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(pins), new THREE.LineBasicMaterial({ color: 0xc02a2a })));
+  const proof = proofWall(); proof.position.set(21.575, 0, 10.9); proof.rotation.y = Math.PI / 2; g.add(proof);
   P(B(1.5, 0.74, 0.7, wood, 22.1, 0.37, 11.1, Math.PI / 2), B(0.36, 0.05, 0.26, std(0x2f5a3a, 0.6), 22.1, 0.77, 11.0, 0.2), B(0.3, 0.2, 0.22, cream, 22.0, 0.84, 11.55), add(new THREE.ConeGeometry(0.13, 0.18, 20, 1, true), dark, 21.95, 1.3, 10.8), B(0.02, 0.5, 0.02, dark, 21.85, 1.0, 10.7));
   const tv = add(new THREE.PlaneGeometry(0.9, 0.52), glow(0x7fb2d8, 0.5), 25.2, 1.1, 8.5);
   // The decoy: stacked chairs, paint tins, a stripped mattress, standing water
