@@ -4,7 +4,7 @@
 //   every frame:  owner.update(dt, ownerPos(state, serverNow))                                   // null hides him. serverNow: state.last plus the time since that state arrived
 // Add it at the start and leave it: the light exists from the first frame, so switching it on never stalls the picture.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { modelLoader } from './loader.js';
 
 const inPlace = (clip) => { for (const t of clip.tracks) if (/Pelvis\.position$/.test(t.name)) { const v = t.values, n = v.length / 3; for (let k = 0; k < 3; k++) { const d = v[(n - 1) * 3 + k] - v[k]; for (let i = 0; i < n; i++) v[i * 3 + k] -= (d * i) / (n - 1); } } return clip; };
 
@@ -16,7 +16,7 @@ function beam() { // a cone of lit dust. Bright at the glass, gone by five metre
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 5; return o;
 }
 
-export async function createOwner(parent, { loader = new GLTFLoader(), base = '/characters/', onStep = () => {}, shadow = true, occluders = () => [] } = {}) {
+export async function createOwner(parent, { loader = modelLoader(), base = '/fast/', onStep = () => {}, shadow = true, occluders = () => [] } = {}) {
   const [g, walker] = await Promise.all([loader.loadAsync(base + 'owner.glb'), loader.loadAsync(base + 'player.glb')]);
   const root = new THREE.Group(); root.name = 'owner'; root.visible = false; root.add(g.scene); parent.add(root);
   g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.material.metalness = 0; o.material.roughnessMap = null; o.material.roughness = 0.75; } });

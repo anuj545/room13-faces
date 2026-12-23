@@ -1,7 +1,7 @@
 // Real furniture over the stand-ins. Models are Poly Haven, CC0. Call once after buildMotel and dressMotel:
 //   await furnish(dress);   // props.glb loads in the background, the stand-ins hide when it arrives
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { modelLoader } from './loader.js';
 import { batchStatic } from './batch.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -43,7 +43,7 @@ function bedsideLamp(x, y, z, on) {
   const shade = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.14, 0.18, 28, 1, true), new THREE.MeshBasicMaterial({ color: new THREE.Color(on).multiplyScalar(1.15), side: THREE.DoubleSide })); shade.position.y = 0.32; g.add(base, shade); g.position.set(x, y, z); return g;
 }
 
-export async function furnish(dress, { url = '/props.glb', loader = new GLTFLoader(), motel = null } = {}) {
+export async function furnish(dress, { url = '/fast/props.glb', loader = modelLoader(), motel = null } = {}) {
   const gltf = await loader.loadAsync(url), kit = {}; for (const o of [...gltf.scene.children]) kit[o.name.replace(/^prop_/, '')] = o;
   const g = new THREE.Group(); g.name = 'furniture';
   for (const [name, x, y, z, turn, k] of PLACE) {

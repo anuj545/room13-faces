@@ -3,10 +3,10 @@
 //   const acts = addMoves(mixer, extra, walkClip);         // per character: { crouch, crouchWalk, knock, listen, tryDoor }
 // crouchWalk is made on the spot: the crouch pose, with the leg swing of the character's own walk added on top.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { modelLoader } from './loader.js';
 
 const NAMES = { crouch: 'm_crouch_idle', knock: 'm_knock_door', listen: 'm_listen_door', tryDoor: 'm_try_door_inwards' };
-export async function loadMoves(url = '/characters/moves.glb', loader = new GLTFLoader()) { const g = await loader.loadAsync(url); return Object.fromEntries(Object.entries(NAMES).map(([k, n]) => [k, g.animations.find((c) => c.name === n)])); }
+export async function loadMoves(url = '/fast/moves.glb', loader = modelLoader()) { const g = await loader.loadAsync(url); return Object.fromEntries(Object.entries(NAMES).map(([k, n]) => [k, g.animations.find((c) => c.name === n)])); }
 
 export function makeCrouchWalk(walk, crouch, swing = 0.62) {
   const rot = (c, bone) => c.tracks.find((t) => t.name === bone + '.quaternion'), q = new THREE.Quaternion(), tracks = [];

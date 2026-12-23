@@ -1,12 +1,12 @@
 // People in the motel who are not players. The host loads them and drives their state.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { modelLoader } from './loader.js';
 
 // Motel coordinates. face is the point the actor looks towards when idle.
-export const actors = { voss: { url: '/characters/voss.glb', x: 24.7, z: 9.55, face: [21.2, 9.0], clips: { idle: 'm_idle_neutral_01', nervous: 'm_idle_nervous_01', talk: 'm_gestic_talk_neutral_01', listen: 'm_gestic_listen_neutral_01', sit: 'm_sit_chair_idle_nervous_01' } },
-  dolores: { url: '/characters/dolores.glb', x: 6.9, z: 5.55, face: [6.9, 3], clips: { idle: 'f_idle_neutral_01', nervous: 'f_idle_nervous_01', talk: 'f_gestic_talk_neutral_01', listen: 'f_gestic_listen_neutral_01' } } }; // behind the counter of the test office
+export const actors = { voss: { url: '/fast/voss.glb', x: 24.7, z: 9.55, face: [21.2, 9.0], clips: { idle: 'm_idle_neutral_01', nervous: 'm_idle_nervous_01', talk: 'm_gestic_talk_neutral_01', listen: 'm_gestic_listen_neutral_01', sit: 'm_sit_chair_idle_nervous_01' } },
+  dolores: { url: '/fast/dolores.glb', x: 6.9, z: 5.55, face: [6.9, 3], clips: { idle: 'f_idle_neutral_01', nervous: 'f_idle_nervous_01', talk: 'f_gestic_talk_neutral_01', listen: 'f_gestic_listen_neutral_01' } } }; // behind the counter of the test office
 
-export async function loadActor(name, loader = new GLTFLoader()) {
+export async function loadActor(name, loader = modelLoader()) {
   const a = actors[name], g = await loader.loadAsync(a.url), root = new THREE.Group(); root.name = name; root.add(g.scene);
   g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.material.metalness = 0; o.material.roughnessMap = null; o.material.roughness = 0.75; } });
   root.position.set(a.x, 0, a.z); root.rotation.y = Math.atan2(a.face[0] - a.x, a.face[1] - a.z);

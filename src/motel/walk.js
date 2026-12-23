@@ -2,7 +2,7 @@
 import { createOwner } from './owner.js';
 import { createFollowCamera } from './camera.js';
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { modelLoader } from './loader.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
@@ -31,7 +31,7 @@ const player = new THREE.Group(); player.position.set(spawn.x, 0, spawn.z); play
 let mixer, acts = {}, cur;
 // Walk and run clips carry forward drift on the pelvis; remove the straight-line part so the controller moves the body.
 function inPlace(clip) { for (const t of clip.tracks) if (/Pelvis\.position$/.test(t.name)) { const v = t.values, n = v.length / 3; for (let k = 0; k < 3; k++) { const d = v[(n - 1) * 3 + k] - v[k]; for (let i = 0; i < n; i++) v[i * 3 + k] -= (d * i) / (n - 1); } } return clip; }
-const ready = new GLTFLoader().loadAsync('/characters/player.glb').then((g) => {
+const ready = modelLoader().loadAsync('/fast/player.glb').then((g) => {
   g.scene.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.frustumCulled = false; o.material.metalness = 0; o.material.roughnessMap = null; o.material.roughness = 0.72; } }); player.add(g.scene);
   mixer = new THREE.AnimationMixer(g.scene); for (const c of g.animations) acts[c.name.replace(/^[mf]_|_neutral_01$|_01$/g, '')] = mixer.clipAction(inPlace(c)); play('idle');
 });

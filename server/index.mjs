@@ -5,6 +5,9 @@
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { brotliCompress, constants as Z } from 'node:zlib';
+import { promisify } from 'node:util';
 import { randomBytes, randomInt } from 'node:crypto';
 import { extname, join, normalize, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -20,6 +23,8 @@ let BUILD = 'unknown'; try { BUILD = execFileSync('git', ['log', '-1', '--format
 
 // --- the page ---
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.m4a': 'audio/mp4', '.svg': 'image/svg+xml' };
+const PACK = new Set(['.html', '.js', '.css', '.json', '.svg', '.glb']), packed = new Map(), squeeze = promisify(brotliCompress); // compressed once, then kept in memory
+const pack = (file) => { if (!packed.has(file)) packed.set(file, readFile(file).then((b) => squeeze(b, { params: { [Z.BROTLI_PARAM_QUALITY]: extname(file) === '.glb' ? 5 : 9, [Z.BROTLI_PARAM_SIZE_HINT]: b.length } })).catch((e) => { packed.delete(file); throw e; })); return packed.get(file); };
 const http = createServer((req, res) => {
   let path; try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (path.includes('\0')) throw 0; } catch { res.writeHead(400); return res.end('bad address'); } // one bad address must not take the building down either
   if (path === '/healthz') return res.end(JSON.stringify({ ok: true, build: BUILD, rooms: rooms.size, players: [...rooms.values()].reduce((n, r) => n + r.members.size, 0) }));
@@ -27,7 +32,9 @@ const http = createServer((req, res) => {
   const file = normalize(join(dist, path === '/' ? 'play.html' : path)); if (!file.startsWith(dist + sep) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404); return res.end('not found'); }
   const size = statSync(file).size, head = { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : extname(file) === '.html' ? 'no-cache' : 'public, max-age=3600', 'accept-ranges': 'bytes' };
   const m = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range || ''); if (m && +m[1] < size) { const a = +m[1], b = Math.min(size - 1, m[2] ? +m[2] : size - 1); res.writeHead(206, { ...head, 'content-range': `bytes ${a}-${b}/${size}`, 'content-length': b - a + 1 }); return createReadStream(file, { start: a, end: b }).pipe(res); }
-  res.writeHead(200, { ...head, 'content-length': size }); if (req.method === 'HEAD') return res.end(); createReadStream(file).pipe(res);
+  const plain = () => { res.writeHead(200, { ...head, 'content-length': size }); if (req.method === 'HEAD') return res.end(); createReadStream(file).pipe(res); };
+  if (PACK.has(extname(file))) { head.vary = 'accept-encoding'; if (/\bbr\b/.test(req.headers['accept-encoding'] || '')) return void pack(file).then((b) => { res.writeHead(200, { ...head, 'content-encoding': 'br', 'content-length': b.length }); res.end(req.method === 'HEAD' ? undefined : b); }, plain); }
+  plain();
 });
 
 // --- the rooms ---

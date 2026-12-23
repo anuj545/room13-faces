@@ -1,7 +1,7 @@
 // The whole game. On its own address with server/index.mjs behind it: two to four people, real time, voice. With ?solo (or ?seed=42) it runs in one tab,
 // one person has both bodies and swaps with Tab, and whoever you leave keeps holding what they held.
 import * as THREE from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { modelLoader } from './loader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -67,8 +67,8 @@ const resize = () => { renderer.setSize(innerWidth, innerHeight); composer.setSi
 }
 const red = new THREE.Mesh(new THREE.SphereGeometry(0.012, 12, 8), new THREE.MeshBasicMaterial({ color: 0xff2200 })); red.position.set(1.58, 0.83, 7.1); scene.add(red);
 function inPlace(clip) { for (const t of clip.tracks) if (/Pelvis\.position$/.test(t.name)) { const v = t.values, n = v.length / 3; for (let k = 0; k < 3; k++) { const d = v[(n - 1) * 3 + k] - v[k]; for (let i = 0; i < n; i++) v[i * 3 + k] -= (d * i) / (n - 1); } } return clip; }
-const loader = new GLTFLoader(), actors = {}, lips = {}, TINT = [0xffffff, 0xd9b48a, 0x9fc2a0, 0xc79a9a]; let owner = null, voices = null, snd = null;
-const people = loader.loadAsync('/characters/player.glb').then((g) => { for (const c of g.animations) if (!/pinned/.test(c.name)) inPlace(c); return g; });
+const loader = modelLoader(), actors = {}, lips = {}, TINT = [0xffffff, 0xd9b48a, 0x9fc2a0, 0xc79a9a]; let owner = null, voices = null, snd = null;
+const people = loader.loadAsync('/fast/player.glb').then((g) => { for (const c of g.animations) if (!/pinned/.test(c.name)) inPlace(c); return g; });
 function label(text) { const c = document.createElement('canvas'); c.width = 512; c.height = 96; const g = c.getContext('2d'); g.font = '600 52px Georgia'; g.textAlign = 'center'; g.shadowColor = '#000'; g.shadowBlur = 12; g.fillStyle = '#efe6d0'; g.fillText(text, 256, 62); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: t, transparent: true, depthWrite: false, opacity: 0.85 })); s.scale.set(0.9, 0.17, 1); s.position.y = 1.98; return s; }
 function body(p, i, [x, z, h = 0.35]) {
   const root = new THREE.Group(); root.position.set(x, 0, z); root.rotation.y = h; scene.add(root); const b = (bodies[p] = { root, yaw: h, pitch: 0.12, acts: {}, gait: 'idle', play() {} }); if (!solo && p !== me) { b.tag = label(NAME[p]); root.add(b.tag); }
