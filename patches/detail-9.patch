@@ -1,0 +1,78 @@
+diff --git a/scripts/e2e-again.mjs b/scripts/e2e-again.mjs
+new file mode 100644
+index 0000000..d14632a
+--- /dev/null
++++ b/scripts/e2e-again.mjs
+@@ -0,0 +1,13 @@
++// Every model, picture and data file answers 502 the first time it is asked for. The game must still have all of them.
++import { chromium } from 'playwright'; import { CHROME, ARGS, startServer } from './e2e-helpers.mjs';
++const PORT = 8894, server = await startServer(PORT, { VOICE: 'off' }), AT = `http://127.0.0.1:${PORT}`, asked = new Map(); let bad = 0;
++const ok = (c, l, more = '') => { console.log((c ? 'PASS ' : 'FAIL ') + l, more); if (!c) bad++; };
++const b = await chromium.launch({ headless: true, executablePath: CHROME, args: ARGS });
++try {
++  const p = await (await b.newContext({ viewport: { width: 1000, height: 640 }, permissions: ['microphone'] })).newPage(), errs = []; p.on('pageerror', (e) => errs.push(e.message));
++  await p.route(/\/surfaces\/|\.(glb|mp3|ogg|json)(\?|$)/, async (r) => { const u = new URL(r.request().url()).pathname, n = (asked.get(u)?.n || 0) + 1; if (n === 1) { asked.set(u, { n }); return r.fulfill({ status: 502, body: 'tunnel' }); } const a = await r.fetch(); asked.set(u, { n, status: a.status() }); return r.fulfill({ response: a }); });
++  await p.goto(AT, { waitUntil: 'domcontentloaded' }); await p.fill('#name-input', 'Alice'); await p.click('#btn-enter'); await p.waitForSelector('#btn-start:visible', { timeout: 20000 });
++  const lost = () => [...asked].filter(([, a]) => a.status !== 200).map(([u]) => u), t0 = Date.now(); while ((asked.size < 10 || lost().length) && Date.now() - t0 < 30000) await p.waitForTimeout(300); await p.waitForTimeout(3000);
++  ok(asked.size >= 10, 'the files that can go missing were asked for', asked.size); ok(!lost().length, 'every one of them came the second time', lost().join(', ')); ok(['dolores', 'moves', 'props'].every((n) => [...asked.keys()].some((u) => u.includes(n))), 'Dolores, the walking and the furniture among them');
++  ok(!errs.length, 'no page errors', errs.join(' | '));
++} finally { await b.close(); await server.stop(); } console.log(bad ? `${bad} FAILED` : 'ALL PASS'); process.exit(bad ? 1 : 0);
+diff --git a/src/again.js b/src/again.js
+new file mode 100644
+index 0000000..d953d7c
+--- /dev/null
++++ b/src/again.js
+@@ -0,0 +1,15 @@
++// A tunnel or a home line drops the odd file. Ask again before giving up: without this, one bad answer while loading costs a player
++// Dolores, the furniture or the walking for the whole night. Only our own files, only plain reads, and never a file that is simply not there.
++const WAITS = [400, 1200, 3000];
++export function askAgain(plain, origin, waits = WAITS, sleep = (ms) => new Promise((r) => setTimeout(r, ms))) {
++  return async (input, init) => {
++    const asked = input instanceof Request, method = (init?.method || (asked ? input.method : 'GET')).toUpperCase();
++    if (method !== 'GET' || new URL(asked ? input.url : String(input), origin).origin !== origin) return plain(input, init);
++    for (let n = 0; ; n++) {
++      let bad; try { const r = await plain(asked ? input.clone() : input, init); if (r.status < 500 || n >= waits.length) return r; r.body?.cancel?.().catch?.(() => {}); } catch (e) { bad = e; }
++      if (bad && (bad.name === 'AbortError' || n >= waits.length)) throw bad;
++      await sleep(waits[n]);
++    }
++  };
++}
++if (typeof window !== 'undefined') window.fetch = askAgain(window.fetch.bind(window), location.origin);
+diff --git a/src/again.test.mjs b/src/again.test.mjs
+new file mode 100644
+index 0000000..d7559da
+--- /dev/null
++++ b/src/again.test.mjs
+@@ -0,0 +1,10 @@
++import assert from 'node:assert/strict'; import { askAgain } from './again.js';
++const O = 'http://motel.test', run = (answers, input = O + '/a.glb', init) => { let n = 0; const waited = [], f = askAgain(async () => { const a = answers[Math.min(n++, answers.length - 1)]; if (a instanceof Error) throw a; return new Response(a === 204 ? null : 'x', { status: a }); }, O, [1, 2, 3], async (ms) => { waited.push(ms); }); return f(input, init).then((r) => ({ status: r.status, n, waited }), (e) => ({ error: e.name, n })); };
++const abort = Object.assign(new Error('stop'), { name: 'AbortError' }), tests = [
++  ['a good file is asked for once', async () => assert.deepEqual(await run([200]), { status: 200, n: 1, waited: [] })],
++  ['a 502 and a dropped line are asked for again', async () => assert.deepEqual(await run([502, new TypeError('gone'), 200]), { status: 200, n: 3, waited: [1, 2] })],
++  ['it gives up in the end, with the true answer', async () => { assert.deepEqual(await run([502]), { status: 502, n: 4, waited: [1, 2, 3] }); assert.deepEqual(await run([new TypeError('gone')]), { error: 'TypeError', n: 4 }); }],
++  ['a file that is not there is not asked for twice', async () => assert.equal((await run([404])).n, 1)],
++  ['sent data, other sites and stopped requests are left alone', async () => { assert.equal((await run([502], O + '/x', { method: 'POST' })).n, 1); assert.equal((await run([502], 'https://elsewhere.test/x')).n, 1); assert.equal((await run([abort])).n, 1); }],
++  ['a Request object works too', async () => assert.equal((await run([503, 200], new Request(O + '/a.glb'))).status, 200)],
++]; for (const [name, f] of tests) { await f(); console.log('ok', name); } console.log(tests.length + ' passed');
+diff --git a/src/areas/motel/surfaces.js b/src/areas/motel/surfaces.js
+index 9bb3d65..497a962 100644
+--- a/src/areas/motel/surfaces.js
++++ b/src/areas/motel/surfaces.js
+@@ -7,7 +7,7 @@ import * as THREE from 'three';
+ const flat = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); flat.needsUpdate = true;
+ const pictures = {}, waiting = [], time = { value: 0 };
+ function picture(name) {
+-  if (!pictures[name]) { const u = (pictures[name] = { value: flat }); waiting.push(new THREE.TextureLoader().loadAsync('/surfaces/' + name + '.jpg').then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; u.value = t; }, () => {})); } // no picture, no harm
++  if (!pictures[name]) { const u = (pictures[name] = { value: flat }); const ask = () => new THREE.TextureLoader().loadAsync('/surfaces/' + name + '.jpg'); waiting.push(ask().catch(() => new Promise((r) => setTimeout(r, 900)).then(ask)).then((t) => { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; t.colorSpace = THREE.NoColorSpace; u.value = t; }, () => {})); } // no picture, no harm
+   return pictures[name];
+ }
+ export const surfacesReady = () => Promise.all(waiting);
+diff --git a/src/main.ts b/src/main.ts
+index c365cda..5334c35 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -1,3 +1,4 @@
++import './again.js'; // first: every file after this is asked for again if the line drops it
+ import { EyeView, FIRST_FOV } from './view';
+ import { OwnLimbs } from './limbs';
+ import { limbsOf } from './limb-cut';
