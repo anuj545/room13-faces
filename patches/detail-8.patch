@@ -1,0 +1,143 @@
+diff --git a/WEAKNESSES.md b/WEAKNESSES.md
+index 2607452..e5412f1 100644
+--- a/WEAKNESSES.md
++++ b/WEAKNESSES.md
+@@ -5,7 +5,7 @@ Tested by scripts that play the whole game and by one tester who had never seen
+ 1. **The first puzzle is simple.** One reads the chart, one throws the switches. The order is never just counting up or down any more, so it cannot be done by habit, but it is still a warm-up.
+ 2. **Room 12 was the worst gap** (seven minutes lost). Voss's line, the goal and the light round the low cover are new and have not been tried on a new person.
+ 3. **The last act is new.** The owner's torch works in tests and in simulation: with somebody at the screens he never catches a careful player, without one he catches them about three times. The person at the screens can also ring two bells to draw him to one end or the other, which saves a careful pair about half a minute. Whether two people talking find it tense or tiresome is not known.
+-4. **With three or four players somebody can be idle in Room 12**, where one plays and one watches the lamps. The last act now keeps everybody busy: two wind, one watches the screens. Four scripted players finish the whole game.
++4. **With three or four players somebody can still wait.** The goal box now names a second job for whoever is free, before the ice and while two others work the piano. Nothing extra yet at the coat hooks or in the owner's flat. Four scripted players finish the whole game.
+ 5. **Some furniture still does nothing.** Most of what looks important now says so when you look at it. The counter bell and the ashtray do not.
+ 6. **The vote** now reminds everybody what is known about Voss and Dolores and who carries the ledger. Whether it feels like a real choice is untested on people.
+ 7. **Voice between two home networks** goes through the server if a direct line fails. Tested on one computer only.
+diff --git a/server/night-audit/rules.js b/server/night-audit/rules.js
+index 6f24f69..ba9b013 100644
+--- a/server/night-audit/rules.js
++++ b/server/night-audit/rules.js
+@@ -267,6 +267,13 @@ export function goal(s) {
+   if (s.over) return ''; if (!s.power) return 'Get the lights back'; if (!s.doors['office-corridor']) return 'Prove to Dolores that Voss never left'; if (!s.items.key11) return 'Get the key out of the ice'; if (!s.items.key13) return s.clues.log ? 'Ask Dolores about the towels for 13' : 'Find out who has been in 13';
+   if (!s.doors.room13) return 'Open Room 13'; if (!s.clues.short) return 'Rooms 11 and 13 should be twins. Are they?'; if (!s.doors.wardrobe) return 'Somebody is behind that wall. Get it open'; if (!s.ledger && !s.clues.pages) return !s.clues.wall ? 'Read what Voss has pinned to the wall' : s.doors.hatch12 || s.piano ? 'The cut pages are somewhere in Room 12' : 'The cut pages are in Room 12. Find a way in that is not the door'; if (!s.ledger) return 'What the owner wrote down against what he banked'; if (!s.doors.flat) return 'Open the door marked Private'; if (!s.items.keyLow) return s.clues.cameras ? 'Get the small key out of the corridor wall' : 'Look round the owner\'s flat'; if (!s.doors.grate && !s.doors.laundry) return 'Get out the back'; if (!s.doors.gate) return 'Wind both red wheels. Keep out of his torch'; return 'One seat left. Everybody to the car';
+ }
++// With three or four players, one other real job for whoever has nothing to do. Only what can be done now and will be needed later.
++export function spare(s) {
++  if (s.over || s.players.length < 3) return null;
++  if (s.doors['office-corridor'] && !s.items.key11 && !s.clues.log && s.feed !== 'ice') return 'Read the housekeeping log while the corridor is lit';
++  if (s.doors.wardrobe && s.clues.wall && !s.ledger) return 'Note the days and sums on Voss\'s wall';
++  return null;
++}
+ // After four quiet minutes, a nudge a character or the room can deliver. Null while the team is moving.
+ export function nudge(s, now) { const q = now - s.lastProgress; if (s.over || q < 240) return null; return { goal: goal(s), strength: q > 420 ? 'plain' : 'gentle' }; }
+ 
+@@ -277,4 +284,4 @@ export function npcBrief(s) {
+   const v = !s.doors['office-corridor'] ? null : !s.clues.short ? { voiceOnly: true, lie: 'held_by_the_owner', admits: [] } : !s.doors.wardrobe ? { voiceOnly: true, lie: null, admits: ['auditor', 'hooks'] } : { voiceOnly: false, lie: s.ledger ? null : 'dolores_sold_me_out', admits: ['auditor', 'brother', 'the_wall', ...(s.ledger ? ['dolores_protected_me'] : []), ...(s.ledger && !s.items.keyLow ? ['small_key'] : [])] };
+   return { dolores: { ...d, evidenceShown: shown }, voss: v };
+ }
+-export function publicState(s) { const { secret, ...rest } = s; return { ...rest, goal: goal(s) }; } // the code and the books never leave the server
++export function publicState(s) { const { secret, ...rest } = s; return { ...rest, goal: goal(s), spare: spare(s) }; } // the code and the books never leave the server
+diff --git a/server/night-audit/rules.test.mjs b/server/night-audit/rules.test.mjs
+index cfd3ce5..a9e7103 100644
+--- a/server/night-audit/rules.test.mjs
++++ b/server/night-audit/rules.test.mjs
+@@ -153,6 +153,10 @@ test('Room 12: the register no longer gives the written figures, only the cut pa
+ });
+ test('burning the ledger changes the ending', () => { const w = upTo(table(2), 'safe'); w.go('p2', 'dolores'); w.ok('p2', { type: 'burnLedger' }); steps.out(w); steps.car(w); assert.equal(w.s.over.ending, 'voss_burned'); });
+ test('time runs out into a real ending', () => { const w = upTo(table(2), 'power'); w.wait(MINUTES * 60); assert.equal(w.s.over.won, false); assert.equal(w.s.over.ending, 'owner'); });
++test('three players: a second job is named only when it can be done, and never for two', () => {
++  const at = (n, k) => publicState(upTo(table(n), k).s).spare; assert.match(at(3, 'dolores'), /housekeeping log/); assert.match(at(4, 'dolores'), /housekeeping log/); assert.equal(at(2, 'dolores'), null); assert.equal(at(3, 'power'), null); assert.equal(at(3, 'reveal'), null); assert.match(at(3, 'pages'), /Voss's wall/); assert.equal(at(2, 'pages'), null); assert.equal(at(3, 'safe'), null);
++  const w = upTo(table(3), 'dolores'); w.go('p2', 'housekeeping'); w.ok('p2', { type: 'read', id: 'housekeeping' }); assert.equal(publicState(w.s).spare, null);
++});
+ test('one goal at a time, and a nudge only when stuck', () => { const w = table(2); assert.equal(goal(w.s), 'Get the lights back'); assert.equal(nudge(w.s, 100), null); assert.equal(nudge(w.s, 300).strength, 'gentle'); assert.equal(nudge(w.s, 500).strength, 'plain'); });
+ test('every id the rules can send has words, and no line is said twice while there is a choice', () => {
+   const w = table(2); w.go('p1', 'register'); w.do('p1', { type: 'read', id: 'register' }); for (const k of Object.keys(steps)) { const g = goal(w.s); if (g) assert.ok(k === 'out' || story.nudges[g], 'no nudge for: ' + g); for (const n of ['dolores', 'voss']) { const b = npcBrief(w.s)[n]; if (b?.lie) assert.ok(story.lies[n][b.lie], n + ' ' + b.lie); if (b) assert.ok(story.scripted(n, w.s)); } steps[k](w); }
+diff --git a/src/main.ts b/src/main.ts
+index 145fa97..c365cda 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -735,8 +735,8 @@ function renderNightBreaker(): void {
+ 
+ function renderObjectives(): void {
+   if (freeRoam) { $('obj-list').innerHTML = '<div class="obj"><span class="box">▸</span><span>Nothing to solve. Look around.</span></div>'; return; }
+-  const goal = night.objective();
+-  if (goal !== null) { $('obj-list').innerHTML = `<div class="obj"><span class="box">▸</span><span>${escapeHtml(goal)}</span></div>`; return; } // one line, never the list
++  const goal = night.objective(), spare = night.spare();
++  if (goal !== null) { $('obj-list').innerHTML = `<div class="obj"><span class="box">▸</span><span>${escapeHtml(goal)}</span></div>` + (spare ? `<div class="obj spare"><span class="box">▸</span><span>Spare hands: ${escapeHtml(spare)}</span></div>` : ''); return; } // one line; with three or more players, one more for whoever is free
+   const st = serverState;
+   const items: { done: boolean; text: string }[] = [
+     { done: st.power, text: 'Restore the power' },
+diff --git a/src/night/bridge.ts b/src/night/bridge.ts
+index 5d4f806..330624d 100644
+--- a/src/night/bridge.ts
++++ b/src/night/bridge.ts
+@@ -16,7 +16,7 @@ export interface NightState {
+   players: string[]; power: boolean; seq: number[]; breaker?: string[]; feed?: 'corridor' | 'ice'; hooks?: number[]; thaw: number; holds: Record<string, string>; talking: Record<string, string>;
+   clues: Record<string, { by: string | null; at: number }>; items: Record<string, string | null>; counts: Record<string, { by: string; n: number }>;
+   doors: Record<string, boolean>; safeDays?: number[]; propped?: boolean; grateTried?: boolean; ownerHere: boolean; ownerAt: number | null; ledger: null | 'held' | 'burned'; votes: Record<string, string>;
+-  shown?: Record<string, boolean>; over: null | { won: boolean; ending: string; seat?: string; seconds: number; found?: string[] }; goal: string;
++  shown?: Record<string, boolean>; over: null | { won: boolean; ending: string; seat?: string; seconds: number; found?: string[] }; goal: string; spare?: string | null;
+   tapeAt?: number | null; wound?: Record<string, number>; bells?: Record<string, number>; round?: any; caught?: number; last?: number; piano?: boolean;
+ }
+ export type NightAction = { type: string; [k: string]: any };
+diff --git a/src/night/client.ts b/src/night/client.ts
+index fa06cf2..d8e83c3 100644
+--- a/src/night/client.ts
++++ b/src/night/client.ts
+@@ -384,6 +384,7 @@ export function createNightClient(deps: NightDeps) {
+     /** Voss is muffled until the wardrobe is open. */
+     vossHow,
+     dialogueClosed(npc: string | null): void { if (bridge.active && npc) bridge.act({ type: 'endTalk' }); dlgNpc = null; renderChips(null); },
++    spare(): string | null { return (bridge.state && !bridge.state.over && bridge.state.spare) || null; }, // three or four players: a second job
+     objective(): string | null { return bridge.state ? (bridge.state.over ? (bridge.state.over.won ? 'Out.' : 'The owner got here first.') : bridge.state.goal) : null; },
+     status(): string | null {
+       const st = bridge.state; if (!st) return null; const me = deps.myId();
+diff --git a/src/night/rules.js b/src/night/rules.js
+index 3ff1bc6..ecb39d1 100644
+--- a/src/night/rules.js
++++ b/src/night/rules.js
+@@ -267,6 +267,13 @@ export function goal(s) {
+   if (s.over) return ''; if (!s.power) return 'Get the lights back'; if (!s.doors['office-corridor']) return 'Prove to Dolores that Voss never left'; if (!s.items.key11) return 'Get the key out of the ice'; if (!s.items.key13) return s.clues.log ? 'Ask Dolores about the towels for 13' : 'Find out who has been in 13';
+   if (!s.doors.room13) return 'Open Room 13'; if (!s.clues.short) return 'Rooms 11 and 13 should be twins. Are they?'; if (!s.doors.wardrobe) return 'Somebody is behind that wall. Get it open'; if (!s.ledger && !s.clues.pages) return !s.clues.wall ? 'Read what Voss has pinned to the wall' : s.doors.hatch12 || s.piano ? 'The cut pages are somewhere in Room 12' : 'The cut pages are in Room 12. Find a way in that is not the door'; if (!s.ledger) return 'What the owner wrote down against what he banked'; if (!s.doors.flat) return 'Open the door marked Private'; if (!s.items.keyLow) return s.clues.cameras ? 'Get the small key out of the corridor wall' : 'Look round the owner\'s flat'; if (!s.doors.grate && !s.doors.laundry) return 'Get out the back'; if (!s.doors.gate) return 'Wind both red wheels. Keep out of his torch'; return 'One seat left. Everybody to the car';
+ }
++// With three or four players, one other real job for whoever has nothing to do. Only what can be done now and will be needed later.
++export function spare(s) {
++  if (s.over || s.players.length < 3) return null;
++  if (s.doors['office-corridor'] && !s.items.key11 && !s.clues.log && s.feed !== 'ice') return 'Read the housekeeping log while the corridor is lit';
++  if (s.doors.wardrobe && s.clues.wall && !s.ledger) return 'Note the days and sums on Voss\'s wall';
++  return null;
++}
+ // After four quiet minutes, a nudge a character or the room can deliver. Null while the team is moving.
+ export function nudge(s, now) { const q = now - s.lastProgress; if (s.over || q < 240) return null; return { goal: goal(s), strength: q > 420 ? 'plain' : 'gentle' }; }
+ 
+@@ -277,4 +284,4 @@ export function npcBrief(s) {
+   const v = !s.doors['office-corridor'] ? null : !s.clues.short ? { voiceOnly: true, lie: 'held_by_the_owner', admits: [] } : !s.doors.wardrobe ? { voiceOnly: true, lie: null, admits: ['auditor', 'hooks'] } : { voiceOnly: false, lie: s.ledger ? null : 'dolores_sold_me_out', admits: ['auditor', 'brother', 'the_wall', ...(s.ledger ? ['dolores_protected_me'] : []), ...(s.ledger && !s.items.keyLow ? ['small_key'] : [])] };
+   return { dolores: { ...d, evidenceShown: shown }, voss: v };
+ }
+-export function publicState(s) { const { secret, ...rest } = s; return { ...rest, goal: goal(s) }; } // the code and the books never leave the server
++export function publicState(s) { const { secret, ...rest } = s; return { ...rest, goal: goal(s), spare: spare(s) }; } // the code and the books never leave the server
+diff --git a/src/night/rules.test.mjs b/src/night/rules.test.mjs
+index 66ef01e..e7718e0 100644
+--- a/src/night/rules.test.mjs
++++ b/src/night/rules.test.mjs
+@@ -153,6 +153,10 @@ test('Room 12: the register no longer gives the written figures, only the cut pa
+ });
+ test('burning the ledger changes the ending', () => { const w = upTo(table(2), 'safe'); w.go('p2', 'dolores'); w.ok('p2', { type: 'burnLedger' }); steps.out(w); steps.car(w); assert.equal(w.s.over.ending, 'voss_burned'); });
+ test('time runs out into a real ending', () => { const w = upTo(table(2), 'power'); w.wait(MINUTES * 60); assert.equal(w.s.over.won, false); assert.equal(w.s.over.ending, 'owner'); });
++test('three players: a second job is named only when it can be done, and never for two', () => {
++  const at = (n, k) => publicState(upTo(table(n), k).s).spare; assert.match(at(3, 'dolores'), /housekeeping log/); assert.match(at(4, 'dolores'), /housekeeping log/); assert.equal(at(2, 'dolores'), null); assert.equal(at(3, 'power'), null); assert.equal(at(3, 'reveal'), null); assert.match(at(3, 'pages'), /Voss's wall/); assert.equal(at(2, 'pages'), null); assert.equal(at(3, 'safe'), null);
++  const w = upTo(table(3), 'dolores'); w.go('p2', 'housekeeping'); w.ok('p2', { type: 'read', id: 'housekeeping' }); assert.equal(publicState(w.s).spare, null);
++});
+ test('one goal at a time, and a nudge only when stuck', () => { const w = table(2); assert.equal(goal(w.s), 'Get the lights back'); assert.equal(nudge(w.s, 100), null); assert.equal(nudge(w.s, 300).strength, 'gentle'); assert.equal(nudge(w.s, 500).strength, 'plain'); });
+ test('every id the rules can send has words, and no line is said twice while there is a choice', () => {
+   const w = table(2); w.go('p1', 'register'); w.do('p1', { type: 'read', id: 'register' }); for (const k of Object.keys(steps)) { const g = goal(w.s); if (g) assert.ok(k === 'out' || story.nudges[g], 'no nudge for: ' + g); for (const n of ['dolores', 'voss']) { const b = npcBrief(w.s)[n]; if (b?.lie) assert.ok(story.lies[n][b.lie], n + ' ' + b.lie); if (b) assert.ok(story.scripted(n, w.s)); } steps[k](w); }
+diff --git a/src/style.css b/src/style.css
+index 390bf6c..65c4858 100644
+--- a/src/style.css
++++ b/src/style.css
+@@ -105,6 +105,7 @@ html, body { margin: 0; padding: 0; background: #000; color: var(--ink); font-fa
+ .obj-title { font-family: 'Share Tech Mono', monospace; font-size: 9.5px; letter-spacing: 0.24em; color: var(--ink-dim); margin-bottom: 6px; }
+ .obj { font-size: 12px; color: #b9ae9a; padding: 3px 0; display: flex; gap: 7px; align-items: flex-start; line-height: 1.3; }
+ .obj .box { color: #5e5548; }
++.obj.spare { opacity: 0.72; }
+ .obj.done { color: #86a98f; }
+ .obj.done .box { color: var(--teal); }
+ .controls-hint { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); font-family: 'Share Tech Mono', monospace; font-size: 10px; letter-spacing: 0.1em; color: rgba(255, 240, 220, 0.42); white-space: nowrap; }
