@@ -1,0 +1,296 @@
+diff --git a/src/areas/motel/build.js b/src/areas/motel/build.js
+index 180790e..6a5f9be 100644
+--- a/src/areas/motel/build.js
++++ b/src/areas/motel/build.js
+@@ -59,9 +59,9 @@ export function buildMotel({ office = true, ground = true } = {}) {
+   const doors = {}; const occluders = [];
+   const box = (w, h, d, mat, x, y, z, shadow = true) => {
+     const geo = new THREE.BoxGeometry(w, h, d); const uv = geo.attributes.uv, n = geo.attributes.normal;
+-    for (let i = 0; i < uv.count; i++) { // metre-scaled uvs, so textures never stretch
+-      const ax = Math.abs(n.getX(i)), ay = Math.abs(n.getY(i));
+-      uv.setXY(i, uv.getX(i) * (ax > 0.5 ? d : w), uv.getY(i) * (ay > 0.5 ? d : h));
++    const p = geo.attributes.position; for (let i = 0; i < uv.count; i++) { // uvs in metres from one origin, so the pattern runs straight on over doors and under windows
++      const nx = n.getX(i), ny = n.getY(i), nz = n.getZ(i), px = p.getX(i) + x, py = p.getY(i) + y, pz = p.getZ(i) + z;
++      if (Math.abs(ny) > 0.5) uv.setXY(i, px, -pz * ny); else if (Math.abs(nx) > 0.5) uv.setXY(i, -pz * nx, py); else uv.setXY(i, px * nz, py);
+     }
+     const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = shadow; m.receiveShadow = true; root.add(m); return m;
+   };
+@@ -83,7 +83,7 @@ export function buildMotel({ office = true, ground = true } = {}) {
+       const strip = (a, b, y1, y2) => { const f = Math.max(y1, outside.from || 0); clad(a, b, f, Math.min(y2, 0.95), tealMat); clad(a, b, Math.max(f, 0.95), y2, stuccoMat); };
+       for (const [r1, r2] of outside.ranges || [[0, len]]) { let at = r1; for (const o of [...openings].sort((p, q) => p.at - q.at)) { const a = o.at - o.w / 2, b = o.at + o.w / 2; if (b < r1 || a > r2) continue; strip(at, a, 0, h); strip(a, b, 0, o.sill); strip(a, b, Math.min(h, o.sill + o.h), h); at = b; } strip(at, r2, 0, h); }
+     }
+-    for (const { side, from, to, mat: m } of hostWall ? [] : linings || []) {
++    for (const { side, from, to, mat: m } of linings || []) { // on a wall the host draws, only the side that faces us
+       const off = side * (T / 2 + 0.034), face = (a, b, y1, y2, mm, t = 0.02) => { if (b - a < 0.02 || y2 - y1 < 0.02) return; const c = (a + b) / 2, o = off + side * (t - 0.02) / 2; (alongX ? box(b - a, y2 - y1, t, mm, x1 + c, (y1 + y2) / 2, z1 + o) : box(t, y2 - y1, b - a, mm, x1 + o, (y1 + y2) / 2, z1 + c)).castShadow = false; };
+       const strip = (a, b, y1, y2) => { if (!dadoMat[m]) return face(a, b, y1, y2, wallMat[m]); if (y1 > 0) return face(a, b, Math.max(y1, 0.98), y2, wallMat[m]); face(a, b, 0, 0.92, dadoMat[m]); face(a, b, 0.92, 0.98, trimMat, 0.035); face(a, b, 0.98, y2, wallMat[m]); };
+       let at = from; for (const o of [...openings].sort((p, q) => p.at - q.at)) { const pad = o.kind === 'gap' ? 0 : 0.06, a = o.at - o.w / 2 - pad, b = o.at + o.w / 2 + pad; if (b < from || a > to) continue; strip(at, a, 0, H); strip(a, b, Math.min(H, o.sill + o.h + pad), H); at = b; } strip(at, to, 0, H);
+@@ -93,14 +93,14 @@ export function buildMotel({ office = true, ground = true } = {}) {
+       const c = alongX ? { x1: x1 + a, x2: x1 + b, z1: z1 - T / 2, z2: z1 + T / 2 } : { x1: x1 - T / 2, x2: x1 + T / 2, z1: z1 + a, z2: z1 + b };
+       colliders.push({ ...c, y1, y2, door: doorId });
+     };
+-    const trim = (a, b) => { if (matName === 'block' || matName === 'tile' || b - a < 0.05) return; piece(a, b, 0, 0.12, trimMat, T + 0.03); piece(a, b, 0.12, 0.92, dadoMat[matName] || dadoMat.plaster, T + 0.012); piece(a, b, 0.92, 0.98, trimMat, T + 0.04); };
++    const trim = (a, b, sill = 0.98) => { const y = Math.min(0.98, sill); if (matName === 'block' || matName === 'tile' || b - a < 0.05 || y < 0.3) return; piece(a, b, 0, 0.12, trimMat, T + 0.03); piece(a, b, 0.12, y - 0.06, dadoMat[matName] || dadoMat.plaster, T + 0.012); piece(a, b, y - 0.06, y, trimMat, T + 0.04); };
+     let cur = 0, eased = 0;
+     for (const o of [...openings].sort((p, q) => p.at - q.at)) {
+       const a = o.at - o.w / 2, b = o.at + o.w / 2, top = Math.min(h, o.sill + o.h);
+       const ease = o.kind === 'door' ? 0.12 : o.kind === 'hatch' ? 0.08 : 0; // shoulders brush the frame instead of catching on it
+       occluders.push(piece(cur, a, 0, h)); collide(cur - eased, a - ease, 0, h); trim(cur, a);
+       occluders.push(piece(a, b, top, h)); occluders.push(piece(a, b, 0, o.sill)); collide(a, b, top, h);
+-      if (o.kind === 'window') { if (o.sill >= 0.98) trim(a, b); collide(a, b, 0, top); const pane = piece(a, b, o.sill, top, glass, 0.02); if (pane) { pane.castShadow = false; occluders.push(pane); } } // the camera stays indoors
++      if (o.kind === 'window') { trim(a, b, o.sill); collide(a, b, 0, top); const pane = piece(a, b, o.sill, top, glass, 0.02); if (pane) { pane.castShadow = false; occluders.push(pane); } } // the camera stays indoors
+       if (o.kind === 'door' || o.kind === 'hatch') {
+         piece(a - 0.06, a + 0.015, 0, top + 0.06, frameMat, T + 0.1); piece(b - 0.015, b + 0.06, 0, top + 0.06, frameMat, T + 0.1); piece(a + 0.015, b - 0.015, top - 0.012, top + 0.06, frameMat, T + 0.1); // laps round the end of the wall: frame and wallpaper must never share a face, or they flicker
+         const pivot = new THREE.Group(); pivot.userData.dynamic = true; // hinge on the start side
+diff --git a/src/areas/motel/cars.js b/src/areas/motel/cars.js
+index 3f4d89e..fbab89e 100644
+--- a/src/areas/motel/cars.js
++++ b/src/areas/motel/cars.js
+@@ -1,27 +1,80 @@
+-// A nineties sedan in code: extruded side profile with rounded edges, separate glasshouse, wheels and lights. Faces +z, 4.5 m long.
++// A nineties saloon in code. The body is one curved skin, drawn through cross-sections from tail to nose; glass, door gaps, trim and wheel
++// openings are worked out on that skin, so they always follow its shape. Faces +z, 4.5 m long.
+ import * as THREE from 'three';
+-const std = (color, roughness, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+-const glow = (color, k) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) });
+-
+-function slab(points, width, bevel, mat) { // points: [z, y] along the side of the car, extruded across it
+-  const s = new THREE.Shape(); points.forEach(([z, y], i) => (i ? s.lineTo(z, y) : s.moveTo(z, y))); s.closePath();
+-  const g = new THREE.ExtrudeGeometry(s, { depth: width - bevel * 2, bevelEnabled: true, bevelSize: bevel, bevelThickness: bevel, bevelSegments: 4, curveSegments: 6 });
+-  g.translate(0, 0, -(width - bevel * 2) / 2); g.rotateY(-Math.PI / 2); const m = new THREE.Mesh(g, mat); m.castShadow = m.receiveShadow = true; return m;
++const std = (color, roughness, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
++const WHEEL_Z = [-1.32, 1.36], WHEEL_R = 0.325;
++// each line: position along the car, then the value there
++const LINE = {
++  top: [[-2.2, 0.8], [-2.12, 0.9], [-1.5, 0.965], [-1.3, 0.99], [-0.82, 1.33], [-0.55, 1.4], [0, 1.42], [0.28, 1.375], [1.02, 0.955], [1.5, 0.905], [2.0, 0.8], [2.2, 0.66]],
++  belt: [[-2.2, 0.72], [-2.0, 0.85], [-1.3, 0.915], [0, 0.89], [1.0, 0.87], [1.6, 0.82], [2.0, 0.73], [2.2, 0.6]],
++  wide: [[-2.2, 0.75], [-2.1, 0.805], [-1.7, 0.845], [0, 0.868], [1.3, 0.86], [1.9, 0.82], [2.1, 0.76], [2.2, 0.69]],
++};
++const at = (line, z) => { let i = 1; while (i < line.length - 1 && line[i][0] < z) i++; const p = (k) => line[Math.max(0, Math.min(line.length - 1, k))], [a, A] = p(i - 1), [b, B] = p(i), m = (l, r) => (r[0] - l[0] ? (r[1] - l[1]) / (r[0] - l[0]) : 0), h = b - a, t = Math.max(0, Math.min(1, (z - a) / h)), m0 = m(p(i - 2), p(i)) * h, m1 = m(p(i - 1), p(i + 1)) * h; return (2 * t ** 3 - 3 * t * t + 1) * A + (t ** 3 - 2 * t * t + t) * m0 + (3 * t * t - 2 * t ** 3) * B + (t ** 3 - t * t) * m1; };
++const mix = (a, b, k) => a + (b - a) * k;
++function section(z) { // half of the outline at z, from the sill up to the middle of the roof: [x, y]
++  const W = at(LINE.wide, z), T = at(LINE.top, z), S = Math.min(at(LINE.belt, z), T - 0.03), k = Math.max(0, Math.min(1, (T - S - 0.07) / 0.4)), low = Math.max(0.2, 0.2 + (Math.abs(z) - 1.9) * 0.18);
++  return [[W * 0.9, low], [W * 0.985, 0.36], [W, 0.56], [W * 0.985, S - 0.06], [W * 0.95, S - 0.005], [W * mix(0.91, 0.885, k), S + 0.018], [mix(W * 0.8, 0.585, k), T - mix(0.012, 0.055, k)], [mix(W * 0.55, 0.46, k), T - mix(0.003, 0.012, k)], [0, T]];
+ }
+-export function makeCar(color = 0x31424f, { lights = 1 } = {}) {
+-  const car = new THREE.Group(), paint = std(color, 0.26, 0.55), glass = std(0x07090d, 0.06, 0.4), rubber = std(0x101113, 0.85), chrome = std(0xb9bec4, 0.25, 0.95), dark = std(0x15161a, 0.7);
+-  car.add(slab([[-2.12, 0.36], [-2.16, 0.62], [-2.08, 0.86], [-1.35, 0.93], [0.95, 0.91], [1.95, 0.79], [2.14, 0.62], [2.12, 0.36]], 1.72, 0.07, paint)); // body
+-  car.add(slab([[-1.5, 0.9], [-0.92, 1.33], [0.18, 1.36], [0.98, 0.88]], 1.5, 0.05, glass)); // glass
+-  car.add(slab([[-0.98, 1.335], [-0.86, 1.385], [0.12, 1.41], [0.26, 1.36]], 1.42, 0.035, paint)); // roof
+-  for (const x of [-0.755, 0.755]) for (const [z, tilt, len] of [[-1.2, -0.92, 0.66], [-0.36, 0, 0.46], [0.6, 1.02, 0.84]]) { const p = new THREE.Mesh(new THREE.BoxGeometry(0.035, len, 0.07), paint); p.position.set(x * 0.985, 1.12, z); p.rotation.x = -tilt; car.add(p); } // pillars
+-  for (const [z, y] of [[2.17, 0.47], [-2.19, 0.47]]) { const b = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.16, 0.12), dark); b.position.set(0, y, z); b.castShadow = true; car.add(b); }
+-  for (const x of [-0.79, 0.79]) for (const z of [-1.32, 1.36]) {
+-    const w = new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.22, 28), rubber), h = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.235, 20), chrome), arch = new THREE.Mesh(new THREE.TorusGeometry(0.37, 0.035, 8, 24, Math.PI), dark);
+-    for (const q of [w, h]) { q.rotation.z = Math.PI / 2; q.position.set(x, 0.33, z); q.castShadow = true; car.add(q); } arch.rotation.y = Math.PI / 2; arch.position.set(x * 1.09, 0.35, z); car.add(arch);
++function skin() {
++  const zs = []; for (let i = 0; i <= 96; i++) zs.push(-2.2 + i * 4.4 / 96); const SUB = 4, rows = [];
++  for (const [n, z] of [[0, -2.2], ...zs.map((z) => [1, z]), [0, 2.2]]) { // the first and last row are folded flat: the tail and the nose
++    const p = section(z), row = []; for (let s = 0; s < p.length - 1; s++) for (let q = 0; q < SUB + (s === p.length - 2 ? 1 : 0); q++) { const t = q / SUB, c = (k) => p[Math.max(0, Math.min(p.length - 1, k))], [a, b, d, e] = [c(s - 1), c(s), c(s + 1), c(s + 2)], v = [0, 1].map((j) => { const m0 = (d[j] - a[j]) * 0.4, m1 = (e[j] - b[j]) * 0.4; return (2 * t ** 3 - 3 * t * t + 1) * b[j] + (t ** 3 - 2 * t * t + t) * m0 + (3 * t * t - 2 * t ** 3) * d[j] + (t ** 3 - t * t) * m1; }); row.push([n ? v[0] : v[0] * 0.001, n ? v[1] : mix(v[1], 0.5, 0.06), s + t]); }
++    rows.push({ z: n ? z : z + Math.sign(z) * 0.03, pts: [...row.map(([x, y, v]) => [-x, y, v]), ...row.slice(0, -1).reverse()] });
+   }
+-  const lamp = (x, y, z, w, h, mat) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.05), mat); m.position.set(x, y, z); car.add(m); return m; };
+-  const heads = [-0.6, 0.6].map((x) => lamp(x, 0.68, 2.17, 0.36, 0.13, glow(0xfff1d0, 1.5 * lights))), tails = [-0.62, 0.62].map((x) => lamp(x, 0.72, -2.2, 0.34, 0.14, glow(0xff2a1a, 0.9 * lights)));
+-  lamp(0, 0.66, 2.18, 0.7, 0.09, dark); lamp(0, 0.6, -2.21, 0.42, 0.12, std(0xd8d2c0, 0.6)); // grille, number plate
+-  for (const x of [-0.92, 0.92]) { const m = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.1, 0.09), paint); m.position.set(x, 0.98, 0.72); car.add(m); }
+-  car.userData = { heads, tails }; return car;
++  const pos = [], cv = [], uv = [], idx = [], w = rows[0].pts.length; for (const r of rows) for (const [x, y, v] of r.pts) { pos.push(x, y, r.z); cv.push(r.z, y, v); uv.push(r.z, y); }
++  for (let i = 0; i < rows.length - 1; i++) for (let j = 0; j < w - 1; j++) { const a = i * w + j, b = a + 1, c = a + w, d = c + 1; idx.push(a, c, b, b, c, d); }
++  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('cv', new THREE.Float32BufferAttribute(cv, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
++}
++let SKIN = null;
++function paintwork(color, lights) {
++  const m = std(color, 0.3, 0.45);
++  m.onBeforeCompile = (s) => {
++    s.uniforms.lamps = { value: lights };
++    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 cv; varying vec3 c; varying float ax; varying vec3 wp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nc = cv; ax = position.x; wp = (modelMatrix * vec4(position, 1.0)).xyz;');
++    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
++      varying vec3 c; varying float ax; varying vec3 wp; uniform float lamps; float gGlass, gTrim, gBlack;
++      float gap(float d) { float w = max(fwidth(d), 0.0015); return 1.0 - smoothstep(0.0018, 0.0018 + w * 1.3, abs(d)); }
++      float in1(float x, float a, float b) { float w = max(fwidth(x), 1e-4); return smoothstep(a - w, a + w, x) * (1.0 - smoothstep(b - w, b + w, x)); }`)
++      .replace('#include <color_fragment>', `#include <color_fragment>
++      if (length(c.xy - vec2(${WHEEL_Z[0]}, 0.335)) < 0.385 && c.z < 5.0 || length(c.xy - vec2(${WHEEL_Z[1]}, 0.335)) < 0.385 && c.z < 5.0) discard;
++      float z = c.x, y = c.y, v = c.z, up = (y - 0.93) / 0.4;
++      float side = in1(v, 5.14, 5.86) * in1(z, -1.17 + up * 0.42, 0.93 - up * 0.68) * (1.0 - in1(z, -0.3, -0.225)) * (1.0 - in1(z, -0.985 + up * 0.2, -0.955 + up * 0.2));
++      float front = in1(v, 6.05, 9.0) * in1(z, 0.33, 0.985), back = in1(v, 6.05, 9.0) * in1(z, -1.27, -0.84);
++      gGlass = max(side, max(front, back));
++      float lines = max(max(gap(z + 0.26), max(gap(z - 0.93), gap(z + 1.0 - (y > 0.62 ? 0.0 : (0.62 - y) * 0.7)))) * in1(v, 0.6, 5.0), max(gap(z - 1.03) * in1(v, 5.0, 9.0), gap(z + 1.33) * in1(v, 5.0, 9.0)));
++      lines = max(lines, gap(v * 0.05 - 0.262) * (in1(z, 1.03, 2.12) + in1(z, -2.12, -1.33))); lines = max(lines, gap(y - 0.27) * in1(z, -0.9, 0.95));
++      gBlack = max(in1(v, -1.0, 0.75) * 0.0, max(in1(y, 0.0, 0.245), in1(y, 0.505, 0.545) * in1(v, 0.0, 4.0) * (1.0 - in1(z, -1.72, -0.93) * 1.0) * (1.0 - in1(z, 0.96, 1.76))));
++      float ends = max(step(2.06, z), step(z, -2.08)); gBlack = max(gBlack, ends * in1(y, 0.4, 0.5));
++      gTrim = in1(v, 5.02, 5.12) * in1(z, -1.2, 0.95) * (1.0 - gGlass);
++      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012), max(lines * 0.92, gBlack)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.45, 0.47, 0.5), gTrim); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.006, 0.008, 0.011), gGlass);
++      float x = abs(ax), nose = step(2.0, z), tail = step(z, -2.0), hx = in1(x, 0.33, 0.74), hy = in1(y, 0.535, 0.655), head = nose * hx * hy, bulb = nose * in1(x, 0.4, 0.6) * in1(y, 0.552, 0.638), tx = in1(x, 0.32, 0.9) * in1(y, 0.645, 0.775) * tail, stop = tail * in1(x, 0.5, 0.9) * in1(y, 0.655, 0.765);
++      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.3, 0.32, 0.34) * (0.7 + 0.3 * sin(x * 260.0)), head); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.16, 0.012, 0.01) * (0.8 + 0.2 * sin(y * 420.0)), tx);
++      totalEmissiveRadiance += lamps * (bulb * vec3(1.5, 1.32, 0.98) + stop * vec3(0.95, 0.05, 0.02) * (0.85 + 0.15 * sin(y * 420.0))); gGlass = max(gGlass, max(head, tx) * 0.8);
++      vec3 ey = normalize(wp - cameraPosition); float rim = pow(1.0 - abs(dot(ey, normalize(cross(dFdx(wp), dFdy(wp))))), 3.0); totalEmissiveRadiance += max(side, max(front, back)) * (0.004 + rim * 0.05) * vec3(0.62, 0.72, 1.0); // the sky in the glass`)
++      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(mix(roughnessFactor, 0.62, gBlack), 0.2, gTrim), 0.05, gGlass);')
++      .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(mix(metalnessFactor * (1.0 - gBlack), 0.95, gTrim), 0.0, gGlass);');
++  };
++  m.customProgramCacheKey = () => 'saloon'; return m;
++}
++let WHEEL = null;
++function wheel(side) {
++  WHEEL ||= { tyre: new THREE.LatheGeometry([[0.2, -0.095], [0.29, -0.1], [0.315, -0.085], [WHEEL_R, -0.06], [WHEEL_R, 0.06], [0.315, 0.085], [0.29, 0.1], [0.2, 0.095]].map((p) => new THREE.Vector2(...p)), 36), rim: new THREE.LatheGeometry([[0.0, 0.045], [0.05, 0.05], [0.06, 0.035], [0.17, 0.02], [0.185, 0.06], [0.206, 0.09], [0.212, 0.096], [0.206, 0.08], [0.2, -0.09]].map((p) => new THREE.Vector2(...p)), 36), hole: new THREE.CylinderGeometry(0.026, 0.026, 0.004, 12), rubber: std(0x0d0e10, 0.82), alloy: std(0x8d9298, 0.34, 0.85), black: std(0x050506, 0.9) };
++  const g = new THREE.Group(), add = (geo, mat) => { const m = new THREE.Mesh(geo, mat); m.castShadow = true; g.add(m); return m; }; add(WHEEL.tyre, WHEEL.rubber); WHEEL.alloy.side = THREE.DoubleSide; add(WHEEL.rim, WHEEL.alloy);
++  for (let i = 0; i < 8; i++) { const a = i * Math.PI / 4, h = add(WHEEL.hole, WHEEL.black); h.castShadow = false; h.position.set(Math.cos(a) * 0.122, 0.0275, Math.sin(a) * 0.122); h.rotation.x = 0; }
++  g.rotation.z = -side * Math.PI / 2; return g;
++}
++let SHADE = null;
++function shade() { // the dark under a parked car
++  if (!SHADE) { const c = document.createElement('canvas'); c.width = 64; c.height = 128; const x = c.getContext('2d'), d = x.createImageData(64, 128); for (let j = 0; j < 128; j++) for (let i = 0; i < 64; i++) { const u = Math.max(0, Math.abs(i / 31.5 - 1) - 0.62) / 0.38, v = Math.max(0, Math.abs(j / 63.5 - 1) - 0.8) / 0.2, k = Math.max(0, 1 - Math.hypot(u, v)); d.data[(j * 64 + i) * 4 + 3] = 225 * k * k * (3 - 2 * k); } x.putImageData(d, 0, 0); SHADE = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, color: 0x000000, polygonOffset: true, polygonOffsetFactor: -2 }); }
++  const m = new THREE.Mesh(new THREE.PlaneGeometry(2.25, 4.9), SHADE); m.rotation.x = -Math.PI / 2; m.position.y = 0.014; return m;
++}
++export function makeCar(color = 0x31424f, { lights = 1 } = {}) {
++  const car = new THREE.Group(), paint = paintwork(color, lights), dark = std(0x0b0c0e, 0.75), chrome = std(0xb9bec4, 0.22, 0.95);
++  const put = (geo, mat, x, y, z, ry = 0) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.y = ry; car.add(m); return m; }, block = (w, h, d, mat, x, y, z, ry) => put(new THREE.BoxGeometry(w, h, d), mat, x, y, z, ry);
++  SKIN ||= skin(); const body = put(SKIN, paint, 0, 0, 0); body.castShadow = body.receiveShadow = true; body.userData.dynamic = true; car.add(shade());
++  block(1.36, 0.3, 4.1, dark, 0, 0.34, 0); block(1.3, 0.12, 1.7, dark, 0, 0.22, 0);
++  for (const s of [-1, 1]) for (const z of WHEEL_Z) { const w = wheel(s); w.position.set(s * 0.755, WHEEL_R, z); car.add(w); }
++  block(0.58, 0.1, 0.03, dark, 0, 0.6, 2.222); for (let i = 0; i < 3; i++) block(0.56, 0.008, 0.012, chrome, 0, 0.57 + i * 0.03, 2.24); block(0.5, 0.11, 0.015, std(0xd8d2c0, 0.55), 0, 0.42, 2.235); block(0.5, 0.11, 0.015, std(0xd8d2c0, 0.55), 0, 0.57, -2.236);
++  for (const s of [-1, 1]) { const mirror = put(new THREE.SphereGeometry(0.5, 18, 12), dark, s * 0.95, 0.965, 0.74, s * 0.12); mirror.scale.set(0.2, 0.125, 0.13); mirror.castShadow = true; block(0.08, 0.03, 0.05, dark, s * 0.84, 0.91, 0.75); for (const z of [-0.14, -0.88]) block(0.02, 0.026, 0.15, dark, s * 0.872, 0.775, z); }
++  return car;
+ }
+diff --git a/src/areas/motel/dress.js b/src/areas/motel/dress.js
+index 7ff0b34..5f776b3 100644
+--- a/src/areas/motel/dress.js
++++ b/src/areas/motel/dress.js
+@@ -1,4 +1,6 @@
+ // Dressing, light, weather and the power state for the motel.
++import { makeSky } from './sky.js';
++import { makePool } from './pool.js';
+ import { makeCar } from './cars.js';
+ import { buildRooms } from './rooms.js';
+ import { createCameras } from './cameras.js';
+@@ -132,8 +134,10 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+   for (let x = 10; x < 44; x += 3) B(0.08, 2.4, 0.08, steel, x, 1.2, 33.5);
+ 
+   B(0.16, 6, 0.16, steel, 20, 3, 22); B(1.2, 0.12, 0.3, dark, 20.4, 6, 22); add(new THREE.PlaneGeometry(0.9, 0.22), glow(0xffd2a0, 3), 20.4, 5.93, 22).rotation.set(Math.PI / 2, 0, 0);
+-  B(9, 0.3, 0.4, cream, 34, 0.15, 19); B(9, 0.3, 0.4, cream, 34, 0.15, 25); B(0.4, 0.3, 6, cream, 29.7, 0.15, 22); B(0.4, 0.3, 6, cream, 38.3, 0.15, 22); add(new THREE.PlaneGeometry(8.4, 5.6), std(0x3f6f78, 0.35), 34, 0.02, 22).rotation.x = -Math.PI / 2;
++  for (const m of [B(9, 0.3, 0.4, cream, 34, 0.15, 19), B(9, 0.3, 0.4, cream, 34, 0.15, 25), B(0.4, 0.3, 6, cream, 29.7, 0.15, 22), B(0.4, 0.3, 6, cream, 38.3, 0.15, 22)]) { m.updateMatrixWorld(true); g.remove(m); } // these keep people out of the water, pool.js draws it
++  g.add(makePool({ stone: surface(std(0x8f897c, 0.6), 'plaster', { size: 1.2, bump: 0.8, grain: 0.6 }), slab: surface(std(0x4b4a48, 0.62), 'stucco', { size: 1.6, bump: 0.9, grain: 0.6, tile: 0.9 }), steel }));
+   B(2.6, 1.3, 1.5, std(0x2c4a38, 0.6, 0.4), 11.5, 0.65, 16); B(2.7, 0.08, 1.6, dark, 11.5, 1.34, 16, 0.02); P(car(15.5, 24.5, 0.5, 0x6a5a3a)); for (const x of [16.6, 18.1]) P(B(0.5, 0.06, 0.5, cream, x, 0.42, 14.5), B(0.5, 0.5, 0.05, cream, x, 0.68, 14.28));
++  g.add(makeSky());
+   for (let i = 0; i < 46; i++) { const a = i * 2.39, r = 60 + (i % 7) * 4; const q = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), new THREE.MeshBasicMaterial({ color: i % 5 ? 0xffc27a : 0xcfe0ff, fog: false })); q.position.set(14 + Math.cos(a) * r, 0.8 + (i % 4) * 0.7, 8 + Math.sin(a) * r); g.add(q); }
+   // Step 11: a hand crank at each end of the pool, and the gate they open
+   const wheels = [29.2, 38.8].map((x) => { B(0.16, 1.0, 0.16, steel, x, 0.5, 22); const w = add(new THREE.TorusGeometry(0.3, 0.03, 10, 32), std(0xb5342b, 0.45, 0.4), x, 1.08, 22); w.userData.dynamic = true; w.rotation.x = Math.PI / 2; for (const r of [0, Math.PI / 2]) { const s = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.6, 8), steel); s.rotation.z = Math.PI / 2; s.rotation.y = r; const h = new THREE.Group(); h.rotation.x = Math.PI / 2; h.rotation.y = r; h.add(s); s.rotation.y = 0; w.add(h); } return w; });
+@@ -151,7 +155,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+   L(0xffd9a0, 5, 3.5, 18.4, 2.2, 3.9, true, 1.2); L(0xbfd0c8, 26, 8, 24.7, 2.3, 6.8, true, 1.9);
+   L(0xffd2a0, 7, 3.6, 23.6, 1.95, 10.3, false);
+   L(0xffb878, 24, 9, 18.9, 1.95, 7.3, true, 1.7); const floorLamp = lights.at(-1); floorLamp.only = [14, 3, 21.5, 12.4]; // Room 11's standing lamp: the wardrobe, the catch and the television need to be seen
+-  L(0xff8a5a, 15, 9, 29.2, 2.3, 22.6, false); L(0xff8a5a, 15, 9, 38.8, 2.3, 22.6, false); L(0xffd2a0, 40, 15, 24, 4.2, 31, false); L(0xffdcb0, 46, 11, 23.8, 3.9, 20.4, false); L(0x4fb0c4, 14, 12, 34, 0.8, 22, false); // cranks, gate, pool
++  L(0xff8a5a, 15, 9, 29.2, 2.3, 22.6, false); L(0xff8a5a, 15, 9, 38.8, 2.3, 22.6, false); L(0xffd2a0, 40, 15, 24, 4.2, 31, false); L(0xffdcb0, 46, 11, 23.8, 3.9, 20.4, false); L(0x4fb0c4, 9, 9, 37.95, 0.3, 22, false); // cranks, gate, pool
+   for (const [c, i, d, x, y, z] of [[0xffc890, 24, 10, 28.4, 2.15, 1.7], [0xffb878, 22, 6, 29.98, 1.25, 0.8], [0xd8a070, 9, 5, 25.2, 1.5, 1.8]]) { L(c, i, d, x, y, z, true, 0.4); lights.at(-1).only = [23.5, 0, 32, 3]; }
+   L(0xffa860, 13, 6, 19.6, 1.0, 2.34, true, 0.4); lights.at(-1).only = [15.2, 1.6, 23.5, 3]; { const b = add(new THREE.SphereGeometry(0.035, 16, 12), glow(0xffa860, 2), 19.6, 1.13, 1.93); b.castShadow = false; B(0.05, 0.1, 0.05, dark, 19.6, 1.18, 1.9); } // a bulb somebody left in the service crawl
+   for (const m of [B(2.2, 0.6, 1.7, wood, 24.75, 0.3, 1.0), B(0.66, 1.25, 1.5, wood, 31.58, 0.62, 1.95), B(0.36, 0.5, 0.8, wood, 30.85, 0.25, 1.95), B(1.7, 0.76, 0.6, wood, 30.6, 0.38, 0.42), B(0.7, 0.5, 0.3, wood, 26.45, 0.25, 0.4)]) { m.updateMatrixWorld(true); g.remove(m); } // Room 12: stops people and the camera, rooms.js draws the real thing
+diff --git a/src/areas/motel/layout.js b/src/areas/motel/layout.js
+index 7c9d47d..30e1b9d 100644
+--- a/src/areas/motel/layout.js
++++ b/src/areas/motel/layout.js
+@@ -31,7 +31,7 @@ export const walls = [
+   [0, 0, 10, 0, [door('front', 2.0, { w: 1.2 }), win(6.4, 3.6)], 'plaster', { side: -1 }],
+   [0, 0, 0, 8, [], 'plaster', { side: -1 }],
+   [0, 8, 10, 8, [], 'plaster', { side: 1 }],
+-  [10, 0, 10, 8, [door('office-corridor', 4.2)], 'plaster', { side: 1, ranges: [[0, 3], [5.4, 8]] }],
++  [10, 0, 10, 8, [door('office-corridor', 4.2)], 'plaster', { side: 1, ranges: [[0, 3], [5.4, 8]] }, [{ side: 1, from: 3.07, to: 5.33, mat: 'corridor' }]],
+   // corridor north side, with the ice room and Room 10's dead door and Room 12
+   [10, 3, 34, 3, [{ at: 4, w: 2.0, h: 2.2, sill: 0, kind: 'gap' }, door('room10', 11, { dead: true }), door('room12', 17)], 'corridor', { side: -1, ranges: [[0, 2], [22, 24]] }, [{ side: -1, from: 2, to: 6, mat: 'tile' }, { side: -1, from: 13.5, to: 22, mat: 'room' }]],
+   // room 12, behind its door on the north side: one window, boarded from the inside
+diff --git a/src/areas/motel/pool.js b/src/areas/motel/pool.js
+new file mode 100644
+index 0000000..82175b9
+--- /dev/null
++++ b/src/areas/motel/pool.js
+@@ -0,0 +1,33 @@
++// The motel pool: nobody has cleaned it since the season ended. Low stone lip, paving round it, dark water with rain on it, one lamp still working.
++import * as THREE from 'three';
++const round = (w, h, r, S = THREE.Shape) => { const s = new S(), x = w / 2, y = h / 2; s.moveTo(-x + r, -y); s.lineTo(x - r, -y); s.quadraticCurveTo(x, -y, x, -y + r); s.lineTo(x, y - r); s.quadraticCurveTo(x, y, x - r, y); s.lineTo(-x + r, y); s.quadraticCurveTo(-x, y, -x, y - r); s.lineTo(-x, -y + r); s.quadraticCurveTo(-x, -y, -x + r, -y); return s; };
++export function makePool({ stone, slab, steel }) {
++  const g = new THREE.Group(); g.position.set(34, 0, 22);
++  const put = (geo, mat, x, y, z) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.receiveShadow = true; g.add(m); return m; };
++  const lip = round(9, 6.4, 0.34); lip.holes.push(round(8.24, 5.64, 0.26, THREE.Path));
++  put(new THREE.ExtrudeGeometry(lip, { depth: 0.1, bevelEnabled: true, bevelThickness: 0.025, bevelSize: 0.025, bevelSegments: 3, curveSegments: 6 }), stone, 0, 0.12, 0).rotation.x = Math.PI / 2;
++  const paving = round(11.6, 8.9, 0.1); paving.holes.push(round(8.9, 6.3, 0.3, THREE.Path)); put(new THREE.ShapeGeometry(paving), slab, 0, 0.012, 0).rotation.x = -Math.PI / 2;
++  const mat = new THREE.MeshStandardMaterial({ color: 0x0c2226, roughness: 0.09, metalness: 0 }), time = { value: 0 };
++  mat.onBeforeCompile = (s) => {
++    s.uniforms.t = time;
++    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 wp; varying vec2 lp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwp = (modelMatrix * vec4(position, 1.0)).xyz; lp = position.xy;');
++    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
++      varying vec3 wp; varying vec2 lp; uniform float t;
++      vec2 h2(vec2 p) { vec3 q = fract(vec3(p.xyx) * vec3(0.1031, 0.1030, 0.0973)); q += dot(q, q.yzx + 33.33); return fract((q.xx + q.yz) * q.zy); }
++      vec2 drops(vec2 p, float s, float sp) { vec2 n = vec2(0.0), c = floor(p * s); for (int i = -1; i < 2; i++) for (int j = -1; j < 2; j++) { vec2 k = c + vec2(i, j), r = h2(k); float a = t * sp + r.x * 7.0, e = fract(a); vec2 o = p * s - k - 0.2 - 0.6 * h2(k + floor(a) * 3.7); float l = length(o), w = l - e * 0.75; n += o / (l + 1e-3) * sin(w * 42.0) * exp(-w * w * 160.0) * (1.0 - e) * (1.0 - e); } return n; }
++      vec2 swell(vec2 p) { return 0.012 * vec2(sin(p.x * 3.1 + p.y * 1.7 + t * 0.9) + sin(p.x * 7.3 - p.y * 4.1 - t * 1.3) * 0.5, cos(p.y * 2.7 - p.x * 1.3 + t * 0.8) + cos(p.y * 6.1 + p.x * 5.3 + t * 1.1) * 0.5); }`)
++      .replace('#include <color_fragment>', `#include <color_fragment>
++      vec3 eye = normalize(cameraPosition - wp); vec2 bend = drops(wp.xz, 2.6, 1.1) * 0.22 + drops(wp.xz + 4.4, 4.3, 1.5) * 0.14 + swell(wp.xz);
++      vec2 fl = wp.xz - eye.xz / max(eye.y, 0.22) * 0.62 + bend * 0.6, gr = abs(fract(fl / 0.33) - 0.5); float line = smoothstep(0.455, 0.49, max(gr.x, gr.y));
++      float lamp = exp(-length((lp - vec2(4.0, 0.0)) * vec2(0.34, 0.6)) * 1.5), murk = 0.62 + 0.38 * sin(fl.x * 0.9 + sin(fl.y * 1.3)) * cos(fl.y * 0.8);
++      diffuseColor.rgb *= murk; totalEmissiveRadiance += vec3(0.010, 0.10, 0.105) * lamp * murk * (1.0 - 0.45 * line) + vec3(0.001, 0.0045, 0.005) * (1.0 - 0.5 * line);`)
++      .replace('#include <normal_fragment_maps>', '#include <normal_fragment_maps>\nnormal = normalize(normal + (viewMatrix * vec4(bend.x, 0.0, bend.y, 0.0)).xyz);');
++  };
++  const water = put(new THREE.PlaneGeometry(8.4, 5.8), mat, 0, 0.035, 0); water.rotation.x = -Math.PI / 2; water.userData.dynamic = true; water.name = 'pool water'; water.onBeforeRender = () => { time.value = performance.now() / 1000 % 1000; };
++  const leaf = new THREE.Shape(); leaf.moveTo(0, -0.05); leaf.quadraticCurveTo(0.035, -0.01, 0, 0.055); leaf.quadraticCurveTo(-0.035, -0.01, 0, -0.05); // blown in from somewhere
++  const leaves = new THREE.InstancedMesh(new THREE.ShapeGeometry(leaf, 4), new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, side: THREE.DoubleSide }), 70), o = new THREE.Object3D(), c = new THREE.Color();
++  for (let i = 0; i < 70; i++) { const a = Math.sin(i * 12.9898) * 43758.5453, u = a - Math.floor(a), b = Math.sin(i * 78.233) * 12543.123, v = b - Math.floor(b), heap = i < 44; o.position.set(heap ? -4.0 + u * u * 1.9 : -3.9 + u * 7.8, 0.041 + (i % 5) * 0.0006, heap ? 2.65 - v * v * 1.7 : -2.6 + v * 5.2); o.rotation.set(-Math.PI / 2 + (u - 0.5) * 0.12, 0, i * 2.4); o.scale.setScalar(0.7 + v * 0.7); o.updateMatrix(); leaves.setMatrixAt(i, o.matrix); leaves.setColorAt(i, c.setHSL(0.06 + u * 0.05, 0.5, 0.1 + v * 0.12)); }
++  leaves.userData.dynamic = true; leaves.receiveShadow = true; g.add(leaves);
++  for (const x of [-2.1, -1.6]) { const pts = [[0, 0.02, -2.6], [0, 0.45, -2.66], [0, 0.78, -2.86], [0, 0.8, -3.08], [0, 0.6, -3.34], [0, 0.0, -3.42]].map((p) => new THREE.Vector3(...p)); const r = put(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 24, 0.021, 10), steel, x, 0, 0); r.castShadow = true; } // the ladder
++  return g;
++}
+diff --git a/src/areas/motel/sky.js b/src/areas/motel/sky.js
+new file mode 100644
+index 0000000..14334a0
+--- /dev/null
++++ b/src/areas/motel/sky.js
+@@ -0,0 +1,27 @@
++// The sky over the back lot: low storm cloud lit from under by a far town, a ridge of hills, and lightning behind the cloud.
++// It is drawn at the far plane round whoever is looking, so it costs nothing where a wall or a roof covers it.
++import * as THREE from 'three';
++export function makeSky() {
++  const m = new THREE.ShaderMaterial({
++    side: THREE.BackSide, depthWrite: false, fog: false, uniforms: { t: { value: 0 }, flash: { value: 0 } },
++    vertexShader: 'varying vec3 d; void main() { d = position; vec4 p = projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0); gl_Position = p.xyww * vec4(1.0, 1.0, 0.99999, 1.0); }',
++    fragmentShader: `varying vec3 d; uniform float t, flash;
++      float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
++      float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + 1.0), f.x), f.y); }
++      float fbm(vec2 p) { float a = 0.5, s = 0.0; for (int i = 0; i < 5; i++) { s += a * noise(p); p = p * 2.03 + 17.1; a *= 0.5; } return s; }
++      float ridge(float a, float s, float k) { return fbm(vec2(cos(a), sin(a)) * s + k); }
++      void main() {
++        vec3 v = normalize(d); float h = max(v.y, 0.0), az = atan(v.z, v.x);
++        float town = pow(max(dot(normalize(v.xz + 1e-5), normalize(vec2(-0.45, -0.9))), 0.0), 3.0); // behind the gate
++        vec2 q = v.xz / (h + 0.16) * 0.9 + vec2(t * 0.006, t * 0.002); float c = fbm(q + fbm(q * 0.7) * 0.9), lit = smoothstep(0.34, 0.75, c);
++        vec3 col = mix(vec3(0.0052, 0.0066, 0.0115), vec3(0.021, 0.025, 0.036), lit);
++        float low = exp(-h * 7.0); col += low * vec3(0.012, 0.014, 0.019); col += (0.35 + lit) * exp(-h * 5.0) * town * vec3(0.075, 0.045, 0.022);
++        col += flash * (0.25 + lit) * exp(-h * 1.6) * vec3(0.5, 0.58, 0.8);
++        float far = 0.012 + 0.075 * ridge(az, 3.1, 4.0), near = 0.002 + 0.045 * ridge(az, 6.3, 9.0); // hills, in two rows
++        col = mix(col, vec3(0.0075, 0.009, 0.014) + town * vec3(0.006, 0.004, 0.002), smoothstep(0.002, -0.001, v.y - far)); col = mix(col, vec3(0.0032, 0.0038, 0.006), smoothstep(0.002, -0.001, v.y - near));
++        gl_FragColor = vec4(col, 1.0);
++      }` });
++  const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 16), m); sky.frustumCulled = false; sky.renderOrder = 5; sky.userData.dynamic = true; sky.name = 'sky';
++  sky.onBeforeRender = (r, scene) => { m.uniforms.t.value = performance.now() / 1000; m.uniforms.flash.value = scene.userData.flash || 0; };
++  return sky;
++}
+diff --git a/src/world.ts b/src/world.ts
+index eeefda7..e66f957 100644
+--- a/src/world.ts
++++ b/src/world.ts
+@@ -720,11 +720,11 @@ export function buildWorld(scene: THREE.Scene): World {
+       const hk = mesh(kr, hookGeo, mChrome, hx, hy, 0.065, false);
+       hk.rotation.x = PI / 2;
+       if (i === 12 || i === 3 || i === 9) continue; // 13 never comes back; a couple rented
+-      const sw = (((i * 37) % 7) - 3) * 0.02;
+-      const k = mesh(kr, keyGeo, mChrome, hx + sw * 0.5, hy - 0.035, 0.07, false);
++      const sw = (((i * 37) % 7) - 3) * 0.045; // each hangs from its own hook, a little off true
++      const k = mesh(kr, keyGeo, mChrome, hx + Math.sin(sw) * 0.035, hy - Math.cos(sw) * 0.035, 0.07, false);
+       k.rotation.z = sw;
+-      const f = mesh(kr, fobGeo, mFob, hx + sw * 2.2, hy - 0.1, 0.074, false);
+-      f.rotation.z = sw * 1.4;
++      const f = mesh(kr, fobGeo, mFob, hx + Math.sin(sw) * 0.1, hy - Math.cos(sw) * 0.1, 0.074, false);
++      f.rotation.z = sw;
+     }
+     box(root, 1.2, 0.03, 0.22, mDarkWood, 4.9, 1.05, -4.38); // low shelf
+     box(root, 0.24, 0.1, 0.1, std(0x2c2e31, 0.8), 5.2, 1.115, -4.38); // speaker
+@@ -1195,6 +1195,7 @@ export function buildWorld(scene: THREE.Scene): World {
+       flash *= strikeGain;
+     }
+     if ((window as any).__r13NoFlash) flash = 0;
++    scene.userData.flash = flash; // the sky over the back lot lights up with it
+ 
+     // ---- lights ----
+     const inCorridor = viewerX < -6.2 && viewerX > -30.2 && viewerZ > 2 && viewerZ < 4.4;
