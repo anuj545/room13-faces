@@ -1,0 +1,136 @@
+diff --git a/scripts/fit-clips.mjs b/scripts/fit-clips.mjs
+new file mode 100644
+index 0000000..45b01ef
+--- /dev/null
++++ b/scripts/fit-clips.mjs
+@@ -0,0 +1,85 @@
++// Gives a MetaHuman our clips. Epic's skeleton has other bone names, other axes and stands with its arms lower, so the clips are
++// worked out again for it, bone by bone, and written into the file under the same names. Shape, skin and pictures are not touched.
++//   node scripts/fit-clips.mjs metahuman.glb public/characters/dolores.glb out.glb [--fps 15] [--clips a,b]
++import fs from 'node:fs'; import * as THREE from 'three';
++const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf('--' + n); return i < 0 ? d : args.splice(i, 2)[1]; };
++const FPS = +opt('fps', 15), ONLY = opt('clips', 'f_idle_neutral_01,f_gestic_talk_neutral_01,f_gestic_listen_neutral_01,f_idle_nervous_01,m_idle_neutral_01,m_gestic_talk_neutral_01,m_gestic_listen_neutral_01,m_idle_nervous_01').split(','), [to, from, out] = args;
++const Q = THREE.Quaternion, V = THREE.Vector3, M = THREE.Matrix4;
++
++function open(file) {
++  const b = fs.readFileSync(file), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n)), bin = b.subarray(28 + n, 28 + n + b.readUInt32LE(20 + n)), up = [];
++  j.nodes.forEach((x, i) => (x.children || []).forEach((c) => { up[c] = i; }));
++  const read = (k) => { const a = j.accessors[k], v = j.bufferViews[a.bufferView], w = { SCALAR: 1, VEC3: 3, VEC4: 4, MAT4: 16 }[a.type]; if (a.componentType !== 5126 || v.byteStride) throw new Error('unexpected numbers in ' + file); const at = bin.byteOffset + (v.byteOffset || 0) + (a.byteOffset || 0); return new Float32Array(bin.buffer.slice(at, at + a.count * w * 4)); };
++  const id = new Map(j.nodes.map((x, i) => [x.name, i])), rest = j.nodes.map((x) => ({ t: new V(...(x.translation || [0, 0, 0])), r: new Q(...(x.rotation || [0, 0, 0, 1])), s: new V(...(x.scale || [1, 1, 1])) }));
++  const world = (pose) => { const w = []; const at = (i) => w[i] ||= (() => { const m = new M().compose(pose[i].t, pose[i].r, pose[i].s); return up[i] === undefined ? m : m.premultiply(at(up[i])); })(); j.nodes.forEach((_, i) => at(i)); return w; };
++  return { j, bin, up, read, id, rest, world };
++}
++const rot = (m) => { const r = new Q(); m.decompose(new V(), r, new V()); return r; }, pos = (m) => new V().setFromMatrixPosition(m);
++const src = open(from), dst = open(to), S = (n) => src.id.get('Bip01 ' + n), D = (n) => dst.id.get(n);
++// both skins remember the pose they were made in; the clips are measured from there
++const bind = (f) => { const w = f.world(f.rest), s = f.j.skins[0], ibm = f.read(s.inverseBindMatrices); s.joints.forEach((n, i) => { w[n] = new M().fromArray(ibm, i * 16).invert(); }); return w; };
++const sBind = bind(src), dBind = dst.world(dst.rest), sp = (n) => pos(sBind[S(n)]), dp = (n) => pos(dBind[D(n)]);
++for (const [n, l, r] of [['ours', sp('L Thigh'), sp('R Thigh')], ['theirs', dp('thigh_l'), dp('thigh_r')]]) if (l.x - r.x < 0.02 && l.x - r.x < 2) throw new Error(n + ' does not face forwards');
++
++const frame = (a, b) => { const x = a.clone().normalize(), z = new V().crossVectors(x, b).normalize(), y = new V().crossVectors(z, x); return new Q().setFromRotationMatrix(new M().makeBasis(x, y, z)); };
++/** The turn that takes their standing pose to ours, for one limb: along the bone, and round it. */
++const turn = (sa, sb, da, db) => frame(sa, sb).multiply(frame(da, db).invert());
++const map = []; // [their bone, () => turn from our made pose now, A]
++const one = new Q(), UP = new V(0, 1, 0), SIDE = new V(1, 0, 0);
++const put = (their, ours, A = one, mix = null) => { if (D(their) === undefined) throw new Error('no bone ' + their); map.push({ n: D(their), ours: S(ours), A, mix: mix && [S(mix[0]), mix[1]] }); };
++put('pelvis', 'Pelvis'); put('spine_01', 'Spine'); put('spine_02', 'Spine', one, ['Spine1', 0.5]); put('spine_03', 'Spine1'); put('spine_04', 'Spine1', one, ['Spine2', 0.5]); put('spine_05', 'Spine2'); put('neck_01', 'Neck'); put('neck_02', 'Neck', one, ['Head', 0.5]); put('head', 'Head');
++const curls = [], twists = [];
++for (const [s, d] of [['L', 'l'], ['R', 'r']]) {
++  const so = (a, b) => sp(`${s} ${b}`).sub(sp(`${s} ${a}`)), to_ = (a, b) => dp(`${b}_${d}`).sub(dp(`${a}_${d}`));
++  put(`clavicle_${d}`, `${s} Clavicle`, turn(so('Clavicle', 'UpperArm'), UP, to_('clavicle', 'upperarm'), UP));
++  const su = so('UpperArm', 'Forearm'), sf = so('Forearm', 'Hand'), du = to_('upperarm', 'lowerarm'), df = to_('lowerarm', 'hand'), sn = new V().crossVectors(su, sf), dn = new V().crossVectors(du, df);
++  put(`upperarm_${d}`, `${s} UpperArm`, turn(su, sn, du, dn)); put(`lowerarm_${d}`, `${s} Forearm`, turn(sf, sn, df, dn));
++  const sk = so('Finger1', 'Finger4'), dk = to_('index_01', 'pinky_01'); put(`hand_${d}`, `${s} Hand`, turn(so('Hand', 'Finger2'), sk, to_('hand', 'middle_01'), dk));
++  ['thumb', 'index', 'middle', 'ring', 'pinky'].forEach((f, i) => {
++    const a = `Finger${i}`, b = `Finger${i}1`, A = turn(so(a, b), sk, to_(`${f}_01`, `${f}_02`), dk); put(`${f}_01_${d}`, `${s} ${a}`, A); put(`${f}_02_${d}`, `${s} ${b}`, A); curls.push([D(`${f}_03_${d}`), D(`${f}_02_${d}`)]); // our fingers have two joints, theirs three
++  });
++  put(`thigh_${d}`, `${s} Thigh`, turn(so('Thigh', 'Calf'), SIDE, to_('thigh', 'calf'), SIDE)); put(`calf_${d}`, `${s} Calf`, turn(so('Calf', 'Foot'), SIDE, to_('calf', 'foot'), SIDE)); put(`foot_${d}`, `${s} Foot`);
++  const long = to_('lowerarm', 'hand').length(); for (const k of ['01', '02']) { const n = D(`lowerarm_twist_${k}_${d}`); if (n !== undefined) twists.push([n, D(`lowerarm_${d}`), D(`hand_${d}`), dst.rest[n].t.length() / long]); }
++}
++const hip = (p, a, b) => p(a).add(p(b)).multiplyScalar(0.5), sHip = hip(sp, 'L Thigh', 'R Thigh'), dHip = hip(dp, 'thigh_l', 'thigh_r');
++const sFoot = hip(sp, 'L Foot', 'R Foot'), dFoot = hip(dp, 'foot_l', 'foot_r'), size = (dHip.y - dFoot.y) / (sHip.y - sFoot.y);
++const order = []; { const seen = new Set(), go = (i) => { if (seen.has(i)) return; seen.add(i); order.push(i); (dst.j.nodes[i].children || []).forEach(go); }; go(D('pelvis')); }
++const by = new Map(map.map((m) => [m.n, m])), curl = new Map(curls), dR = dBind.map(rot), sInv = sBind.map((m) => rot(m).invert()), moved = [...by.keys(), ...curl.keys(), ...twists.map((t) => t[0])], pelvis = D('pelvis'), above = rot(dBind[dst.up[pelvis]]), aboveInv = dBind[dst.up[pelvis]].clone().invert();
++
++const parts = [dst.bin], j = dst.j; let end = dst.bin.length; j.animations = (j.animations || []).filter((a) => !ONLY.includes(a.name));
++const add = (arr, type, extra = {}) => { const b = Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength), pad = (4 - (end % 4)) % 4; parts.push(Buffer.alloc(pad), b); end += pad; j.bufferViews.push({ buffer: 0, byteOffset: end, byteLength: b.length }); end += b.length; j.accessors.push({ bufferView: j.bufferViews.length - 1, componentType: arr instanceof Int16Array ? 5122 : 5126, count: arr.length / { SCALAR: 1, VEC3: 3, VEC4: 4 }[type], type, ...(arr instanceof Int16Array ? { normalized: true } : {}), ...extra }); return j.accessors.length - 1; };
++const report = [];
++for (const anim of src.j.animations) {
++  if (!ONLY.includes(anim.name)) continue;
++  const tracks = anim.channels.map((c) => { const s = anim.samplers[c.sampler]; return { n: c.target.node, p: c.target.path, t: src.read(s.input), v: src.read(s.output) }; }), length = Math.max(...tracks.map((t) => t.t[t.t.length - 1])), count = Math.round(length * FPS) + 1;
++  const keys = new Map(moved.map((n) => [n, new Int16Array(count * 4)])), slide = new Float32Array(count * 3), last = new Map(); let low = 9, high = -9, far = 0;
++  for (let f = 0; f < count; f++) {
++    const at = Math.min(length, f * length / (count - 1)), pose = src.rest.map((r) => ({ t: r.t.clone(), r: r.r.clone(), s: r.s.clone() }));
++    for (const k of tracks) { let hi = k.t.findIndex((x) => x >= at); if (hi < 0) hi = k.t.length - 1; const lo = Math.max(0, hi - 1), u = hi === lo ? 0 : (at - k.t[lo]) / (k.t[hi] - k.t[lo]), w = k.p === 'rotation' ? 4 : 3, T = pose[k.n][{ translation: 't', rotation: 'r', scale: 's' }[k.p]], N = w === 4 ? new Q().fromArray(k.v, hi * 4) : new V().fromArray(k.v, hi * 3); T.fromArray(k.v, lo * w); w === 4 ? T.slerp(N, u) : T.lerp(N, u); }
++    const sw = src.world(pose), moved_ = (n) => rot(sw[n]).multiply(sInv[n]), now = pos(sw[S('L Thigh')]).add(pos(sw[S('R Thigh')])).multiplyScalar(0.5);
++    const W = new Map(), L = new Map(), P = new Map();
++    for (const n of order) {
++      const dad = n === pelvis ? above : W.get(dst.up[n]), m = by.get(n); let w;
++      if (m) { w = moved_(m.ours); if (m.mix) w.slerp(moved_(m.mix[0]), m.mix[1]); w.multiply(m.A).multiply(dR[n]); }
++      else if (curl.has(n)) { const p = curl.get(n), bent = dst.rest[p].r.clone().invert().multiply(L.get(p)); w = dad.clone().multiply(dst.rest[n].r).multiply(one.clone().slerp(bent, 0.6)); }
++      else w = dad.clone().multiply(dst.rest[n].r);
++      W.set(n, w); L.set(n, dad.clone().invert().multiply(w));
++    }
++    for (const [n, arm, hand, share] of twists) { const h = dst.rest[hand].r, d = L.get(hand).clone().multiply(h.clone().invert()), tw = new Q(d.x, 0, 0, d.w).normalize(); L.set(n, one.clone().slerp(tw, share).multiply(dst.rest[n].r)); }
++    // hips: as far from their own standing place as ours are, in proportion, then where the bone sits relative to the hips
++    const spot = dHip.clone().add(now.sub(sHip).multiplyScalar(size)), off = hip((x) => dp(x), 'thigh_l', 'thigh_r').sub(pos(dBind[pelvis])).applyQuaternion(W.get(pelvis).clone().multiply(dR[pelvis].clone().invert())); spot.sub(off);
++    P.set(pelvis, spot); spot.clone().applyMatrix4(aboveInv).toArray(slide, f * 3);
++    for (const n of order) if (n !== pelvis) P.set(n, dst.rest[n].t.clone().applyQuaternion(W.get(dst.up[n])).add(P.get(dst.up[n])));
++    for (const s of ['l', 'r']) { const y = P.get(D(`foot_${s}`)).y - dp(`foot_${s}`).y, ours = (pos(sw[S(`${s.toUpperCase()} Foot`)]).y - sp(`${s.toUpperCase()} Foot`).y) * size; low = Math.min(low, y); high = Math.max(high, y); far = Math.max(far, Math.abs(y - ours)); }
++    for (const [n, arr] of keys) { const q = L.get(n).normalize(), p = last.get(n); if (p && p.dot(q) < 0) q.set(-q.x, -q.y, -q.z, -q.w); last.set(n, q); q.toArray().forEach((x, i) => { arr[f * 4 + i] = Math.round(x * 32767); }); }
++  }
++  const time = add(Float32Array.from({ length: count }, (_, i) => i * length / (count - 1)), 'SCALAR', { min: [0], max: [Math.fround(length)] }), samplers = [], channels = [], track = (n, path, output) => { samplers.push({ input: time, output, interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node: n, path } }); };
++  track(pelvis, 'translation', add(slide, 'VEC3')); for (const [n, arr] of keys) track(n, 'rotation', add(arr, 'VEC4')); j.animations.push({ name: anim.name, samplers, channels });
++  report.push(`${anim.name}: ${count} frames, ${keys.size} bones, ankles ${(low * 100).toFixed(1)} to ${(high * 100).toFixed(1)} cm from standing, at most ${(far * 100).toFixed(1)} cm from ours`);
++}
++for (const m of j.meshes) if (m.weights) m.weights = m.weights.map(() => 0); // Blender saves the face shapes as they stood when it was closed
++if (!report.length) throw new Error('none of those clips are in ' + from);
++const tail = (4 - (end % 4)) % 4; parts.push(Buffer.alloc(tail)); end += tail; j.buffers[0].byteLength = end;
++let text = Buffer.from(JSON.stringify(j)); text = Buffer.concat([text, Buffer.alloc((4 - (text.length % 4)) % 4, 32)]);
++const head = Buffer.alloc(20), mid = Buffer.alloc(8); head.writeUInt32LE(0x46546c67, 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(28 + text.length + end, 8); head.writeUInt32LE(text.length, 12); head.writeUInt32LE(0x4e4f534a, 16); mid.writeUInt32LE(end, 0); mid.writeUInt32LE(0x004e4942, 4);
++fs.writeFileSync(out, Buffer.concat([head, text, mid, ...parts])); console.log(report.join('\n')); console.log(`size ${size.toFixed(3)}, ${(fs.statSync(out).size / 1e6).toFixed(1)} MB`);
+diff --git a/src/gaze.js b/src/gaze.js
+index 6eb0a72..3ac2a29 100644
+--- a/src/gaze.js
++++ b/src/gaze.js
+@@ -5,7 +5,8 @@ import * as THREE from 'three';
+ 
+ const LIMIT = 1.05, GIVE_UP = 1.75; // a head turns about 60 degrees; past 100 they stop trying and look ahead
+ export function createGaze(root) {
+-  const bone = (n) => { let b = null; root.traverse((o) => { if (!b && o.isBone && o.name.replace(/[ _]/g, '').toLowerCase() === 'bip01' + n) b = o; }); return b; };
++  const EPIC = { neck: 'neck01', head: 'head', leye: 'facialleye', reye: 'facialreye' }; // Rocketbox names first, then a MetaHuman's
++  const bone = (n) => { const all = {}; root.traverse((o) => { if (o.isBone) all[o.name.replace(/[ _]/g, '').toLowerCase()] ||= o; }); return all['bip01' + n] || all[EPIC[n]] || null; };
+   const q = new THREE.Quaternion(), turn = new THREE.Quaternion(), up = new THREE.Quaternion(), ahead = new THREE.Vector3(), face = new THREE.Vector3(), at = new THREE.Vector3(), want = new THREE.Vector3(), eased = new THREE.Vector3(); let weight = 0, started = false;
+   root.updateWorldMatrix(true, true); ahead.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(q));
+   const part = (n, share, reach, rest) => { const b = bone(n); return b && { b, share, reach, rest: rest ? b.quaternion.clone() : null, front: ahead.clone().applyQuaternion(b.getWorldQuaternion(new THREE.Quaternion()).invert()) }; };
+diff --git a/src/gaze.test.mjs b/src/gaze.test.mjs
+index 7bcab52..c466dd1 100644
+--- a/src/gaze.test.mjs
++++ b/src/gaze.test.mjs
+@@ -6,3 +6,4 @@ function body(turned = 0) { // bones that lie on their sides, as this skeleton's
+ const run = (b, g, to, n = 180) => { for (let i = 0; i < n; i++) { b.frame(); g.update(1 / 60, to); } b.root.updateWorldMatrix(true, true); };
+ test('looks at whoever is in front, whichever way the body stands', () => { for (const t of [0, 2.4]) { const b = body(t), g = createGaze(b.root), to = new THREE.Vector3(0.9, 1.6, 1.4).applyAxisAngle(new THREE.Vector3(0, 1, 0), t); run(b, g, to); assert.ok(g.off(to) < 8, String(g.off(to))); } });
+ test('does not turn its head backwards, and looks ahead again when they leave', () => { const b = body(), g = createGaze(b.root), front = new THREE.Vector3(0, 1.6, 3); run(b, g, new THREE.Vector3(0.1, 1.6, -2)); assert.ok(g.weight < 0.05); run(b, g, new THREE.Vector3(1.5, 1.6, 1)); assert.ok(g.weight > 0.9); run(b, g, null); assert.ok(g.weight < 0.05); assert.ok(g.off(front) < 6); });
++test('a MetaHuman turns its head too', () => { const b = body(); b.root.traverse((o) => { if (o.isBone) o.name = { Bip01_Neck: 'neck_01', Bip01_Head: 'head', Bip01_LEye: 'FACIAL_L_Eye', Bip01_REye: 'FACIAL_R_Eye' }[o.name]; }); const g = createGaze(b.root), to = new THREE.Vector3(0.9, 1.6, 1.4); run(b, g, to); assert.ok(g.off(to) < 8, String(g.off(to))); });
+diff --git a/src/lipsync.js b/src/lipsync.js
+index 6090516..d721444 100644
+--- a/src/lipsync.js
++++ b/src/lipsync.js
+@@ -26,7 +26,7 @@ export function createLipSync(root, ctx) {
+   };
+   // Targets, in order of preference (Rocketbox facial names first, then ARKit/RPM style names)
+   const jaw = pick(['ak_25_jawopen', 'jawopen', 'jaw_open', 'aa_vi_10_aa', 'viseme_aa']);
+-  const wide = pick(['aa_vi_11_e', 'aa_vi_12_i', 'viseme_e', 'viseme_ih', 'mouthsmileleft']);
++  const wide = pick(['aa_vi_11_e', 'aa_vi_12_i', 'viseme_e', 'viseme_ih']) || [...(pick(['mouthsmileleft']) || []), ...(pick(['mouthsmileright']) || [])]; // ARKit has one shape a side
+   const round = pick(['aa_vi_14_u', 'aa_vi_13_o', 'ak_38_mouthpucker', 'viseme_ou', 'viseme_oh', 'mouthpucker']);
+   const blinkL = pick(['ak_09_eyeblinkleft', 'eyeblinkleft', 'eyeblink_l', 'blink']);
+   const blinkR = pick(['ak_10_eyeblinkright', 'eyeblinkright', 'eyeblink_r']);
+diff --git a/src/lipsync.test.mjs b/src/lipsync.test.mjs
+index 76d18f1..62c5271 100644
+--- a/src/lipsync.test.mjs
++++ b/src/lipsync.test.mjs
+@@ -5,3 +5,4 @@ const piece = () => ({ isMesh: true, morphTargetDictionary: Object.fromEntries(n
+ const body = () => { const parts = [piece(), piece(), piece()]; return { parts, traverse: (f) => parts.forEach(f) }; };
+ test('the mouth moves on every piece of the body, the head included', () => { const b = body(), lips = createLipSync(b, null); lips.drive(1, 0); for (let i = 0; i < 30; i++) lips.update(1 / 60); for (const p of b.parts) assert.ok(p.morphTargetInfluences[4] > 0.3, 'jaw'); lips.stopDrive(); for (let i = 0; i < 60; i++) lips.update(1 / 60); for (const p of b.parts) assert.ok(p.morphTargetInfluences[4] < 0.02, 'shut again'); });
+ test('and it blinks on every piece', () => { const b = body(), lips = createLipSync(b, null), most = [0, 0, 0]; for (let i = 0; i < 600; i++) { lips.update(1 / 60); b.parts.forEach((p, k) => { most[k] = Math.max(most[k], p.morphTargetInfluences[2]); }); } for (const m of most) assert.ok(m > 0.8); });
++test('a face with ARKit names smiles on both sides', () => { const n = ['jawOpen', 'mouthPucker', 'mouthSmileLeft', 'mouthSmileRight', 'eyeBlinkLeft', 'eyeBlinkRight'], p = { isMesh: true, morphTargetDictionary: Object.fromEntries(n.map((x, i) => [x, i])), morphTargetInfluences: n.map(() => 0) }, lips = createLipSync({ traverse: (f) => f(p) }, null); lips.drive(1, 1); for (let i = 0; i < 30; i++) lips.update(1 / 60); assert.ok(p.morphTargetInfluences[0] > 0.3 && p.morphTargetInfluences[2] > 0.2); assert.equal(p.morphTargetInfluences[2], p.morphTargetInfluences[3]); });
