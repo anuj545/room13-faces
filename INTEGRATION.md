@@ -1,5 +1,13 @@
 # Wiring list for the game client and server
 
+**The short way: nothing to wire.** This repository now runs the whole game for two to four people. On the machine that hosts it:
+
+```
+git pull && npm install && npm run build && npm start
+```
+
+Then point the tunnel at port 8787. `npm test` plays a full two-person game against the real server first. The rest of this list is for keeping a different client.
+
 Everything here is in this repository and tested on its own. In order of what a player notices most.
 
 **Everything below is already connected in `src/motel/play.js`.** Run `npm run dev` and open `/play.html`: the whole game in one tab, one person with both bodies (Tab swaps). Read it as the worked example.
