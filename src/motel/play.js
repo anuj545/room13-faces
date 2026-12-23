@@ -75,7 +75,7 @@ function body(p, i, [x, z, h = 0.35]) {
   b.ready = people.then((g) => { const m = clone(g.scene); m.traverse((o) => { if (!o.isMesh) return; o.castShadow = true; o.frustumCulled = false; o.material = o.material.clone(); o.material.metalness = 0; o.material.roughnessMap = null; o.material.roughness = 0.72; if (i) o.material.color.set(TINT[i % 4]); }); root.add(m); // own materials each: the camera fades yours
     b.mixer = new THREE.AnimationMixer(m); for (const c of g.animations) b.acts[c.name.replace(/^[mf]_|_neutral_01$|_01$/g, '')] = b.mixer.clipAction(c); b.play = (n) => { const a = b.acts[n]; if (!a || a === b.cur) return; a.reset().fadeIn(0.2).play(); b.cur?.fadeOut(0.2); b.cur = a; }; b.play('idle'); });
 }
-const loaded = Promise.all([people, ...['dolores', 'voss'].map((n) => loadActor(n).then((a) => { actors[n] = a; scene.add(a.root); a.setState('idle'); })), createOwner(scene, { occluders: () => motel.occluders, onStep: (x, z) => snd?.play('step', { gain: 0.8 * near3(x, z) }) }).then((o) => (owner = o)), furnish(dress, { motel }) ]);
+const loaded = Promise.all([people, ...['dolores', 'voss'].map((n) => loadActor(n).then((a) => { actors[n] = a; scene.add(a.root); a.setState('idle'); })), createOwner(scene, { occluders: () => motel.occluders, onStep: (x, z) => snd?.play('step', { gain: 0.8 * near3(x, z) }) }).then((o) => (owner = o)), furnish(dress, { motel }) ]); loaded.then(() => stand());
 
 // --- words and sound ---
 const near3 = (x, z) => { const a = at(); return Math.min(1, 4 / Math.max(1, Math.hypot(a.x - x, a.z - z))); };
@@ -106,7 +106,9 @@ function onEvent(e) {
   else if (e.type === 'document') { const d = DOCS[e.id]?.(e); panel(d ? `<img alt="" src="${paper(d).material.map.image.toDataURL('image/jpeg', 0.85)}">` : `<p style="white-space:pre-line">${DOC_TEXT[e.id]}</p>`); }
   else if (e.type === 'end') setTimeout(() => { document.exitPointerLock?.(); const m = Math.floor(e.seconds / 60); panel(`<h2>${e.won ? 'You are out' : 'He found you'}</h2>${e.lines.map((l) => `<p>${l}</p>`).join('')}<p class="dim">${e.won ? `${m} minutes. ` : ''}There are other ways this ends.</p><button id="again">Back to the front desk</button>`); $('again').onclick = () => { mem.set(null); location.href = location.pathname + (solo ? '?solo' : ''); }; }, e.won ? 1500 : 600);
 }
-function sheltered() { if (umbrella || !actors.voss || !actors.dolores) return; for (const n of ['voss', 'dolores']) { const a = actors[n], c = atTheCar[n]; a.root.position.set(c.x, 0, c.z); a.root.rotation.y = Math.atan2(c.face[0] - c.x, c.face[1] - c.z); } umbrella = createUmbrella(scene, actors.voss.root); }
+const bodiesInTheWay = { voss: { r: 0.2, x1: -99, x2: -99, z1: -99, z2: -99, y1: 0, y2: 1.7 }, dolores: { r: 0.2, x1: -99, x2: -99, z1: -99, z2: -99, y1: 0, y2: 1.7 } }; motel.colliders.push(...Object.values(bodiesInTheWay)); // nobody walks through Dolores
+function stand() { for (const n in bodiesInTheWay) { const p = actors[n]?.root.position, c = bodiesInTheWay[n]; if (p) Object.assign(c, { x1: p.x - c.r, x2: p.x + c.r, z1: p.z - c.r, z2: p.z + c.r }); } }
+function sheltered() { if (umbrella || !actors.voss || !actors.dolores) return; for (const n of ['voss', 'dolores']) { const a = actors[n], c = atTheCar[n]; a.root.position.set(c.x, 0, c.z); a.root.rotation.y = Math.atan2(c.face[0] - c.x, c.face[1] - c.z); } stand(); umbrella = createUmbrella(scene, actors.voss.root); }
 
 // --- using things ---
 let ask = null; // { text, digits, done }: waiting for numbers. With words: true, for a sentence
@@ -122,15 +124,15 @@ function options() { // what E and the number keys do from where you stand, near
   add('phone', story.spotLabel('phone', s) && { label: story.spotLabel('phone', s), keys: (n) => n <= 5 && link.send(me, { type: 'ring', n }), run() {} });
   add('key11', s.items.key11 ? null : s.thaw >= 1 ? { label: 'Take the key', run: send({ type: 'take', id: 'key11' }) } : { label: 'Read the note on the ice machine', run: send({ type: 'read', id: 'iceLabel' }) }); add('housekeeping', { label: 'Read the housekeeping log', run: send({ type: 'read', id: 'housekeeping' }) });
   add('catchLeft', story.spotLabel('catchLeft', s) && hold('catchLeft', 'a catch, stiff with paint')); add('catchRight', story.spotLabel('catchRight', s) && hold('catchRight', 'a catch, stiff with paint')); add('cord', story.spotLabel('cord', s) && { label: 'Look at the cord', run: send({ type: 'read', id: 'cord' }) });
-  if (s.doors.wardrobe && !s.doors.gate) { add('voss', { label: 'Talk to Voss', run: send({ type: 'talk', npc: 'voss' }) }); add('wall', { label: 'Read the slips on the wall', run: send({ type: 'read', id: 'wall' }) }); } add('dryer', story.spotLabel('dryer', s) && hold('dryer', 'start the dryer'));
+  if (s.doors.wardrobe && !s.doors.gate && motel.areaAt(bodies[me].root.position.x, bodies[me].root.position.z)?.id !== 'decoy13') { add('voss', { label: 'Talk to Voss', run: send({ type: 'talk', npc: 'voss' }) }); add('wall', { label: 'Read the slips on the wall', run: send({ type: 'read', id: 'wall' }) }); } add('dryer', story.spotLabel('dryer', s) && hold('dryer', 'start the dryer'));
   if (s.ownerHere) { if (!s.doors.gate) for (const c of ['crankA', 'crankB']) add(c, hold(c, 'turn the crank marked GATE')); add('grate', hold('grate', 'lift the grate')); }
   if (s.doors.gate && !s.over) add('car', { label: `Who gets the seat? 1 Voss, 2 Dolores, 3 nobody${s.items.ledger === me ? '. 4 burn the ledger' : ''}`, keys: (n) => (n === 4 ? link.send(me, { type: 'burnLedger' }) : n <= 3 && link.send(me, { type: 'vote', seat: ['voss', 'dolores', 'nobody'][n - 1] })), run() {} });
   const b = bodies[me].root.position; for (const d of Object.values(motel.doors)) { if (d.id === 'grate' || d.open) continue; const l = Math.hypot(d.x - b.x, d.z - b.z); if (l < 1.4 && !(d.id === 'wardrobe' && s.clues.short)) o.push({ d: l, label: d.id === 'wardrobe' ? 'Try the connecting door' : d.kind === 'hatch' ? 'Open the low hatch' : 'Try the door', run: send({ type: 'useDoor', id: d.id }) }); }
   const room = { room11: 'room11', decoy13: 'decoy13' }[motel.areaAt(b.x, b.z)?.id]; if (room && story.spotLabel('count', s)) o.push({ d: 2, label: 'Count the squares, wall to wall', run: () => (ask = { text: 'How many squares from the corridor wall to the far wall?', digits: 2, done: (n) => link.send(me, { type: 'count', room, n: +n }) }) });
   return o.sort((x, y) => x.d - y.d);
 }
-const showable = () => Object.keys(link.state.clues).filter((c) => SHOW[c]);
-const notes = () => panel(`<h2>What you know</h2><ul>${(solo ? P : [me]).map((p) => (cards[p] || []).map((k) => `<li><b>${solo ? (p === me ? 'You' : 'Your partner') + ', the ' : 'You are the '}${k}.</b> ${story.cards[k]}</li>`).join('')).join('')}</ul>${solo ? '' : '<p class="dim">The others cannot see this. Tell them.</p>'}${showable().length ? `<h2>Found</h2><p>${showable().map((k) => SHOW[k]).join(', ')}.</p>` : ''}<p class="dim">N closes this.</p>`);
+const found = () => Object.keys(link.state.clues).filter((c) => SHOW[c]), showable = () => found().slice(-9).reverse(); // newest first, and never more than there are number keys
+const notes = () => panel(`<h2>What you know</h2><ul>${(solo ? P : [me]).map((p) => (cards[p] || []).map((k) => `<li><b>${solo ? (p === me ? 'You' : 'Your partner') + ', the ' : 'You are the '}${k}.</b> ${story.cards[k]}</li>`).join('')).join('')}</ul>${solo ? '' : '<p class="dim">The others cannot see this. Tell them.</p>'}${found().length ? `<h2>Found</h2><p>${found().map((k) => SHOW[k]).join(', ')}.</p>` : ''}<p class="dim">N closes this.</p>`);
 let choice = 0; // which of the nearby things E means. Q steps through them
 const keys = new Set();
 addEventListener('keydown', (e) => {

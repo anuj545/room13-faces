@@ -9,7 +9,7 @@ import * as story from './story.js';
 
 export function createRoom(players, { now = 0, seed, ...features } = {}) {
   const s = createGame(players, { now, seed, phones: true, dryer: true, owner: true, ...features }), said = { dolores: [], voss: [] }; let nudged = '';
-  const pick = (npc, list) => { const l = list.find((t) => !said[npc].includes(t)) || list[list.length - 1]; said[npc].push(l); return l; };
+  const pick = (npc, list) => { const l = list.find((t) => !said[npc].includes(t)) || list[said[npc].filter((t) => list.includes(t)).length % list.length]; said[npc].push(l); return l; };
   const keep = (npc, l) => { if (l) said[npc].push(l); return l; }, how = () => (s.doors.gate ? 'rain' : 'room');
   function word(events) {
     const out = []; for (const e of events) {

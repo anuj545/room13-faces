@@ -121,6 +121,7 @@ export const nudges = {
   'Get out the back': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together. When a torch comes to the corner, both let go until it leaves. He can hear the chain.'],
   'Get out the back, with the ledger or without it': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together. When a torch comes to the corner, both let go until it leaves. He can hear the chain. The book can burn at the counter, or at the car.'],
   'Get out the back, under some other noise': ['room', 'The dryers in the laundry roar like a truck.', 'One of you holds the dryer button and lets go. You have thirty seconds to lift the grate.'],
+  'The gate winds open from both ends of the pool': ['room', 'A red wheel at each end of the water. Neither turns far alone.', 'One of you on each wheel, together. When a torch comes to the corner, both let go until it leaves. He can hear the chain.'],
   'Who gets the seat': ['room', 'The engine is running.', 'Say it out loud, then all choose the same.'],
 };
 export function nudgeLine(state, now) { const n = nudge(state, now), t = n && nudges[n.goal]; return t ? { who: t[0], text: n.strength === 'plain' ? t[2] : t[1] } : null; }
@@ -152,7 +153,7 @@ export function spotLabel(id, s) {
   return undefined; // no opinion: use your own label
 }
 
-const pick = (list, said = []) => list.find((l) => !said.includes(l)) || list[list.length - 1];
+const pick = (list, said = []) => list.find((l) => !said.includes(l)) || list[said.filter((l) => list.includes(l)).length % list.length]; // all said: go round again, never the same one twice running
 // Scripted line: for a slow or broken model, and for the moment a lie dies.
 export function scripted(npc, state, { said = [], justDied = null } = {}) {
   if (justDied && lies[npc][justDied]) return pick(lies[npc][justDied].dead, said);
