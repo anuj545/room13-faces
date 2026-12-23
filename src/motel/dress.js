@@ -1,7 +1,7 @@
 // Dressing, light, weather and the power state for the motel.
 import * as THREE from 'three';
 import { makeCar } from './cars.js';
-import { documents, iceNote, paper } from './documents.js';
+import { documents, dryerPaper, iceNote, paper } from './documents.js';
 
 const std = (color, roughness = 0.7, metalness = 0, o = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...o });
 const glow = (color, k = 2) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(k) });
@@ -19,6 +19,21 @@ function vendFront() {
   const cans = ['#b3262e', '#1f5f8f', '#d58a1e', '#2f7a4a', '#5b3a7a'];
   for (let r = 0; r < 5; r++) { const y = 128 + r * 122; for (let i = 0; i < 6; i++) if (r !== 3 || i > 4) { const x = 30 + i * 72; g.fillStyle = cans[(r * 2 + (i >> 1)) % 5]; g.fillRect(x, y, 52, 84); g.fillStyle = '#ffffff55'; g.fillRect(x + 8, y, 8, 84); g.fillStyle = '#d9dee0'; g.fillRect(x + 3, y - 5, 46, 7); g.fillStyle = '#ffffffcc'; g.fillRect(x + 6, y + 32, 40, 14); } g.fillStyle = '#26363d'; g.fillRect(14, y + 88, 452, 12); }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return new THREE.MeshBasicMaterial({ map: t });
+}
+
+// A plain wall phone with a coiled cord
+function wallPhone() {
+  const g = new THREE.Group(), body = std(0x26211c, 0.35), M = (geo, x, y, z, m = body) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.castShadow = true; g.add(o); return o; };
+  M(new THREE.BoxGeometry(0.19, 0.25, 0.07), 0, 0, 0.035); M(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 28), 0, -0.02, 0.08, std(0xc8bfa8, 0.4)).rotation.x = Math.PI / 2; M(new THREE.CylinderGeometry(0.026, 0.026, 0.026, 20), 0, -0.02, 0.085).rotation.x = Math.PI / 2;
+  M(new THREE.CapsuleGeometry(0.02, 0.17, 6, 12), 0, 0.125, 0.1).rotation.z = Math.PI / 2; for (const x of [-0.095, 0.095]) M(new THREE.CylinderGeometry(0.032, 0.028, 0.04, 18), x, 0.105, 0.1);
+  const pts = []; for (let i = 0; i <= 90; i++) { const u = i / 90, a = i * 0.9; pts.push(new THREE.Vector3(-0.09 + 0.05 * u + Math.cos(a) * 0.012, 0.08 - Math.sin(Math.PI * u) * 0.34 - 0.18 * u, 0.06 + Math.sin(a) * 0.012)); } M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 200, 0.0045, 5), 0, 0, 0); return g;
+}
+// Five lines out of the office. Labels on three.
+function lineBox() {
+  const g = new THREE.Group(), c = document.createElement('canvas'); c.width = 900; c.height = 420; const q = c.getContext('2d'); q.fillStyle = '#3a3f40'; q.fillRect(0, 0, 900, 420); q.fillStyle = '#d9cfb4'; q.font = 'bold 44px Georgia'; q.textAlign = 'center'; q.fillText('ROOM LINES', 450, 62);
+  ['10', '11', '12', '', ''].forEach((t, i) => { const x = 130 + i * 160; q.fillStyle = '#16191a'; q.beginPath(); q.arc(x, 175, 42, 0, 7); q.fill(); q.fillStyle = '#e9dfc4'; q.font = 'bold 34px Georgia'; q.fillText(String(i + 1), x, 262); if (t) { q.fillRect(x - 52, 292, 104, 72); q.fillStyle = '#2a2522'; q.font = 'bold 52px Georgia'; q.fillText(t, x, 346); } else { q.fillStyle = '#5d5f58'; q.fillRect(x - 52, 292, 104, 72); q.fillStyle = '#b8ab8a'; q.beginPath(); q.moveTo(x - 52, 292); q.lineTo(x - 8, 292); q.lineTo(x - 30, 322); q.lineTo(x - 52, 332); q.fill(); } });
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; const box = new THREE.Mesh(new THREE.BoxGeometry(0.6, 0.28, 0.06), std(0x24292a, 0.5, 0.4)), face = new THREE.Mesh(new THREE.PlaneGeometry(0.585, 0.273), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 })); face.position.z = 0.0315; g.add(box, face); g.userData.dynamic = true;
+  const lamps = [0, 1, 2, 3, 4].map((i) => { const l = new THREE.Mesh(new THREE.CircleGeometry(0.019, 20), glow(0xffb347, 0.06)); l.position.set(-0.2925 + ((130 + i * 160) / 900) * 0.585, 0.0227, 0.034); g.add(l); return l; }); return { group: g, lamps };
 }
 
 // office and forecourt: false for hosts that dress their own; sky: false leaves out ambient light, moon and lightning.
@@ -77,6 +92,14 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   for (const [t, x] of [['11', 17], ['13', 25.5], ['10', 21], ['12', 27]]) { const n = sign(t, '#c9a86a', 0.3, 0.3, 'bold 620px Georgia'); const south = x === 17 || x === 25.5; n.position.set(x + 0.8, 1.65, south ? 5.31 : 3.09); n.rotation.y = south ? Math.PI : 0; g.add(n); }
   // ICE hangs out over the corridor, so it reads from both ends
   B(0.72, 0.34, 0.07, dark, 14, 2.4, 3.42, Math.PI / 2); for (const s of [-1, 1]) { const n = sign('ICE', '#9fd8ff', 0.62, 0.28, 'bold 330px Georgia'); n.position.set(14 + s * 0.045, 2.4, 3.42); n.rotation.y = s * Math.PI / 2; g.add(n); }
+  // Step 5. The line box beside the office phone: five lamps, two labels gone. A wall phone in 11, its twin in 13, and the cord between them.
+  const lamp5 = lineBox(); lamp5.group.position.set(9.905, 1.52, 6.98); lamp5.group.rotation.y = -Math.PI / 2; g.add(lamp5.group);
+  const p11 = wallPhone(), p13 = wallPhone(), pL = wallPhone(); p11.position.set(15.1, 1.35, 10.95); p11.rotation.y = Math.PI / 2; p13.position.set(27.9, 1.35, 10.72); p13.rotation.y = -Math.PI / 2; pL.position.set(29.6, 1.35, 5.52); g.add(p11, p13, pL);
+  { const pts = [[26.35, 0.14], [25.9, 0.15], [25.42, 0.13], [25.31, 0.2], [25.3, 0.5], [25.3, 0.82]].map(([x, y]) => new THREE.Vector3(x, y, 8.3)), cord = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 40, 0.013, 8), std(0xb9ad93, 0.5)); cord.castShadow = true; g.add(cord); const hole = add(new THREE.CircleGeometry(0.055, 14), std(0xcfc4ae, 1), 25.3, 0.84, 8.318, Math.PI); add(new THREE.CircleGeometry(0.02, 12), std(0x050505, 1), 25.3, 0.84, 8.314, Math.PI); add(new THREE.BoxGeometry(0.08, 0.05, 0.03), std(0x8b7f68, 0.6), 26.37, 0.14, 8.31); for (const x of [26.1, 25.65]) add(new THREE.BoxGeometry(0.02, 0.035, 0.03), steel, x, 0.15, 8.305); }
+  // Step 10. The dryer that covers the noise of the grate
+  const dryer = new THREE.Group(); dryer.userData.dynamic = true; const button = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.03, 24), std(0xb5342b, 0.4)); button.rotation.z = Math.PI / 2; button.position.set(33.16, 0.84, 7.3); const run = new THREE.Mesh(new THREE.CircleGeometry(0.03, 16), glow(0xffb347, 1)); run.position.set(33.165, 0.84, 7.12); run.rotation.y = -Math.PI / 2; const tumble = new THREE.Mesh(new THREE.CircleGeometry(0.19, 6), std(0x7b2430, 1)); tumble.position.set(33.15, 0.52, 7.05); tumble.rotation.y = -Math.PI / 2; dryer.add(button, run, tumble); g.add(dryer);
+  for (let i = 0; i < 4; i++) add(new THREE.CircleGeometry(0.21, 28), std(0x0b0d0f, 0.15, 0.2), 33.16, 0.52, 6.2 + i * 0.85, -Math.PI / 2);
+  const notice = paper(dryerPaper, 0.42, 0.52); notice.position.set(33.9, 1.55, 7.05); notice.rotation.y = -Math.PI / 2; g.add(notice); let drumOn = false, ringLine = 0, ringLeft = 0;
   for (let x = 10; x < 44; x += 3) B(0.08, 2.4, 0.08, steel, x, 1.2, 33.5);
 
   B(0.16, 6, 0.16, steel, 20, 3, 22); B(1.2, 0.12, 0.3, dark, 20.4, 6, 22); add(new THREE.PlaneGeometry(0.9, 0.22), glow(0xffd2a0, 3), 20.4, 5.93, 22).rotation.set(Math.PI / 2, 0, 0);
@@ -122,10 +145,13 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   let on = false, since = 0, flash = 0, nextFlash = 5;
   return {
     ownerArrives() { if (ownerT < 0) ownerT = 0; }, // cue the 'ownerArrives' sound at the same moment
-    setGate(v) { gateOpen = v; }, setCranking(v) { turning = v ? 1 : 0; }, // wheels turn while both are held
+    setGate(v) { gateOpen = v; }, setDrum(v) { drumOn = !!v; }, // the dryer turns and its lamp is lit
+    ring(line, seconds = 5) { ringLine = line; ringLeft = seconds; }, // the lamp over that line blinks
+    setCranking(v) { turning = v ? 1 : 0; }, // wheels turn while both are held
     group: g, swap, tv, colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; },
     // at: where the viewer is, in motel coordinates
     update(dt, t, at = { x: 0, z: 0 }) {
+      if (drumOn) tumble.rotation.z += dt * 7; run.material.color.setHex(0xffb347).multiplyScalar(drumOn ? 1.8 + Math.sin(t * 9) * 0.4 : 0.05); ringLeft -= dt; lamp5.lamps.forEach((l, i) => l.material.color.setHex(0xffb347).multiplyScalar(ringLeft > 0 && ringLine === i + 1 && Math.sin(t * 14) > -0.2 ? 2.4 : 0.012));
       ownerStep(dt); since += dt; gateT += ((gateOpen ? 1 : 0) - gateT) * Math.min(1, dt * 0.9); gate.position.x = 21 - gateT * 5.8; for (const w of wheels) w.rotation.z += turning * dt * 2.4;
       for (const k of lights) { const lit = !k.mains || (on && since > k.delay); let v = lit ? 1 : 0; if (k.mains && on) { const a = since - k.delay; if (a > 0 && a < 0.5) v = Math.sin(a * 90) > 0.1 ? 0.9 : 0.1; } k.on = v; }
       const near = lights.filter((k) => (office || !(k.x < 10 && k.z > 0 && k.z < 8)) && (forecourt || k.z > -0.5) && k.on > 0).map((k) => [k, Math.hypot(k.x - at.x, k.z - at.z) / Math.sqrt(k.dist)]).sort((a, b) => a[1] - b[1]).slice(0, POOL).map((e) => e[0]);

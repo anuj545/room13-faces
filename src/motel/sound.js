@@ -20,7 +20,7 @@ const MIX = {
 const MAINS = ['hum', 'ice', 'drum', 'neon'];
 
 // Trims, set from measured peaks so effects read clearly over the atmosphere.
-const LEVEL = { chain: 2.4, knock: 0.7, breaker: 5, powerUp: 3.2, powerDown: 3, door: 5, locked: 3.2, catch: 4, step: 2.6, drip: 2.6, phone: 2.2, thunder: 0.9, truck: 0.55, ownerArrives: 1.1, reveal: 1 };
+const LEVEL = { chain: 2.4, knock: 0.7, breaker: 5, powerUp: 3.2, powerDown: 3, door: 5, locked: 3.2, catch: 4, step: 2.6, drip: 2.6, phone: 2.2, grate: 2.2, thunder: 0.9, truck: 0.55, ownerArrives: 1.1, reveal: 1 };
 
 export function createSound(ctx, { volume = 0.8, destination = ctx.destination } = {}) {
   const master = ctx.createGain(); master.gain.value = volume;
@@ -49,10 +49,11 @@ export function createSound(ctx, { volume = 0.8, destination = ctx.destination }
   layer('tv', chain(loop(white), F('highpass', 2600), F('lowpass', 9000), G(0.4)));
   layer('tone', chain(loop(brown, 0.6), F('lowpass', 110), G(1.1)));
 
+  let drum = false; const ROAR = { laundry: 1.7, crawl: 0.9, room13: 0.35, corridor: 0.3, lot: 0.2 }; // the dryer, once it is running
   let area = null, power = false, dripRate = 0, nextDrip = 0;
   function mix(fade = 1.2) {
     const m = MIX[area] || {}; dripRate = m.drip || 0; const t = ctx.currentTime;
-    for (const [n, g] of Object.entries(layers)) g.gain.setTargetAtTime(MAINS.includes(n) && !power ? 0 : m[n] || 0, t, fade / 3);
+    for (const [n, g] of Object.entries(layers)) g.gain.setTargetAtTime(MAINS.includes(n) && !power ? 0 : n === 'drum' ? (drum ? ROAR[area] || 0 : (m.drum || 0) * 0.35) : m[n] || 0, t, fade / 3);
   }
 
   // One-shots. t is the start time, o the output node.
@@ -74,6 +75,7 @@ export function createSound(ctx, { volume = 0.8, destination = ctx.destination }
     chain(o, t) { for (let i = 0; i < 9; i++) burst(o, t + i * 0.055 + Math.random() * 0.02, 0.05, F('bandpass', 2600 + Math.random() * 1800, 5), 0.5); burst(o, t + 0.62, 0.09, F('bandpass', 900, 1.5), 0.8); note(o, t + 0.62, 0.14, 'sine', 160, 70, 0.4); },
     drip(o, t) { note(o, t, 0.09, 'sine', 1500 + Math.random() * 700, 620, 0.12); },
     phone(o, t, { rings = 2 }) { for (let i = 0; i < rings; i++) for (let k = 0; k < 20; k++) note(o, t + i * 3 + k * 0.05, 0.06, 'triangle', k % 2 ? 1180 : 980, k % 2 ? 1170 : 975, 0.16); },
+    grate(o, t) { [0, 0.21, 0.46, 0.8].forEach((d, i) => { note(o, t + d, 0.3, 'sawtooth', 640 + i * 130, 900 + i * 170, 0.09); burst(o, t + d, 0.22, F('bandpass', 2400 + i * 300, 9), 0.5); }); burst(o, t + 1.25, 0.25, F('lowpass', 500), 1); }, // rusted, and far too loud
     truck(o, t) { const s = ctx.createBufferSource(), f = F('lowpass', 200), g = G(0); s.buffer = brown; s.loop = true; f.frequency.setValueAtTime(160, t); f.frequency.linearRampToValueAtTime(900, t + 3); f.frequency.linearRampToValueAtTime(130, t + 7); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.7, t + 3); g.gain.linearRampToValueAtTime(0, t + 7); chain(s, f, g).connect(o); s.start(t); s.stop(t + 7.1); },
     // The owner is home: tyres on wet gravel, engine off, a car door.
     ownerArrives(o, t) { const s = ctx.createBufferSource(), g = G(0); s.buffer = white; s.loop = true; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.35, t + 2.2); g.gain.linearRampToValueAtTime(0, t + 3.4); chain(s, F('bandpass', 1100, 0.7), g).connect(o); s.start(t); s.stop(t + 3.5); note(o, t, 3.4, 'sawtooth', 62, 44, 0.16); burst(o, t + 4.6, 0.2, F('lowpass', 420), 1.0); burst(o, t + 4.6, 0.05, F('bandpass', 1600, 1), 0.4); },
@@ -82,6 +84,7 @@ export function createSound(ctx, { volume = 0.8, destination = ctx.destination }
   return {
     names: Object.keys(shots), areas: Object.keys(MIX),
     setArea(id, fade) { if (id && id !== area && MIX[id]) { area = id; mix(fade); } },
+    setDrum(on) { if (on !== drum) { drum = on; mix(on ? 0.4 : 1.6); } }, // rules state.drum > 0
     setPower(on) { if (on !== power) { power = on; mix(0.5); } },
     play(name, { out = master, when = 0, gain = 1, ...o } = {}) { if (!shots[name]) return; const g = G((LEVEL[name] || 1) * gain); g.connect(out); shots[name](g, ctx.currentTime + when, o); setTimeout(() => g.disconnect(), (when + 12) * 1000); },
     footstep(run = false) { this.play('step', { surface: SURFACE[area] || 'hard', run }); },

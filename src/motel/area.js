@@ -34,14 +34,15 @@ export default {
       occluders: motel.occluders.concat(dress.occluders), // meshes the camera must not pass through
       colliders: motel.colliders.map(flip), // door colliders carry .door = id; skip them while that door is open
       interactables: Object.values(motel.doors).filter((d) => d.id !== 'front').map((d) => ({ id: 'door:' + d.id, label: LABEL[d.id] || d.id, ...toHost(d.x, d.z), r: 1.3 }))
-        .concat([{ id: 'read:housekeeping', label: 'Read the housekeeping log', ...toHost(18.4, 4.1), r: 0.9 }, { id: 'read:iceLabel', label: 'Read the note on the ice machine', ...toHost(12.9, 1.5), r: 1.0 }]),
+        .concat([{ id: 'read:housekeeping', label: 'Read the housekeeping log', ...toHost(18.4, 4.1), r: 0.9 }, { id: 'phone', label: 'Ring a room', x: -5.4, z: 0.6, r: 1.2 }, { id: 'read:cord', label: 'Look at the cord', ...toHost(25.3, 7.9), r: 1.1 }, { id: 'dryer', label: 'Hold: start the dryer', ...toHost(32.7, 7.05), r: 1.1 }, { id: 'read:iceLabel', label: 'Read the note on the ice machine', ...toHost(12.9, 1.5), r: 1.0 }]),
+      ring: (line, seconds) => dress.ring(line, seconds), // on the rules' ring event: the lamp over that line blinks
       setViewer(x, z) { view = toMotel(x, z); }, // call each frame with the local player's position, so the light pool follows
       // True where a standing player would go through the ceiling: crouch for them, do not wait for a key.
       needsCrouch(x, z) { const p = toMotel(x, z); return motel.areaAt(p.x, p.z)?.id === 'crawl' || Object.values(motel.doors).some((d) => d.kind === 'hatch' && d.open && Math.hypot(d.x - p.x, d.z - p.z) < 0.9); },
       areaAt: (x, z) => { const p = toMotel(x, z); return motel.areaAt(p.x, p.z); },
       update(dt, elapsed, state = {}) {
         const on = !!state.power; if (on !== power) { power = on; dress.power(on); }
-        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA') && held.includes('crankB'));
+        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); dress.setDrum(state.drum > 0); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA') && held.includes('crankB'));
         if (state.ownerHere) dress.ownerArrives(); motel.update(dt); dress.update(dt, elapsed, view); dress.batch?.show(motel.areaAt(view.x, view.z)?.id, (id) => motel.doors[id].t > 0.02 || motel.doors[id].open);
       },
     };

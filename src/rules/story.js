@@ -32,6 +32,11 @@ export const ledgerText = ['Two columns, written and banked, going back nine yea
 // On the ice machine. Without this nobody can work out how to thaw the key: a blind tester spent 114 tries.
 export const iceLabel = 'OUT OF ORDER. Runs off the corridor circuit. Somebody has to HOLD the switch marked ICE at the office breaker. Corridor lights go off while it runs.';
 
+// The cord in 13. Somebody painted over it, and it goes where no cord should.
+export const cordNote = 'A phone cord, painted over, runs along the skirting and into the wall. There is no phone in this room.';
+// Over the dryers. The reason to run one, for anybody who has just heard the grate.
+export const dryerNote = 'NOT AFTER 10 PM. The whole motel can hear it, and it runs on after you let go. D.M.';
+
 export const lines = { // sent by the rules as { type: 'line', text: id }
   dolores_guards_register: ['That book is not for guests. Put it down.', 'Hands off. I have kept that register for nineteen years, and you have not earned a page.', 'I said put it down. Don\'t make me say who I\'ll call.'],
   one_is_not_enough: ['That\'s one thing. Anyone can find one thing in a motel.', 'A key, a page, a photo. Alone, each one is just a scrap. Bring me the rest.', 'Hm. Interesting. Not enough. Try again.'],
@@ -53,6 +58,11 @@ export const lines = { // sent by the rules as { type: 'line', text: id }
   voss_on_log: ['Every night. She never once asked me to stop.'],
   voss_on_tape: ['Tonight. Then we have less time than I thought.'],
   voss_shrug: ['That is not the part that matters.'],
+  dead_line: ['That line\'s been dead for years, hon. Leave it be.'], // she says nothing about the others. That is the tell
+  on_answered: ['A crossed line. Old wires, in weather like this.'],
+  on_cord: ['It went to a phone. There was a phone. Now there isn\'t.'],
+  on_the_line: ['Nobody rings this line. Is one of you standing in thirteen? Then tell them to look at the floor. Count it there. Then count it in eleven.'],
+  not_again: ['Not again. She will hear it. Count the floor.'],
   wrong_wall: ['Wrong wall.'], // Voss, muffled, from behind the false wall
   part_they_let_you_see: ['Thirteen\'s short. You\'re standing in the part they let you see.'],
 };
@@ -89,10 +99,13 @@ export const nudges = {
   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
   'Ask Dolores who the towels are for': ['dolores', 'You\'ve been at my cart.', 'Talk to Dolores and show the housekeeping log.'],
   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
+  'Thirteen is empty. Look again': ['room', 'Somebody has painted over a phone cord.', 'Follow the phone cord along the back wall of 13.'],
+  'Where does the phone cord go?': ['room', 'The office phone has five lines. Two have lost their labels.', 'One of you waits in 13. The other rings the two blank lines from the office phone.'],
   'Rooms 11 and 13 should be twins. Are they?': ['voss', 'You\'re standing in the part they let you see.', 'Thirteen\'s short. One of you in each room. Count the squares, wall to wall.'],
   'Two catches, one moment': ['voss', 'Both. Or not at all.', 'One in the wardrobe, one behind the chairs in thirteen. On three.'],
   'What he wrote down against what he banked': ['voss', 'He writes one number and banks another.', 'Read my wall out loud to somebody at the register. Take one from the other, in thousands.'],
   'Get out the back': ['room', 'The grate at the end of the crawlspace drops shut unless somebody holds it.', 'Hold the grate for each other. Then two cranks, one at each end of the pool, together.'],
+  'Get out the back, under some other noise': ['room', 'The dryers in the laundry roar like a truck.', 'One of you holds the dryer button and lets go. You have thirty seconds to lift the grate.'],
   'Who gets the seat': ['room', 'The engine is running.', 'Say it out loud, then all choose the same.'],
 };
 export function nudgeLine(state, now) { const n = nudge(state, now), t = n && nudges[n.goal]; return t ? { who: t[0], text: n.strength === 'plain' ? t[2] : t[1] } : null; }
@@ -116,7 +129,10 @@ export function opening(npc, s, said = []) {
 export function spotLabel(id, s) {
   if (id === 'catchLeft' || id === 'catchRight') return s.clues.short && !s.doors.wardrobe ? 'Hold: a catch, stiff with paint' : null;
   if (id === 'wardrobe' || id === 'door:wardrobe') return s.doors.wardrobe ? undefined : s.clues.short ? null : 'Try the connecting door';
-  if (id === 'count') return s.doors.room11 && s.doors.room13 && !s.clues.short ? 'Pace out the room' : null;
+  if (id === 'phone') return s.features?.phones && s.power ? 'Ring a room: lines 1 to 5' : null;
+  if (id === 'cord' || id === 'read:cord') return s.features?.phones && s.doors.room13 && !s.doors.wardrobe ? 'Look at the cord' : null;
+  if (id === 'dryer') return s.features?.dryer && s.doors.laundry ? 'Hold: start the dryer' : null;
+  if (id === 'count') return s.doors.room11 && s.doors.room13 && !s.clues.short && (!s.features?.phones || s.clues.answered) ? 'Pace out the room' : null;
   return undefined; // no opinion: use your own label
 }
 
@@ -140,7 +156,7 @@ export function promptFor(npc, state, { player = 'hon', said = [] } = {}) {
 }
 
 // Everything a character says word for word, and who says it, so it can be recorded. After changing a line run: npm run voices
-const VOSS_LINES = ['wrong_wall', 'part_they_let_you_see', 'where_he_wrote_it'];
+const VOSS_LINES = ['wrong_wall', 'part_they_let_you_see', 'where_he_wrote_it', 'on_the_line', 'not_again'];
 export function spokenLines() {
   const out = [], add = (who, list) => { for (const text of list) if (!out.some((o) => o.who === who && o.text === text)) out.push({ who, text }); };
   add('owner', tape); add('voss', firstSight); for (const who of ['dolores', 'voss']) { for (const l of Object.values(lies[who])) add(who, [...l.lie, ...l.dead]); add(who, stalls[who]); }
