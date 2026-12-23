@@ -1,4 +1,5 @@
 // Dressing, light, weather and the power state for the motel.
+import { buildRooms } from './rooms.js';
 import { surface } from './surfaces.js';
 import * as THREE from 'three';
 import { documents, paper } from './documents.js';
@@ -35,15 +36,15 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   for (const z of [1.6, 2.5]) { B(0.7, 0.42, 0.7, red, 9.4, 0.28, z - 0.4); B(0.14, 0.6, 0.7, red, 9.75, 0.65, z - 0.4); }
   }
   // Corridor: housekeeping cart, wall lights, skirting
-  P(B(1.1, 0.9, 0.55, cream, 18.6, 0.6, 3.5)); B(1.0, 0.25, 0.45, linen, 18.6, 1.18, 3.5); P(B(0.4, 0.7, 0.4, red, 19.4, 0.5, 3.5));
+  const ghost = (...list) => list.forEach((m) => { m.updateMatrixWorld(true); g.remove(m); }); // stops people and the camera, never drawn: lobby.js and rooms.js draw the real thing
+  P(B(1.1, 0.9, 0.55, cream, 18.6, 0.6, 3.5)); P(B(0.4, 0.7, 0.4, red, 19.4, 0.5, 3.5));
   B(0.34, 0.015, 0.46, dark, 18.35, 1.33, 3.6); const log = paper(documents.housekeeping, 0.31, 0.42); log.position.set(18.35, 1.345, 3.6); log.rotation.set(-Math.PI / 2, 0, 0); g.add(log); // clipboard on the cart, read from the corridor side
   // Ice room: ice machine and a vending machine
-  B(1.2, 1.9, 0.8, steel, 12.9, 0.95, 0.55); B(1.0, 1.9, 0.8, std(0x7b1f2a, 0.4), 15.2, 0.95, 0.55); const vend = add(new THREE.PlaneGeometry(0.75, 1.2), glow(0x9fd8ff, 0.9), 15.2, 1.15, 0.96);
+  ghost(B(1.2, 1.9, 0.8, steel, 12.9, 0.95, 0.55), B(1.0, 1.9, 0.8, steel, 15.2, 0.95, 0.55));
   // Guest rooms, mirrored: bed, headboard, nightstand, TV, wardrobe
   for (const [x0, s, n] of [[15, 1, 11], [28, -1, 13]]) {
-    const X = (v) => x0 + s * v; B(2.05, 0.35, 1.7, wood, X(1.15), 0.18, 9.6); P(B(2.0, 0.25, 1.6, n === 13 ? linen : cream, X(1.15), 0.47, 9.6), B(1.2, 0.08, 1.64, red, X(1.6), 0.61, 9.6));
-    for (const z of [9.2, 10.0]) P(B(0.4, 0.14, 0.6, cream, X(0.4), 0.66, z)); B(0.08, 1.1, 1.9, wood, X(0.12), 0.75, 9.6); P(B(0.5, 0.55, 0.45, wood, X(0.35), 0.28, n === 13 ? 11.0 : 8.3));
-    if (n === 11) { B(0.5, 0.7, 1.5, wood, 21.1, 0.35, 11.3); P(B(0.06, 0.6, 1.0, dark, 21.1, 1.05, 11.3)); for (const z of [8.5, 9.5]) B(0.62, 2.1, 0.05, wood, 21.12, 1.05, z); B(0.66, 0.06, 1.1, wood, 21.12, 2.12, 9.0); B(0.03, 0.03, 0.96, steel, 21.1, 1.85, 9.0); for (const z of [8.62, 8.72, 9.4]) B(0.42, 0.95, 0.05, z > 9 ? red : linen, 21.1, 1.35, z); }
+    const X = (v) => x0 + s * v; ghost(B(2.05, 0.6, 1.7, wood, X(1.15), 0.3, 9.6), B(0.08, 1.1, 1.9, wood, X(0.12), 0.75, 9.6), B(0.5, 0.55, 0.45, wood, X(0.35), 0.28, n === 13 ? 11.0 : 8.3));
+    if (n === 11) { ghost(B(0.5, 0.7, 1.5, wood, 21.2, 0.35, 11.36), B(0.62, 0.45, 0.62, wood, 19.15, 0.225, 6.15), B(0.66, 0.06, 1.1, wood, 21.12, 2.12, 9.0)); for (const z of [8.5, 9.5]) ghost(B(0.62, 2.1, 0.05, wood, 21.12, 1.05, z)); }
   }
   // Room 13 is lived in: map wall, papers and string towards room 11's side
   for (let i = 0; i < 26; i++) { const p = add(new THREE.PlaneGeometry(0.2 + (i % 3) * 0.06, 0.26), cream, 21.585, 1.15 + ((i * 7) % 10) * 0.11, 9.75 + ((i * 13) % 24) * 0.1, Math.PI / 2); p.rotation.x = 0; p.rotation.z = Math.sin(i * 9) * 0.12; }
@@ -52,9 +53,10 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   P(B(1.5, 0.74, 0.7, wood, 22.1, 0.37, 11.1, Math.PI / 2), B(0.36, 0.05, 0.26, std(0x2f5a3a, 0.6), 22.1, 0.77, 11.0, 0.2), B(0.3, 0.2, 0.22, cream, 22.0, 0.84, 11.55), add(new THREE.ConeGeometry(0.13, 0.18, 20, 1, true), dark, 21.95, 1.3, 10.8), B(0.02, 0.5, 0.02, dark, 21.85, 1.0, 10.7));
   const tv = add(new THREE.PlaneGeometry(0.9, 0.52), glow(0x7fb2d8, 0.5), 25.2, 1.1, 8.5);
   // The decoy: stacked chairs, paint tins, a stripped mattress, standing water
-  B(0.25, 1.9, 1.5, linen, 27.7, 0.95, 6.9); for (let i = 0; i < 4; i++) P(B(0.5, 0.06, 0.5, red, 22.3, 0.45 + i * 0.14, 7.7, i * 0.06)); for (const [x, z] of [[24.2, 8.1], [24.55, 8.0], [24.35, 7.7]]) add(new THREE.CylinderGeometry(0.13, 0.13, 0.3, 18), steel, x, 0.15, z);
+  ghost(B(0.25, 1.9, 1.5, linen, 27.7, 0.95, 6.9)); for (let i = 0; i < 4; i++) P(B(0.5, 0.06, 0.5, red, 22.3, 0.45 + i * 0.14, 7.7, i * 0.06));
   // Laundry: machines and a folding table
-  for (let i = 0; i < 4; i++) { B(0.75, 0.95, 0.7, i < 2 ? cream : steel, 33.55, 0.48, 6.2 + i * 0.85, 0); const d = add(new THREE.TorusGeometry(0.22, 0.035, 10, 28), steel, 33.16, 0.52, 6.2 + i * 0.85, Math.PI / 2); } B(1.8, 0.85, 0.8, wood, 30.2, 0.43, 9.4); B(0.6, 0.3, 0.4, linen, 30, 1.0, 9.4);
+  for (let i = 0; i < 4; i++) ghost(B(0.75, 0.95, 0.74, cream, 33.55, 0.48, 6.2 + i * 0.85)); ghost(B(1.8, 0.85, 0.8, wood, 30.2, 0.43, 9.4), B(0.5, 1.9, 0.8, wood, 28.36, 0.95, 6.5));
+  const rooms = buildRooms(); g.add(rooms.group);
   // Outside: canopy, cars, road sign, lamp posts, wheel stops, fence
   if (forecourt) {  B(6, 0.18, 3.4, dark, 3, 3.0, -1.9); for (const x of [0.4, 5.6]) B(0.14, 3, 0.14, steel, x, 1.5, -3.4); B(34.6, 0.25, 0.4, dark, 17, 2.95, -0.12); }
   const car = (x, z, ry, col) => { const c = new THREE.Group(), m = std(col, 0.22, 0.6), gl = std(0x0b0e14, 0.05, 0.2); const p = (w, h, d, mt, a, b, e) => { const q = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mt); q.position.set(a, b, e); q.castShadow = true; c.add(q); return q; };
@@ -112,6 +114,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
 
   let on = false, since = 0, flash = 0, nextFlash = 5;
   return {
+    rooms,
     ownerArrives() { if (ownerT < 0) ownerT = 0; }, // cue the 'ownerArrives' sound at the same moment
     setGate(v) { gateOpen = v; }, setCranking(v) { turning = v ? 1 : 0; }, // wheels turn while both are held
     group: g, swap, tv, colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; },
@@ -124,7 +127,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
       for (const k of near) if (!pool.some((p) => p.k === k)) { const p = pool.find((q) => !q.k); if (p) { p.k = k; p.l.color.copy(k.color); p.l.distance = k.dist; p.l.position.set(k.x, k.y, k.z); } }
       for (const p of pool) if (p.k && near.includes(p.k)) { const want = p.k.i * p.k.on; p.l.intensity = p.k.on < 0.95 ? want : p.l.intensity + (want - p.l.intensity) * Math.min(1, dt * 9); }
       shades.forEach((s, i) => { s.material.color.setHex(0xffc98a).multiplyScalar(0.05 + 2.2 * lights[i].on); }); tubes.forEach((s, i) => s.material.color.setHex(0xffc98a).multiplyScalar(0.05 + 1.6 * lights[3 + i].on));
-      vend.material.color.setHex(0x9fd8ff).multiplyScalar(0.03 + 0.9 * lights[7].on); const neon = lights[13].on * (Math.sin(t * 31) > 0.97 ? 0.4 : 1); motelSign.material.opacity = back.material.opacity = 0.08 + 0.92 * neon; vacancy.material.opacity = 0.08 + 0.92 * neon; officeSign.material.opacity = 0.1 + 0.9 * lights[14].on;
+      rooms.setLit(lights[7].on); const neon = lights[13].on * (Math.sin(t * 31) > 0.97 ? 0.4 : 1); motelSign.material.opacity = back.material.opacity = 0.08 + 0.92 * neon; vacancy.material.opacity = 0.08 + 0.92 * neon; officeSign.material.opacity = 0.1 + 0.9 * lights[14].on;
       tv.material.color.setHex(0x7fb2d8).multiplyScalar(0.35 + Math.random() * 0.25);
       nextFlash -= dt; if (nextFlash < 0) { flash = 1; nextFlash = 9 + Math.random() * 14; } flash = Math.max(0, flash - dt * 4); moon.intensity = 0.9 + (flash > 0.75 || (flash > 0.3 && flash < 0.5) ? 5 : 0);
       for (let i = 0; i < N; i++) { const d = drops[i]; d[1] -= d[3] * dt; if (d[1] < 0) d[1] += 11; pos.set([d[0], d[1], d[2], d[0] + 0.05, d[1] + 0.42, d[2]], i * 6); } rg.attributes.position.needsUpdate = true;
