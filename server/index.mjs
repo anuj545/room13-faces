@@ -2,6 +2,7 @@
 //   npm install && npm run build && npm start          then open http://localhost:8787
 // PORT=8787. ROOM13_REPLY=./my-model.mjs plugs in a language model for free conversation: export default async ({ npc, prompt, text, name }) => 'the reply'.
 // Without it Dolores and Voss answer from their script. If voice/setup.sh has been run, model replies are spoken too.
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, statSync } from 'node:fs';
 import { randomBytes, randomInt } from 'node:crypto';
@@ -15,11 +16,13 @@ const root = resolve(fileURLToPath(new URL('..', import.meta.url))), dist = join
 const reply = process.env.ROOM13_REPLY ? (await import(pathToFileURL(resolve(process.env.ROOM13_REPLY)))).default : null;
 let store = null; if (reply && existsSync(join(root, 'voice', 'node_modules'))) try { const v = await import('../voice/voice.mjs'); store = v.createVoiceStore(await v.createVoice()); } catch (e) { log('no live voice:', e.message); }
 
+let BUILD = 'unknown'; try { BUILD = execFileSync('git', ['log', '-1', '--format=%h'], { cwd: root, stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { /* not a git checkout */ } // so nobody has to guess which version a link is showing
+
 // --- the page ---
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream', '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp', '.m4a': 'audio/mp4', '.svg': 'image/svg+xml' };
 const http = createServer((req, res) => {
   let path; try { path = decodeURIComponent(new URL(req.url, 'http://x').pathname); if (path.includes('\0')) throw 0; } catch { res.writeHead(400); return res.end('bad address'); } // one bad address must not take the building down either
-  if (path === '/healthz') return res.end(JSON.stringify({ ok: true, rooms: rooms.size, players: [...rooms.values()].reduce((n, r) => n + r.members.size, 0) }));
+  if (path === '/healthz') return res.end(JSON.stringify({ ok: true, build: BUILD, rooms: rooms.size, players: [...rooms.values()].reduce((n, r) => n + r.members.size, 0) }));
   if (store && path.startsWith('/v/')) return void store.handle(req, res);
   const file = normalize(join(dist, path === '/' ? 'play.html' : path)); if (!file.startsWith(dist + sep) || !existsSync(file) || !statSync(file).isFile()) { res.writeHead(404); return res.end('not found'); }
   const size = statSync(file).size, head = { 'content-type': TYPES[extname(file)] || 'application/octet-stream', 'cache-control': path.startsWith('/assets/') ? 'public, max-age=31536000, immutable' : extname(file) === '.html' ? 'no-cache' : 'public, max-age=3600', 'accept-ranges': 'bytes' };

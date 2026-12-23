@@ -3,7 +3,7 @@
 A co-operative 3D escape room for 2 to 4 people in a browser. This repository holds the building, the rules and story, the faces and the voices. The live client and server are kept separately.
 
 - **Wiring any of it into the game: `INTEGRATION.md`.** Start there.
-- **Play it with other people: `npm install`, `npm run build`, `npm start`, open `http://localhost:8787`.** Names, room codes, two to four players, live voice, coming back after a lost connection. One process serves the page and the rooms. `PORT` changes the port, `/healthz` says whether it is up, `ROOM13_REPLY` connects a model for free conversation.
+- **Play it with other people: `npm install`, `npm run build`, `npm start`, open `http://localhost:8787`.** Names, room codes, two to four players, live voice, coming back after a lost connection. One process serves the page and the rooms. `PORT` changes the port, `/healthz` says whether it is up and which commit it runs, `ROOM13_REPLY` connects a model for free conversation.
 - Microphones need https or localhost, so put it behind a tunnel or a proxy with a certificate that passes WebSockets through.
 - **Try it alone:** "Practise alone" on the first screen, or `npm run dev` and `/play.html?solo`. One person plays both, Tab swaps.
 - Rules and story: `src/rules`. `npm test` plays the whole game with 2, 3 and 4 players.
