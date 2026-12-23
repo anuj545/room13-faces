@@ -9,7 +9,7 @@ import { makeCar } from './cars.js';
 
 export const captions = [ // seconds, text. Drafts for Pine.
   [0.8, 3.6, 'The highway is under water. Both ways.'], [4.4, 3.4, 'One place has its lights on.'], [8.4, 3.0, 'The clerk says there is a room.'], [12.7, 2.4, 'Then the door chains itself shut.']];
-const CUES = [[0.5, 'thunder'], [10.4, 'door'], [12.3, 'chain'], [12.9, 'dark'], [13.0, 'thunder']];
+export const CUES = [[0.5, 'thunder'], [10.4, 'door'], [12.3, 'chain'], [12.9, 'dark'], [13.0, 'thunder']];
 const SHOT = (f) => [ // t, camera, look at, fov
   [0.0, [11.8, 7.2, f + 21], [7.6, 6.2, f + 11], 46], [3.6, [6.6, 5.0, f + 18.5], [3.4, 3.6, f + 4], 48], [8.0, [2.6, 2.0, f + 10.5], [0.2, 1.7, f], 50],
   [10.8, [0.15, 1.66, f + 3.4], [0, 1.6, f - 3], 50], [12.6, [0, 1.64, f - 1.6], [0.8, 1.5, f - 7], 54], [14.2, [-0.4, 1.62, f - 2.3], [-1.2, 1.4, f - 8], 55]];

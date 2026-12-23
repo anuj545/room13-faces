@@ -86,8 +86,8 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   const front = new THREE.Group(); front.visible = forecourt; g.add(front); // road sign and kerbs
   if (forecourt) for (let x = -4; x < 18; x += 3.2) B(1.8, 0.14, 0.2, cream, x + 1, 0.07, -5.2);
   if (forecourt) { B(0.3, 7, 0.3, steel, 14.5, 3.5, -13); B(5.2, 2.6, 0.35, dark, 14.5, 7.2, -13); }
-  const motelSign = sign('ROOM 13', '#ff3b6b', 4.8, 1.3); motelSign.position.set(14.5, 7.6, -12.8); front.add(motelSign); const back = motelSign.clone(); back.position.z = -13.2; back.rotation.y = Math.PI; front.add(back);
-  const vacancy = sign('VACANCY', '#4cff8a', 3.0, 0.7, 'bold 130px Georgia'); vacancy.position.set(14.5, 6.45, -12.8); front.add(vacancy);
+  const motelSign = sign('MOTOR LODGE', '#ff3b6b', 4.8, 1.3, 'bold 116px Georgia'); motelSign.position.set(14.5, 7.6, -12.8); front.add(motelSign); const back = motelSign.clone(); back.position.z = -13.2; back.rotation.y = Math.PI; front.add(back);
+  const vacancy = sign('VACANCY', '#4cff8a', 3.0, 0.7, 'bold 130px Georgia'); vacancy.position.set(14.5, 6.45, -12.8); front.add(vacancy); const vback = vacancy.clone(); vback.position.z = -13.2; vback.rotation.y = Math.PI; front.add(vback);
   const officeSign = sign('OFFICE', '#ffc98a', 1.6, 0.4, 'bold 140px Georgia'); officeSign.position.set(2, 2.55, -0.12); officeSign.rotation.y = Math.PI; front.add(officeSign);
   for (const [t, x] of [['11', 17], ['13', 25.5], ['10', 21], ['12', 27]]) { const n = sign(t, '#c9a86a', 0.3, 0.3, 'bold 620px Georgia'); const south = x === 17 || x === 25.5; n.position.set(x + 0.8, 1.65, south ? 5.31 : 3.09); n.rotation.y = south ? Math.PI : 0; g.add(n); }
   // ICE hangs out over the corridor, so it reads from both ends

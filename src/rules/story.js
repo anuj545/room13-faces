@@ -44,6 +44,7 @@ export const lines = { // sent by the rules as { type: 'line', text: id }
   dolores_guards_register: ['That book is not for guests. Put it down.', 'Hands off. I have kept that register for nineteen years, and you have not earned a page.', 'I said put it down. Don\'t make me say who I\'ll call.'],
   one_is_not_enough: ['That\'s one thing. Anyone can find one thing in a motel.', 'A key, a page, a photo. Alone, each one is just a scrap. Bring me the rest.', 'Hm. Interesting. Not enough. Try again.'],
   seen_that: ['You showed me that already, hon.', 'I can read it the same way twice.'],
+  already_through: ['I have already let you through, hon. What more do you want from me.'],
   means_nothing: ['And what is that to me.', 'I don\'t know what you want me to say to that.'],
   on_voss: ['You leave him be. He\'s my brother.', 'Three weeks I\'ve kept him fed. Don\'t you undo it.'],
   on_slips: ['My name\'s on half of what doesn\'t match those. Did he tell you that part.'],
@@ -68,7 +69,8 @@ export const lines = { // sent by the rules as { type: 'line', text: id }
   dead_line: ['That line\'s been dead for years, hon. Leave it be.'], // she says nothing about the others. That is the tell
   on_answered: ['A crossed line. Old wires, in weather like this.'],
   on_cord: ['It went to a phone. There was a phone. Now there isn\'t.'],
-  on_the_line: ['Nobody rings this line. And that is one of you in thirteen, breathing. Tell them to look down. Count the squares. Then count them in eleven.'],
+  on_the_line: ['Nobody rings this line. And that is one of you in thirteen, breathing. It was built the same as eleven, that room. Tell them to look at the floor, and see if they believe it.'],
+  now_there_is: ['There. Breathing. That room was built the same as eleven. Tell them to look at the floor, and see if they believe it.'], // the second time, after he hung up on an empty room
   you_counted: ['Four metres. So one of you can count. I am in the part that is missing, and it opens from both sides at once.'], // rung after the count
   read_it_then: ['Go on. Read it. I am tired of standing in front of it.'], // Dolores, once her brother is found
   not_again: ['Not again. She will hear it. Count the floor.'],
@@ -91,7 +93,7 @@ export function deal(players) { const c = { 2: [['auditor', 'handyman'], ['regul
 export const endings = {
   voss_held: ['Voss gets in. The ledger rides on your lap, every number in it.', 'The owner comes round the end of the building with his torch up, and stops, because there is nothing left in thirteen to find.', 'In the office a light goes on. Dolores does not wave. She takes the register off the counter and starts, very neatly, to correct it.', 'By Friday the state has the book. Her name is on half of it. His is on the front.'],
   voss_burned: ['Voss gets in and says nothing for forty miles.', 'Three weeks behind a wall, and not a page left to prove it. The owner will say there was never an auditor. The register will agree with him.', 'Back at the desk Dolores sweeps up the ash, and signs for two towels, out of habit.', 'At the state line Voss asks for a pencil. "I remember some of the numbers," he says.'],
-  dolores_held: ['Dolores gets in with her handbag and her coat, as if she had been packed for years.', 'Voss lifts the umbrella once, and goes back in out of the rain. He knows where the bolts are.', 'You put the ledger in her hands. She opens it at the first page and starts to read her own name aloud.', 'She is still reading when it gets light. Then she asks you the way to the county audit office, and whether they let people visit.'],
+  dolores_held: ['Dolores gets in with her handbag and her coat, as if she had been packed for years. "June thinks I work in insurance," she says.', 'Voss holds the umbrella over her until the door shuts. Then he walks back towards the torch with his hands where it can see them. An auditor, on the record at last.', 'You put the ledger in her hands. She opens it at the first page and starts to read her own name aloud.', 'She is still reading when it gets light. Then she asks you the way to the county audit office. By nine, somebody there will want to know where Voss is.'],
   dolores_burned: ['Dolores gets in. She smells of smoke.', 'Nobody will ever count it again. June keeps her place at nursing school, and never hears why.', 'In thirteen, a man who was right turns off his lamp and listens to one pair of boots come down the corridor.', 'Dolores looks back until the sign is gone. "He only ever wanted somebody to check," she says.'],
   nobody_held: ['You drive off with an empty seat and a full ledger.', 'In the mirror two people stand under one umbrella. Neither of them would take it. That was the whole trouble with them.', 'A torch comes round the end of the building.', 'The book will put him away by spring. You could still turn round.'],
   nobody_burned: ['An empty seat. No book. Rain.', 'Behind you the owner puts an arm round each of them and walks them in out of the wet, like family.', 'By morning it is a motel again. Every key is on its hook.', 'Thirteen has a guest, and nobody knows to look.'],
@@ -105,7 +107,7 @@ export const nudges = {
   'Keys 11 and 13 are not on the rack': ['room', 'Two hooks on the key rack are empty.', 'Look at the ice machine, and read what is stuck to it.'],
   'Dolores says he left on Tuesday': ['dolores', 'Stop looking at my register.', 'The tape, the register, the key rack. Show Dolores two of them.'],
   'Room 13 is down that corridor, and locked': ['room', 'Every room key should be on the rack behind the counter.', 'Look at the key rack, then at the ice machine. Read what is stuck to it.'],
-  'Key 11 is frozen solid': ['room', 'Something is frozen in the ice tray.', 'One of you holds the ICE switch at the breaker. The other waits by the machine.'],
+  'There is a key in the ice': ['room', 'Something is frozen in the ice tray.', 'One of you holds the ICE switch at the breaker. The other waits by the machine.'],
   'Find out who has been in 13': ['room', 'The cart in the corridor smells of clean towels.', 'Read the log on the housekeeping cart, then show it to Dolores.'],
   'Dolores signs for two towels a night. Who for?': ['dolores', 'You\'ve been at my cart.', 'Talk to Dolores and show the housekeeping log.'],
   'Open Room 13': ['dolores', 'You have the key. Go and be disappointed.', 'Use key 13 on Room 13.'],
@@ -125,6 +127,7 @@ export function nudgeLine(state, now) { const n = nudge(state, now), t = n && nu
 // How a conversation opens, by where the story is. Dolores's are Pine's; pass what has been said and it avoids repeats.
 const OPENINGS = {
   start: ['We\'re closed, hon. Door\'s chained till morning.'],
+  tape: ['Whatever he said on that machine, hon, Voss checked out Tuesday.', 'He gets like that when it rains. Voss left Tuesday. It is in the book.'],
   corridor: ['Lights are on, so you\'ve been busy. Mind your step, and keep your voices down.', 'Hm. The hallway\'s lit again. I didn\'t do that.'],
   evidence: ['You\'ve been reading things that aren\'t yours. Go on, then. Ask.', 'Careful, hon. Paper has a way of coming back on whoever carries it.'],
   room13: ['Wet feet? Good. Now you know why I said storage.'] /* the line on the housekeeping log says storage first */,
@@ -135,7 +138,7 @@ const OPENINGS = {
 const VOSS_OPENINGS = { ledger: ['That is the one he hides. Do not let her near a match.', 'That book is older than your career. Think carefully about what you do with it.'], start: ['Three weeks, and you are the first face that is not hers. Did she send you, or did he?', 'Night audit. Nobody else was going to do it. Talk quickly.'] };
 export function opening(npc, s, said = []) {
   if (npc === 'voss') return pick(s.ledger ? VOSS_OPENINGS.ledger : VOSS_OPENINGS.start, said);
-  const stage = s.ownerHere ? 'owner' : s.ledger ? 'ledger' : s.doors.wardrobe ? 'wardrobe' : s.doors.room13 ? 'room13' : s.items.key13 ? 'evidence' : s.doors['office-corridor'] ? 'corridor' : 'start'; return pick(OPENINGS[stage], said);
+  const stage = s.ownerHere ? 'owner' : s.ledger ? 'ledger' : s.doors.wardrobe ? 'wardrobe' : s.doors.room13 ? 'room13' : s.items.key13 ? 'evidence' : s.doors['office-corridor'] ? 'corridor' : s.clues.tape ? 'tape' : 'start'; return pick(OPENINGS[stage], said);
 }
 // The [E] prompt for a spot, or null while showing it would give the game away.
 export function spotLabel(id, s) {
@@ -168,7 +171,7 @@ export function promptFor(npc, state, { player = 'hon', said = [] } = {}) {
 }
 
 // Everything a character says word for word, and who says it, so it can be recorded. After changing a line run: npm run voices
-const VOSS_LINES = ['wrong_wall', 'part_they_let_you_see', 'where_he_wrote_it', 'on_the_line', 'you_counted', 'not_again', 'nobody_there'];
+const VOSS_LINES = ['wrong_wall', 'part_they_let_you_see', 'where_he_wrote_it', 'on_the_line', 'you_counted', 'not_again', 'nobody_there', 'now_there_is'];
 export function spokenLines() {
   const out = [], add = (who, list) => { for (const text of list) if (!out.some((o) => o.who === who && o.text === text)) out.push({ who, text }); };
   add('owner', tape); add('voss', firstSight); for (const who of ['dolores', 'voss']) { for (const l of Object.values(lies[who])) add(who, [...l.lie, ...l.dead]); add(who, stalls[who]); }

@@ -212,6 +212,10 @@
    "file": "dolores-ffe10edcc1.m4a",
    "seconds": 2.01
   },
+  "dolores|I have already let you through, hon. What more do you want from me.": {
+   "file": "dolores-503345d188.m4a",
+   "seconds": 3.68
+  },
   "dolores|And what is that to me.": {
    "file": "dolores-8f507073dd.m4a",
    "seconds": 1.4
@@ -316,9 +320,13 @@
    "file": "dolores-d244028df3.m4a",
    "seconds": 3.33
   },
-  "voss|Nobody rings this line. And that is one of you in thirteen, breathing. Tell them to look down. Count the squares. Then count them in eleven.": {
-   "file": "voss-2e0a4fb860.m4a",
-   "seconds": 8.75
+  "voss|Nobody rings this line. And that is one of you in thirteen, breathing. It was built the same as eleven, that room. Tell them to look at the floor, and see if they believe it.": {
+   "file": "voss-8830626c2f.m4a",
+   "seconds": 10.54
+  },
+  "voss|There. Breathing. That room was built the same as eleven. Tell them to look at the floor, and see if they believe it.": {
+   "file": "voss-0bacba6715.m4a",
+   "seconds": 6.75
   },
   "voss|Four metres. So one of you can count. I am in the part that is missing, and it opens from both sides at once.": {
    "file": "voss-ee6a8c611f.m4a",
@@ -343,6 +351,14 @@
   "dolores|We're closed, hon. Door's chained till morning.": {
    "file": "dolores-4b5fa24333.m4a",
    "seconds": 2.85
+  },
+  "dolores|Whatever he said on that machine, hon, Voss checked out Tuesday.": {
+   "file": "dolores-fe56a86016.m4a",
+   "seconds": 3.95
+  },
+  "dolores|He gets like that when it rains. Voss left Tuesday. It is in the book.": {
+   "file": "dolores-924d18d7fc.m4a",
+   "seconds": 4.52
   },
   "dolores|Lights are on, so you've been busy. Mind your step, and keep your voices down.": {
    "file": "dolores-acfbd37331.m4a",
