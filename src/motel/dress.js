@@ -58,7 +58,25 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   // Laundry: machines and a folding table
   for (let i = 0; i < 4; i++) ghost(B(0.75, 0.95, 0.74, cream, 33.55, 0.48, 6.2 + i * 0.85)); ghost(B(1.8, 0.85, 0.8, wood, 30.2, 0.43, 9.4), B(0.5, 1.9, 0.8, wood, 28.36, 0.95, 6.5));
   const rooms = buildRooms({ room12: true }); g.add(rooms.group);
-  for (const [x, z] of [[28.6, 11.7], [28.4, 17.6]]) colliders.push({ x1: x - 0.27, x2: x + 0.27, z1: z - 0.27, z2: z + 0.27, y1: 0, y2: 0.8 }); // the barrels furniture.js puts here
+  // The two wardrobe catches, one in Room 11 and its twin on the wall of the 13 you are shown: a worn brass plate, a bolt and a pull.
+  for (const [x, z, ry] of [[21.43, 8.02, -Math.PI / 2], [22.6, 8.33, Math.PI]]) {
+    const c = new THREE.Group(), worn = std(0xa8854a, 0.38, 0.85), old = std(0x4a3a22, 0.6, 0.7), m = (geo, mat, a, b, e) => { const q = new THREE.Mesh(geo, mat); q.position.set(a, b, e); q.castShadow = q.receiveShadow = true; c.add(q); return q; };
+    m(new THREE.BoxGeometry(0.1, 0.2, 0.008), worn, 0, 0, 0.004); for (const b of [-0.082, 0.082]) m(new THREE.CylinderGeometry(0.007, 0.007, 0.004, 12), old, 0, b, 0.01).rotation.x = Math.PI / 2;
+    for (const b of [-0.04, 0.04]) m(new THREE.BoxGeometry(0.045, 0.018, 0.022), worn, 0, b, 0.017); m(new THREE.CylinderGeometry(0.0085, 0.0085, 0.15, 14), old, 0, 0.012, 0.022);
+    m(new THREE.CylinderGeometry(0.006, 0.006, 0.045, 12), worn, 0, 0, 0.044).rotation.x = Math.PI / 2; m(new THREE.SphereGeometry(0.016, 18, 12), worn, 0, 0, 0.068);
+    c.position.set(x, 1.18, z); c.rotation.y = ry; g.add(c);
+  }
+  // Things furniture.js and rooms.js draw that people used to walk through: centre x, z, width, depth, height. A little smaller than they look, so nobody snags.
+  // Left soft on purpose: the suitcases by the low hatch in 13, the wet floor sign, the paint tins. Solid, they would crowd a way out.
+  for (const [x, z, w, d, h] of [
+    [28.6, 11.7, 0.54, 0.54, 0.8], [28.4, 17.6, 0.54, 0.54, 0.8], // barrels
+    [19.85, 6.65, 0.9, 0.9, 0.9], [17.6, 11.98, 1.36, 0.42, 0.8], // Room 11: armchair, luggage bench
+    [22.05, 6.0, 0.7, 0.65, 1.2], [25.9, 8.02, 0.34, 0.3, 0.8], [26.55, 7.97, 0.42, 0.4, 0.8], // the 13 you are shown: stacked chairs, boxes
+    [22.95, 11.35, 0.4, 0.4, 0.9], [25.2, 8.75, 0.76, 0.4, 0.9], // the real 13: chair, television stand
+    [33.3, 3.55, 0.56, 0.5, 1], [28.45, 10.8, 0.4, 0.4, 0.6], // corridor end, laundry sack
+    [18.05, 14.75, 0.55, 0.55, 0.9], [16.6, 14.7, 0.45, 0.45, 0.9], [13.9, 14.6, 0.6, 0.5, 0.9], [14.85, 14.5, 0.55, 0.5, 0.9], [12.9, 17.25, 0.5, 0.45, 0.6], [13.45, 16.65, 0.55, 0.55, 0.6], [10.6, 17.35, 0.35, 0.4, 0.6], // back lot
+    [29.2, 22, 0.5, 0.5, 1.2], [38.8, 22, 0.5, 0.5, 1.2], // the two crank posts
+  ]) colliders.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2, y1: 0, y2: h });
   // Outside: canopy, cars, road sign, lamp posts, wheel stops, fence
   if (forecourt) {  B(6, 0.18, 3.4, dark, 3, 3.0, -1.9); for (const x of [0.4, 5.6]) B(0.14, 3, 0.14, steel, x, 1.5, -3.4); B(34.6, 0.25, 0.4, dark, 17, 2.95, -0.12); }
   const car = (x, z, ry, col) => { const c = makeCar(col, { lights: 0.8 }); c.position.set(x, 0, z); c.rotation.y = ry; g.add(c); const k = Math.abs(Math.cos(ry)), q = Math.abs(Math.sin(ry)); colliders.push({ x1: x - (1.8 * k + 4.4 * q) / 2, x2: x + (1.8 * k + 4.4 * q) / 2, z1: z - (1.8 * q + 4.4 * k) / 2, z2: z + (1.8 * q + 4.4 * k) / 2, y1: 0, y2: 1.4 }); return c; };
@@ -91,6 +109,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
   L(0xffc27a, 16, 7, 22.7, 1.6, 10.6, false); L(0x7fb2d8, 4, 4.5, 25.2, 0.95, 9.35, false); L(0xffd9a0, 26, 16, 26, 2.6, 15.2, true, 2.2); L(0xff3b6b, 30, 20, 12.0, 6.6, -9.0, true, 2.4);
   L(0xffd9a0, 5, 3.5, 18.4, 2.2, 3.9, true, 1.2); L(0xbfd0c8, 26, 8, 24.7, 2.3, 6.8, true, 1.9);
   L(0xffd2a0, 7, 3.6, 23.6, 1.95, 10.3, false);
+  L(0xffb878, 24, 9, 18.9, 1.95, 7.3, true, 1.7); const floorLamp = lights.at(-1); floorLamp.only = [14, 3, 21.5, 12.4]; // Room 11's standing lamp: the wardrobe, the catch and the television need to be seen
   L(0xff8a5a, 15, 9, 29.2, 2.3, 22.6, false); L(0xff8a5a, 15, 9, 38.8, 2.3, 22.6, false); L(0xffd2a0, 40, 15, 24, 4.2, 31, false); L(0xffdcb0, 46, 11, 23.8, 3.9, 20.4, false); L(0x4fb0c4, 14, 12, 34, 0.8, 22, false); // cranks, gate, pool
   for (const [c, i, d, x, y, z] of [[0xffc890, 24, 10, 28.4, 2.15, 1.7], [0xffb878, 22, 6, 29.98, 1.25, 0.8], [0xd8a070, 9, 5, 25.2, 1.5, 1.8]]) { L(c, i, d, x, y, z, true, 0.4); lights.at(-1).only = [23.5, 0, 32, 3]; }
   L(0xffa860, 13, 6, 19.6, 1.0, 2.34, true, 0.4); lights.at(-1).only = [15.2, 1.6, 23.5, 3]; { const b = add(new THREE.SphereGeometry(0.035, 16, 12), glow(0xffa860, 2), 19.6, 1.13, 1.93); b.castShadow = false; B(0.05, 0.1, 0.05, dark, 19.6, 1.18, 1.9); } // a bulb somebody left in the service crawl
@@ -130,7 +149,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true 
       for (const k of near) if (!pool.some((p) => p.k === k)) { const p = pool.find((q) => !q.k); if (p) { p.k = k; p.l.color.copy(k.color); p.l.distance = k.dist; p.l.position.set(k.x, k.y, k.z); } }
       for (const p of pool) if (p.k && near.includes(p.k)) { const want = p.k.i * p.k.on; p.l.intensity = p.k.on < 0.95 ? want : p.l.intensity + (want - p.l.intensity) * Math.min(1, dt * 9); }
       shades.forEach((s, i) => { s.material.color.setHex(0xffc98a).multiplyScalar(0.05 + 2.2 * lights[i].on); }); tubes.forEach((s, i) => s.material.color.setHex(0xffc98a).multiplyScalar(0.05 + 1.6 * lights[3 + i].on));
-      rooms.setLit(lights[7].on); const neon = lights[13].on * (Math.sin(t * 31) > 0.97 ? 0.4 : 1); motelSign.material.opacity = back.material.opacity = 0.08 + 0.92 * neon; vacancy.material.opacity = 0.08 + 0.92 * neon; officeSign.material.opacity = 0.1 + 0.9 * lights[14].on;
+      rooms.setLit(lights[7].on, floorLamp.on); const neon = lights[13].on * (Math.sin(t * 31) > 0.97 ? 0.4 : 1); motelSign.material.opacity = back.material.opacity = 0.08 + 0.92 * neon; vacancy.material.opacity = 0.08 + 0.92 * neon; officeSign.material.opacity = 0.1 + 0.9 * lights[14].on;
       tv.material.color.setHex(0x7fb2d8).multiplyScalar(0.35 + Math.random() * 0.25);
       nextFlash -= dt; if (nextFlash < 0) { flash = 1; nextFlash = 9 + Math.random() * 14; } flash = Math.max(0, flash - dt * 4); moon.intensity = 0.9 + (flash > 0.75 || (flash > 0.3 && flash < 0.5) ? 5 : 0);
       for (let i = 0; i < N; i++) { const d = drops[i]; d[1] -= d[3] * dt; if (d[1] < 0) d[1] += 11; pos.set([d[0], d[1], d[2], d[0] + 0.05, d[1] + 0.42, d[2]], i * 6); } rg.attributes.position.needsUpdate = true;

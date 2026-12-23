@@ -13,7 +13,7 @@ const PLACE = [
   // Room 11: somebody checked in and never unpacked
   ['alarm_clock_01', 15.38, 0.59, 8.16, Q - 0.4, 1], ['mid_century_lounge_chair', 19.9, 0, 6.7, 2.6 + Math.PI, 0.85], ['vintage_suitcase', 17.6, 0, 11.9, 0.1, 0.85],
   // the 13 you are shown: stacked, flooded, abandoned
-  ...[0, 1, 2, 3].map((i) => ['SchoolChair_01', 22.35, i * 0.115, 7.65 - i * 0.02, 0.35 + i * 0.03, 0.92]), ['WetFloorSign_01', 24.9, 0, 6.5, 0.5, 1], ['cardboard_box_01', 26.6, 0, 8.0, 0.2, 1], ['cardboard_box_01', 26.55, 0.33, 7.98, -0.25, 0.9], ['cardboard_box_01', 27.2, 0, 7.95, 1.4, 1.05], ['trashbag', 25.9, 0, 8.02, 2.1, 0.9],
+  ...[0, 1, 2, 3].map((i) => ['SchoolChair_01', 22.05, i * 0.115, 6.0 + i * 0.02, 2.5 + i * 0.03, 0.92]), ['WetFloorSign_01', 24.9, 0, 6.5, 0.5, 1], ['cardboard_box_01', 26.6, 0, 8.0, 0.2, 1], ['cardboard_box_01', 26.55, 0.33, 7.98, -0.25, 0.9], ['cardboard_box_01', 27.2, 0, 7.95, 1.4, 1.05], ['trashbag', 25.9, 0, 8.02, 2.1, 0.9],
   // the real 13: three weeks of one man working
   ['metal_office_desk', 22.14, 0, 11.1, Q, [0.76, 0.95, 0.76]], ['binder_notebook', 22.2, 0.755, 11.3, Q + 0.2, 1], ['desk_lamp_arm_01', 21.86, 0.83, 10.62, 0.9, 0.85], ['SchoolChair_01', 23.0, 0, 11.35, -Q - 0.4, 0.92], ['cardboard_box_01', 27.6, 0, 8.86, 1.5, 1], ['vintage_suitcase', 24.6, 0, 12.15, Math.PI, 0.8], ['trashbag', 23.9, 0, 12.0, 1, 0.7],
   // laundry
