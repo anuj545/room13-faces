@@ -1,0 +1,397 @@
+diff --git a/WEAKNESSES.md b/WEAKNESSES.md
+index 69f0572..a09e305 100644
+--- a/WEAKNESSES.md
++++ b/WEAKNESSES.md
+@@ -4,7 +4,7 @@ Tested by scripts that play the whole game and by one tester who had never seen
+ 
+ 1. **The first puzzle is soft.** The breaker labels and the chart can be matched almost by habit. It teaches the idea, but nobody will be proud of it.
+ 2. **Room 12 was the worst gap** (seven minutes lost). Voss's line, the goal and the light round the low cover are new and have not been tried on a new person.
+-3. **The last act is new.** The owner's torch works in tests and in simulation: with somebody at the screens he never catches a careful player, without one he catches them about three times. Whether two people talking find it tense or tiresome is not known.
++3. **The last act is new.** The owner's torch works in tests and in simulation: with somebody at the screens he never catches a careful player, without one he catches them about three times. The person at the screens can also ring two bells to draw him to one end or the other, which saves a careful pair about half a minute. Whether two people talking find it tense or tiresome is not known.
+ 4. **With three or four players somebody can be idle**, mostly in Room 12 and in the owner's flat.
+ 5. **Some furniture still does nothing.** The desk, the filing cabinet, the intercom, the vending machine and the suitcases now say so when you look at them. The bell, the ashtray and the laundry machines do not.
+ 6. **Who is guilty** is now written in the safe note and on the pages, but the vote at the car still leans on people having read them.
+diff --git a/scripts/e2e-night-polish.mjs b/scripts/e2e-night-polish.mjs
+index afda80d..747f8df 100644
+--- a/scripts/e2e-night-polish.mjs
++++ b/scripts/e2e-night-polish.mjs
+@@ -323,6 +323,8 @@ try {
+     const M = (x, z) => [4 - 0.17 - x, 7.4 - z], rd = () => A.page.evaluate(() => ({ r: window.__r13.night.round, now: window.__r13.night.now, t: document.querySelector('#clock, #timer')?.textContent })), left = () => A.page.evaluate(() => window.__r13.night.state.t0);
+     await place(B, ...M(11.15, 8.3), -Math.PI / 2, 0.05); await A.page.bringToFront(); if (!(await rd()).r) await advance(A, 12); await A.page.waitForFunction(() => !!window.__r13.night.round, null, { timeout: 5000 });
+     ok(/red wheels/i.test(await text(A, '#objectives')), 'the goal names the wheels and the torch');
++    { await B.page.bringToFront(); await place(B, ...at('cameras'), -Math.PI / 2, 0.05); await frames(B, 25); ok(/Ring a bell in the lot/.test(await text(B, '#prompt-text')), 'whoever is at the screens has two bells to ring', await text(B, '#prompt-text')); const rung = ev(A, 'bell'); await B.page.keyboard.press('Digit1'); ok((await rung).event.id === 'east', 'and 1 rings the east one, on the left as the screens show it'); await frames(B, 40); ok(/1 east \(rests \d+ s\), 2 west/.test(await text(B, '#prompt-text')), 'which then has to rest', await text(B, '#prompt-text')); await shot(B, '10h-bells.png');
++      await advance(A, 40); await A.page.bringToFront(); await A.page.waitForTimeout(400); }
+     const { r } = await rd(), t0 = await left(), hit = ev(A, 'caught'); await place(A, ...M(r.to[0] + 0.8, r.to[1]), 0, 0.1); const c = await hit; ok(c.event.by === A.id && c.event.fine === 60, 'standing in his way gets you seen, and it costs a minute', JSON.stringify(c.event)); ok((await left()) === t0 - 60, 'the clock really loses it');
+     await A.page.waitForTimeout(1300); const back = await A.page.evaluate(() => { const p = window.__r13.pos; return p ? [p.x, p.z] : null; }); ok(!back || Math.hypot(back[0] - M(22.4, 14.9)[0], back[1] - M(22.4, 14.9)[1]) < 1.5, 'and puts you back by the grate', JSON.stringify(back));
+     for (const [id, name] of [['crankA', 'west'], ['crankB', 'east']]) {
+diff --git a/server/night-audit/adapter.mjs b/server/night-audit/adapter.mjs
+index 644d1da..05d896b 100644
+--- a/server/night-audit/adapter.mjs
++++ b/server/night-audit/adapter.mjs
+@@ -34,6 +34,7 @@ export const ACTIONS = {
+   useDoor: { id: oneOf(...DOOR_IDS) },
+   knock: {},
+   pat: {},
++  bell: { id: oneOf('east', 'west') },
+   hook: { n: int(1, 4) },
+   piano: { n: int(1, 7) },
+   safe: { code: (v) => typeof v === 'string' && /^\d{3}$/.test(v) },
+diff --git a/server/night-audit/adapter.test.mjs b/server/night-audit/adapter.test.mjs
+index 06ab2ac..8d6d2be 100644
+--- a/server/night-audit/adapter.test.mjs
++++ b/server/night-audit/adapter.test.mjs
+@@ -14,7 +14,8 @@ test('allowlist: unknown types, prototype keys, extra fields and wrong types are
+     assert.equal(validateAction(bad).ok, false, JSON.stringify(bad));
+   assert.deepEqual(validateAction({ type: 'switch', n: 3 }), { ok: true, action: { type: 'switch', n: 3 } });
+   assert.deepEqual(validateAction({ type: 'safe', code: '574' }).action, { type: 'safe', code: '574' });
+-  assert.equal(Object.keys(ACTIONS).length, 19);
++  assert.equal(validateAction({ type: 'bell', id: 'east' }).ok, true); assert.equal(validateAction({ type: 'bell', id: 'gate' }).ok, false);
++  assert.equal(Object.keys(ACTIONS).length, 20);
+ });
+ test('Room 12 through the server: the note is public, the lamp goes only to the player in the corridor, and the order never leaves', () => {
+   const na = createNightAudit(['p1', 'p2', 'p3'], { now: 0, seed: 7 }), s = na.s; s.power = true; s.thaw = 1; s.doors.hatchIce = s.doors.hatch12 = true;
+diff --git a/server/night-audit/rules.js b/server/night-audit/rules.js
+index 2054478..38b437b 100644
+--- a/server/night-audit/rules.js
++++ b/server/night-audit/rules.js
+@@ -60,8 +60,8 @@ export function createGame(players, { now = 0, seed = Math.floor(Math.random() *
+   const shuffle = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+   const breaker = shuffle(LOADS), draws = shuffle(AMPS), chart = LOADS.map((load, i) => ({ load, amps: draws[i] })), amps = (load) => chart.find((c) => c.load === load).amps;
+   const order = [1, 2, 3, 4].sort((a, b) => amps(breaker[a - 1]) - amps(breaker[b - 1]));
+-  return { breaker, safeDays: days, propped: false, piano: false, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, hooks: [], wound: { crankA: 0, crankB: 0 }, round: null, caught: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
+-    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, flat: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false, hatchIce: false, hatch12: false }, secret: { walk: rng(seed + 7777), seen: {}, safe: {}, mark: MARKS[Math.floor(rng(seed + 611953)() * MARKS.length)], markAt: {}, notes: lampNotes(seed), played: [], rings: [], code, books, chart, order, seed, tries: 0, knocks: hookOrder(seed, 0), knockAt: null, hookAt: null } };
++  return { breaker, safeDays: days, propped: false, piano: false, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, hooks: [], wound: { crankA: 0, crankB: 0 }, round: null, bells: { west: -99, east: -99 }, caught: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
++    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, flat: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false, hatchIce: false, hatch12: false }, secret: { lure: null, walk: rng(seed + 7777), seen: {}, safe: {}, mark: MARKS[Math.floor(rng(seed + 611953)() * MARKS.length)], markAt: {}, notes: lampNotes(seed), played: [], rings: [], code, books, chart, order, seed, tries: 0, knocks: hookOrder(seed, 0), knockAt: null, hookAt: null } };
+ }
+ 
+ const holder = (s, id) => Object.keys(s.holds).filter((p) => s.holds[p] === id);
+@@ -74,12 +74,14 @@ const has = (s, c) => !!s.clues[c];
+ export const STOPS = [[18, 18], [26.6, 19.2], [34, 16.6], [41.8, 18], [41.8, 26.8], [34, 28.7], [26.9, 28], [22.6, 31.2]];
+ const LINKS = [[1, 7], [0, 2, 6], [1, 3], [2, 4], [3, 5], [4, 6], [5, 7, 1], [6, 0]], NEAR = { crankA: [1, 6], crankB: [3, 4] }, DOOR = [9.2, 12.8];
+ export const COVER = [[21.62, 23.36, 26.38, 26.64], [13.66, 22.14, 17.34, 26.86], [10.2, 15.25, 12.8, 16.75], [27.6, 23.45, 29, 24.15], [39.5, 23.45, 40.9, 24.15]];
+-export const TORCH = { speed: 1.4, range: 7.5, half: 0.42, close: 1.5, notice: 0.6, grace: 9, fine: 60 };
++// Two bells in the lot, rung from beside his screens. He goes to a bell before he goes to a wheel, and then the bell has to rest.
++export const BELLS = { west: 0, east: 3 };
++export const TORCH = { speed: 1.4, range: 7.5, half: 0.42, close: 1.5, notice: 0.6, grace: 9, fine: 60, bellRest: 30, bellStay: 5 };
+ const crosses = ([ax, az], [bx, bz], [x1, z1, x2, z2]) => { let a = 0, b = 1; for (const [p, d, lo, hi] of [[ax, bx - ax, x1, x2], [az, bz - az, z1, z2]]) { if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) return false; continue; } const u = (lo - p) / d, v = (hi - p) / d; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); } return a < b; };
+ // Where he is and which way the torch points, at any moment. The server and every browser work it out from the same leg.
+ export function ownerAt(leg, now) {
+   const [ax, az] = leg.from, [bx, bz] = leg.to, t = Math.max(0, now - leg.at), u = leg.secs ? Math.min(1, t / leg.secs) : 1, base = Math.atan2(bx - ax, bz - az), wait = Math.max(0, t - leg.secs);
+-  return { x: ax + (bx - ax) * u, z: az + (bz - az) * u, a: wait ? (leg.look ?? base) + Math.sin(Math.max(0, wait - 1) * 1.8) : base, walking: u < 1, lit: u >= 1 };
++  return { x: ax + (bx - ax) * u, z: az + (bz - az) * u, a: wait ? (leg.look ?? base) + Math.sin(Math.max(0, wait - 1) * 1.8) : base, walking: u < 1, lit: u >= 1 && !leg.pass };
+ }
+ export function inTorch(o, p, low) { // p in motel coordinates
+   const dx = p[0] - o.x, dz = p[1] - o.z, d = Math.hypot(dx, dz); if (d > TORCH.range || p[1] < 14.05) return false;
+@@ -88,12 +90,14 @@ export function inTorch(o, p, low) { // p in motel coordinates
+ }
+ const steps = (from, goals) => { const seen = new Map([[from, 0]]), q = [from]; while (q.length) { const n = q.shift(); if (goals.includes(n)) return seen.get(n); for (const m of LINKS[n]) if (!seen.has(m)) { seen.set(m, seen.get(n) + 1); q.push(m); } } return 99; };
+ function walk(s, now) {
+-  const last = s.round, here = last ? last.stop : -1; let stop = 0;
++  const last = s.round, here = last ? last.stop : -1; let stop = 0; if (s.secret.lure === here) s.secret.lure = null; const lure = s.secret.lure;
+   if (last) { const noise = ['crankA', 'crankB'].find((id) => holder(s, id).length), ways = LINKS[here]; // a noise and he goes to it; otherwise anywhere but straight back
+-    if (noise) stop = NEAR[noise].includes(here) ? NEAR[noise].find((n) => n !== here) : [...ways].sort((a, b) => steps(a, NEAR[noise]) - steps(b, NEAR[noise]))[0];
++    if (lure !== null) stop = [...ways].sort((a, b) => steps(a, [lure]) - steps(b, [lure]))[0];
++    else if (noise) stop = NEAR[noise].includes(here) ? NEAR[noise].find((n) => n !== here) : [...ways].sort((a, b) => steps(a, NEAR[noise]) - steps(b, NEAR[noise]))[0];
+     else { const on = ways.filter((n) => n !== last.was); stop = on[Math.floor(s.secret.walk() * on.length)]; } }
+   const from = last ? last.to : DOOR, to = STOPS[stop], secs = +(Math.hypot(to[0] - from[0], to[1] - from[1]) / TORCH.speed).toFixed(2);
+   s.round = { n: (last?.n || 0) + 1, from, to, at: now, secs, wait: +(3.4 + s.secret.walk() * 1.6).toFixed(2), stop, was: here };
++  if (lure !== null) { if (stop === lure) s.round.wait = TORCH.bellStay; else { s.round.wait = 0; s.round.pass = true; } } // on his way to a bell he does not stop to look
+   const near = ['crankA', 'crankB'].find((id) => NEAR[id].includes(stop)); if (near) { const w = SPOTS[near]; s.round.look = +Math.atan2(4 - SHIFT_X - w.x - to[0], 7.4 - w.z - to[1]).toFixed(3); } // beside a wheel he looks at the wheel
+ }
+ 
+@@ -158,6 +162,12 @@ export function act(s, me, a, { now, pos = {} }) {
+       if (s.items.rail !== me) { s.grateTried = true; ev('grateDrops', { by: me, rail: s.items.rail || null }); return done(); }
+       delete s.items.rail; s.propped = true; ev('propped', { by: me }); open('grate'); if (!s.doors.gate) ev('line', { npc: 'voss', text: 'voss_rounds' }); return done();
+     }
++    // The last act, from his own chair: ring one of the two bells in the lot and he goes to look. It pulls him off a friend, or onto one.
++    case 'bell': {
++      if (!near('cameras')) return no('too far'); if (!(a.id in BELLS)) return no('no such bell'); if (!s.round) return no('nobody out there to hear it'); if (now - s.bells[a.id] < TORCH.bellRest) return no('still ringing itself out');
++      s.bells[a.id] = now; s.secret.lure = BELLS[a.id]; const r = s.round, over = now - r.at - r.secs; if (r.stop === s.secret.lure) { r.pass = false; r.wait = Math.max(r.wait, Math.max(0, over) + TORCH.bellStay); } else if (over < 0) { r.pass = true; r.wait = 0; } else r.wait = Math.min(r.wait, over + 0.8);
++      ev('bell', { id: a.id, by: me }); return done();
++    }
+     case 'useDoor': {
+       const d = a.id; if (d === 'room12') return no('a key has snapped off in this lock'); if (d === 'room10' || d === 'fire-exit') return no('locked'); if (!(d in s.doors)) return no('no such door'); if (s.doors[d]) return no('open');
+       if (d === 'hatchIce') { if (s.thaw < 1) return no('iced shut'); open(d); return done(); } // the same ice that has the key
+diff --git a/server/night-audit/rules.test.mjs b/server/night-audit/rules.test.mjs
+index 2c91317..91504b3 100644
+--- a/server/night-audit/rules.test.mjs
++++ b/server/night-audit/rules.test.mjs
+@@ -1,6 +1,6 @@
+ // node src/rules/rules.test.mjs
+ import assert from 'node:assert/strict';
+-import { createGame, act, tick, leave, goal, nudge, npcBrief, publicState, SPOTS, TUNE, MINUTES, ownerAt, inTorch, STOPS, COVER, TORCH } from './rules.js';
++import { createGame, act, tick, leave, goal, nudge, npcBrief, publicState, SPOTS, TUNE, MINUTES, ownerAt, inTorch, STOPS, COVER, TORCH, BELLS } from './rules.js';
+ import * as story from './story.js';
+ let passed = 0; const test = (n, f) => { f(); passed++; console.log('ok  ' + n); };
+ const at = (id) => ({ x: SPOTS[id].x, z: SPOTS[id].z }), room = { room11: { x: 4 - 18, z: 7.4 - 9 }, decoy13: { x: 4 - 25, z: 7.4 - 7 } };
+@@ -95,6 +95,12 @@ test('one player cannot pass any two-person step', () => {
+   w = upTo(table(2), 'dolores'); w.go('p1', 'key11'); w.wait(60); assert.match(w.do('p1', { type: 'take', id: 'key11' }).why, /^frozen solid/);
+   });
+ test('guided from the screens, the wheels take a minute or three and he seldom sees anybody', () => { const took = []; let caught = 0; for (let seed = 1; seed <= 40; seed++) { const w = upTo(table(2, seed), 'flat'); w.wait(60 + seed * 3); const t = w.now; steps.out(w); took.push(w.now - t); caught += w.s.caught; } took.sort((a, b) => a - b); console.log('    seconds, quickest, middle, slowest:', took[0], took[20], took[39], 'caught', caught, 'times in 40 games'); assert.ok(caught <= 12); assert.ok(took[20] > 60 && took[20] < 240 && took[39] < 420); });
++test('a bell from his own screens fetches him, passes no friend by, and then has to rest', () => {
++  const w = upTo(table(2, 5), 'flat'), no = (p, a) => assert.equal(w.do(p, a).ok, false); no('p1', { type: 'bell', id: 'west' }); w.wait(60); assert.ok(w.s.round);
++  w.go('p2', 'grate'); no('p2', { type: 'bell', id: 'east' }); w.go('p2', 'cameras'); no('p2', { type: 'bell', id: 'north' });
++  for (const id of ['east', 'west']) { w.ok('p2', { type: 'bell', id }); no('p2', { type: 'bell', id }); let secs = 0, lit = 0; const to = STOPS[BELLS[id]]; while (secs < 60) { w.wait(0.25); secs += 0.25; const o = ownerAt(w.s.round, w.now); if (Math.hypot(o.x - to[0], o.z - to[1]) < 0.1) break; if (secs > 6 && o.lit) lit++; } assert.ok(secs < 45, `${id}: ${secs} s`); assert.equal(lit, 0, 'he does not stop on the way'); w.wait(1); assert.ok(ownerAt(w.s.round, w.now).lit, 'and then he looks about'); }
++  w.wait(31); w.ok('p2', { type: 'bell', id: 'west' });
++});
+ test('winding blind gets you caught, and it costs a minute and the wheel', () => { let caught = 0; for (let seed = 1; seed <= 20; seed++) { const w = upTo(table(2, seed), 'flat'); w.wait(40); w.go('p1', 'crankA'); const t0 = w.s.t0; for (let i = 0; i < 400 && !w.s.caught && w.s.wound.crankB < 1; i++) { const id = w.s.wound.crankA < 1 ? 'crankA' : 'crankB'; if (!w.s.holds.p1) { w.go('p1', id); w.ok('p1', { type: 'hold', id }); } w.wait(0.25); } if (w.s.caught) { caught++; assert.equal(w.s.t0, t0 - TORCH.fine); assert.ok(!w.s.holds.p1); assert.ok(w.s.wound.crankA === 0 || w.s.wound.crankA === 1); } } console.log('    caught in', caught, 'of 20'); assert.ok(caught >= 14); });
+ test('the torch: cover hides you only if you crouch, and only from the far side', () => { const o = { x: 26.9, z: 26.6, a: Math.PI, lit: true }, behind = [28.3, 22.9]; o.a = Math.atan2(behind[0] - o.x, behind[1] - o.z); assert.ok(inTorch(o, behind, false)); assert.ok(!inTorch(o, behind, true)); o.lit = false; assert.ok(!inTorch(o, behind, false)); o.lit = true; assert.ok(!inTorch(o, [22.4, 13.6], false)); });
+ test('his walk keeps out of the water and off the cars', () => { const w = upTo(table(2), 'safe'); for (let i = 0; i < 8000; i++) { w.wait(0.25); w.s.t0 = w.now - 60; const r = w.s.round; if (!r) continue; const o = ownerAt(r, w.now); assert.ok(!(o.x > 29.2 && o.x < 38.8 && o.z > 18.7 && o.z < 25.3), 'in the pool'); for (const [x1, z1, x2, z2] of COVER) assert.ok(!(o.x > x1 && o.x < x2 && o.z > z1 && o.z < z2), 'through cover at ' + o.x + ',' + o.z); } });
+diff --git a/src/areas/motel/area.js b/src/areas/motel/area.js
+index 8072aef..cf005f9 100644
+--- a/src/areas/motel/area.js
++++ b/src/areas/motel/area.js
+@@ -40,7 +40,7 @@ export default {
+       pictures(renderer, scene, t) { const open = (id) => motel.doors[id].t > 0.02 || motel.doors[id].open; dress.cameras.draw(renderer, scene, { at: view, on: dress.isOn(), t, show: (a) => dress.batch?.show(a || motel.areaAt(view.x, view.z)?.id, open) }); },
+       update(dt, elapsed, state = {}) {
+         const on = !!state.power; if (on !== power) { power = on; dress.power(on); }
+-        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA'), held.includes('crankB')); dress.rounds.update(dt, state.round || null, state.nightNow || 0); dress.setCorridorDark(state.feed === 'ice'); dress.setLeak(!state.doors?.wardrobe, !state.doors?.room13); dress.setHooks(state.hooks || []); dress.rooms.setRail(state.rail || 'hung'); if (state.grateTry && state.grateTry !== tried) { tried = state.grateTry; motel.doors.grate.t = 0.4; } if (state.knock && state.knock.id !== knocked) { knocked = state.knock.id; dress.knock(state.knock.n); }
++        for (const [id, open] of Object.entries(state.doors || {})) motel.setDoor(id, open); dress.setGate(!!state.doors?.gate); const held = Object.values(state.holds || {}); dress.setCranking(held.includes('crankA'), held.includes('crankB')); dress.rounds.update(dt, state.round || null, state.nightNow || 0); dress.setBells(state.bells, state.nightNow || 0); dress.setCorridorDark(state.feed === 'ice'); dress.setLeak(!state.doors?.wardrobe, !state.doors?.room13); dress.setHooks(state.hooks || []); dress.rooms.setRail(state.rail || 'hung'); if (state.grateTry && state.grateTry !== tried) { tried = state.grateTry; motel.doors.grate.t = 0.4; } if (state.knock && state.knock.id !== knocked) { knocked = state.knock.id; dress.knock(state.knock.n); }
+         if (state.lamp && state.lamp.id !== rung) { rung = state.lamp.id; dress.ringLamp(state.lamp.door); } if (state.pianoKey && state.pianoKey.id !== pressed) { pressed = state.pianoKey.id; dress.rooms.pressKey(state.pianoKey.n); } dress.rooms.setPiano(!!state.pianoOpen); dress.setIced(state.iced ?? 1, !!state.doors?.hatchIce); if (state.mark !== marked) { marked = state.mark; dress.cameras.setMark(marked); }
+         if (state.ownerHere) dress.ownerArrives(); motel.update(dt); dress.update(dt, elapsed, view); dress.batch?.show(motel.areaAt(view.x, view.z)?.id, (id) => motel.doors[id].t > 0.02 || motel.doors[id].open);
+       },
+diff --git a/src/areas/motel/documents.js b/src/areas/motel/documents.js
+index 2e48eeb..86f370c 100644
+--- a/src/areas/motel/documents.js
++++ b/src/areas/motel/documents.js
+@@ -16,7 +16,7 @@ export const documents = {
+   // The owner's desk. The whole rule of his cameras: what they see, when, and that it takes somebody at the wall.
+   cameras: {
+     title: 'SCREENS', clue: 'cameras',
+-    rows: [['So I stop losing it'], ['One small key does the laundry and both low hatches.'], ['It lives behind the wallpaper in the corridor. I ring the place with the camera pen.'], ['Nobody sees that ink by eye. The corridor cameras do, but only with the corridor lights OFF.'], ['So: lights off at the change-over, somebody here on the screens, and somebody at the wall with a hand flat on the paper.'], ['Last thing, I walk the back lot with the torch. Screens 1 and 4. If the red wheels squeal I go and look. A man crouched behind the pool boxes or a car, I would walk straight past.']],
++    rows: [['So I stop losing it'], ['One small key does the laundry and both low hatches.'], ['It lives behind the wallpaper in the corridor. I ring the place with the camera pen.'], ['Nobody sees that ink by eye. The corridor cameras do, but only with the corridor lights OFF.'], ['So: lights off at the change-over, somebody here on the screens, and somebody at the wall with a hand flat on the paper.'], ['Last thing, I walk the back lot with the torch. Screens 1 and 4. I go to a squealing wheel, and sooner to a bell. A man crouched behind the pool boxes or a car, I would walk straight past.']],
+     foot: 'Moved it again Tuesday.',
+   },
+ };
+diff --git a/src/areas/motel/dress.js b/src/areas/motel/dress.js
+index 2053104..656b428 100644
+--- a/src/areas/motel/dress.js
++++ b/src/areas/motel/dress.js
+@@ -155,6 +155,8 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+   B(2.6, 1.3, 1.5, std(0x2c4a38, 0.6, 0.4), 11.5, 0.65, 16); B(2.7, 0.08, 1.6, dark, 11.5, 1.34, 16, 0.02); P(car(15.5, 24.5, 0.5, 0x6a5a3a)); for (const x of [16.6, 18.1]) P(B(0.5, 0.06, 0.5, cream, x, 0.42, 14.5), B(0.5, 0.5, 0.05, cream, x, 0.68, 14.28));
+   g.add(makeSky());
+   for (let i = 0; i < 46; i++) { const a = i * 2.39, r = 60 + (i % 7) * 4; const q = new THREE.Mesh(new THREE.SphereGeometry(0.14, 6, 5), new THREE.MeshBasicMaterial({ color: i % 5 ? 0xffc27a : 0xcfe0ff, fog: false })); q.position.set(14 + Math.cos(a) * r, 0.8 + (i % 4) * 0.7, 8 + Math.sin(a) * r); g.add(q); }
++  // Two bells on posts, one at each end, with a lamp on top that lights while they ring
++  const bellLamps = {}; { const red = std(0x8e2a22, 0.4, 0.35); for (const [id, x, z] of [['west', 16.9, 17.2], ['east', 43, 17.2]]) { B(0.09, 2.5, 0.09, steel, x, 1.25, z); const m = (geo, mat, y, dz) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z + dz); o.castShadow = true; g.add(o); return o; }; m(new THREE.CylinderGeometry(0.17, 0.19, 0.07, 28), red, 2.2, 0.09).rotation.x = Math.PI / 2; m(new THREE.SphereGeometry(0.035, 14, 10), steel, 2.2, 0.14); const l = m(new THREE.SphereGeometry(0.06, 16, 12), new THREE.MeshBasicMaterial({ color: 0x2a0b08 }), 2.56, 0); l.castShadow = false; l.userData.dynamic = true; bellLamps[id] = l.material.color; } }
+   // Two pool boxes, low enough to need a crouch and solid enough to hide one
+   { const wood = std(0x6f6a5c, 0.75), lid = std(0x2f5a58, 0.55, 0.1); for (const x of [28.3, 40.2]) { for (let i = 0; i < 5; i++) for (const s of [-1, 1]) B(1.36, 0.152, 0.03, wood, x, 0.12 + i * 0.165, 23.8 + s * 0.32); for (let i = 0; i < 5; i++) for (const s of [-1, 1]) B(0.03, 0.152, 0.6, wood, x + s * 0.665, 0.12 + i * 0.165, 23.8); B(1.3, 0.8, 0.58, dark, x, 0.43, 23.8); B(1.46, 0.06, 0.76, lid, x, 0.915, 23.8); for (const s of [-0.45, 0.45]) B(0.1, 0.05, 0.02, steel, x + s, 0.86, 23.43); } }
+   // Step 11: a hand crank at each end of the pool, and the gate they open
+@@ -245,7 +247,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+   return {
+     rooms, cameras,
+     ownerArrives() { if (ownerT < 0) ownerT = 0; }, // cue the 'ownerArrives' sound at the same moment
+-    setGate(v) { gateOpen = v; }, setCranking(west, east) { turning = [west ? 1 : 0, east ? 1 : 0]; }, rounds,
++    setGate(v) { gateOpen = v; }, setBells(at, now) { for (const id in bellLamps) { const t = at ? now - at[id] : 99; if (t >= 0 && t < 4 && Math.sin(t * 22) > -0.2) bellLamps[id].setRGB(6, 1.1, 0.6); else bellLamps[id].setHex(0x2a0b08); } }, setCranking(west, east) { turning = [west ? 1 : 0, east ? 1 : 0]; }, rounds,
+     group: g, swap, tv, colliders, occluders, isOn: () => on, power(v) { on = v; since = 0; }, setCorridorDark(v) { corridorDark = v; }, setHooks(v) { hooksDown = v; }, ringLamp(door) { const l = doorLamps.find((q) => q.door === door); if (l) l.t = 0; }, setIced(v, open) { seam.visible = !open; seamMat.opacity = 0.25 + 0.75 * (1 - v); frost.visible = v > 0.01; frost.material.opacity = 0.12 + 0.76 * v; }, knock(n) { knocksLeft = n; knockT = 0; }, setLeak(hidden, shut) { leakOn = hidden; doorShut = shut; }, // hidden: the real 13 is still a secret. shut: the door of the false one
+     // at: where the viewer is, in motel coordinates
+     update(dt, t, at = { x: 0, z: 0 }) {
+diff --git a/src/areas/motel/rooms.js b/src/areas/motel/rooms.js
+index 7026d97..e82ede9 100644
+--- a/src/areas/motel/rooms.js
++++ b/src/areas/motel/rooms.js
+@@ -109,6 +109,7 @@ export function buildRooms({ room12 = false, flat = false } = {}) { // room12: t
+     { const d = at(10.6, 0, 8.3, Math.PI / 2); soft(2.3, 0.04, 0.72, 0.01, walnut, 0, 0.73, 0, d); for (const s of [-1, 1]) { soft(0.46, 0.68, 0.64, 0.008, walnut, s * 0.88, 0.36, 0, d); for (let i = 0; i < 3; i++) { soft(0.42, 0.2, 0.014, 0.004, walnut, s * 0.88, 0.14 + i * 0.22, 0.325, d); box(0.1, 0.012, 0.018, brass, s * 0.88, 0.15 + i * 0.22, 0.34, d); } }
+       for (let i = 0; i < 4; i++) { const m = at(i % 2 ? 0.31 : -0.31, i < 2 ? 1.78 : 1.34, -0.24, 0, d); m.rotation.x = i < 2 ? 0.1 : 0; soft(0.58, 0.41, 0.045, 0.012, black, 0, 0, 0, m); const v = put(new THREE.PlaneGeometry(0.53, 0.354), new THREE.MeshBasicMaterial({ color: 0x0b1214 }), 0, 0.012, 0.0235, m); v.castShadow = v.receiveShadow = false; monitors.push(v); }
+       box(0.05, 1.3, 0.05, steel, 0, 1.36, -0.31, d); box(1.0, 0.04, 0.03, steel, 0, 1.78, -0.29, d); box(1.0, 0.04, 0.03, steel, 0, 1.34, -0.29, d);
++      { const q = at(0, 1.035, -0.27, 0, d); soft(0.62, 0.15, 0.03, 0.006, std(0x2b2d30, 0.5, 0.5), 0, 0, 0, q); put(new THREE.PlaneGeometry(0.6, 0.13), new THREE.MeshStandardMaterial({ roughness: 0.55, map: canvas(960, 208, (c, W, H) => { c.fillStyle = '#17191b'; c.fillRect(0, 0, W, H); c.strokeStyle = '#6f6552'; c.lineWidth = 6; c.strokeRect(10, 10, W - 20, H - 20); c.fillStyle = '#b9ab88'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 44px Helvetica, Arial, sans-serif'; c.fillText('LOT BELLS', W / 2, 58); c.font = '700 66px Helvetica, Arial, sans-serif'; c.fillText('1 EAST', 312, 136); c.fillText('2 WEST', W - 312, 136); }) }), 0, 0, 0.0155, q); for (const s of [-1, 1]) { tube(0.03, 0.032, 0.012, brass, s * 0.24, 0, 0.022, q, 24).rotation.x = Math.PI / 2; tube(0.02, 0.02, 0.014, std(0xb5342b, 0.35), s * 0.24, 0, 0.032, q, 24).rotation.x = Math.PI / 2; } } // two bells in the lot
+       soft(0.42, 0.09, 0.3, 0.01, graphite, 0, 0.795, -0.1, d); for (let i = 0; i < 4; i++) tube(0.011, 0.011, 0.012, i ? steel : std(0xb5342b, 0.4), -0.12 + i * 0.05, 0.846, -0.02, d, 16); // the switcher
+       { const n = at(-0.2, 0.752, 0.2, 0.09, d), p = put(new THREE.PlaneGeometry(0.21, 0.28), new THREE.MeshStandardMaterial({ roughness: 0.95, map: canvas(210, 280, (c, W, H) => { c.fillStyle = '#ece4cd'; c.fillRect(0, 0, W, H); c.fillStyle = '#1f2430'; c.font = '700 26px Georgia'; c.fillText('SCREENS', 18, 38); c.strokeStyle = '#1f2f66'; c.lineWidth = 1.6; for (let y = 66; y < 250; y += 17) { c.beginPath(); c.moveTo(18, y); for (let x = 18; x < 140 + ((y * 17) % 52); x += 6) c.lineTo(x, y + Math.sin(x * 1.2 + y) * 3.2); c.stroke(); } c.lineWidth = 4; c.beginPath(); c.arc(176, 236, 17, 0, 7); c.moveTo(166, 226); c.lineTo(186, 246); c.moveTo(186, 226); c.lineTo(166, 246); c.stroke(); }) }), 0, 0, 0, n); p.rotation.x = -Math.PI / 2; p.castShadow = false; } // his note about the pen
+       { const m = at(-0.62, 0.75, 0.12, 0.3, d); tube(0.04, 0.036, 0.095, enamel, 0, 0.048, 0, m, 28); put(new THREE.TorusGeometry(0.026, 0.006, 10, 20, Math.PI), enamel, 0.038, 0.05, 0, m).rotation.z = -Math.PI / 2; tube(0.035, 0.035, 0.002, std(0x1c0f08, 0.1), 0, 0.088, 0, m, 24); } // coffee, still full
+diff --git a/src/areas/motel/sound.js b/src/areas/motel/sound.js
+index d1e3680..4a71882 100644
+--- a/src/areas/motel/sound.js
++++ b/src/areas/motel/sound.js
+@@ -20,7 +20,7 @@ const MIX = {
+ const MAINS = ['hum', 'ice', 'drum', 'neon'];
+ 
+ // Trims, set from measured peaks so effects read clearly over the atmosphere.
+-const LEVEL = { knock: 0.7, piano: 2.4, glass: 1.5, breaker: 5, powerUp: 3.2, powerDown: 3, door: 5, locked: 3.2, catch: 4, step: 2.6, squeal: 2.4, drip: 2.6, phone: 2.2, thunder: 0.9, truck: 0.55, ownerArrives: 1.1, reveal: 1 };
++const LEVEL = { knock: 0.7, piano: 2.4, glass: 1.5, breaker: 5, powerUp: 3.2, powerDown: 3, door: 5, locked: 3.2, catch: 4, step: 2.6, squeal: 2.4, bell: 2, drip: 2.6, phone: 2.2, thunder: 0.9, truck: 0.55, ownerArrives: 1.1, reveal: 1 };
+ 
+ export function createSound(ctx, { volume = 0.8, destination = ctx.destination } = {}) {
+   const master = ctx.createGain(); master.gain.value = volume;
+@@ -74,6 +74,8 @@ export function createSound(ctx, { volume = 0.8, destination = ctx.destination }
+     // The wardrobe opens: both catches, a long wooden groan, then air from a room nobody has opened in three weeks.
+     reveal(o, t) { shots.catch(o, t); shots.catch(o, t + 0.07); note(o, t + 0.5, 1.9, 'sawtooth', 70, 118, 0.09); burst(o, t + 0.6, 1.7, F('bandpass', 380, 3), 0.25, brown); note(o, t + 1.4, 4.5, 'sine', 55, 54, 0.4); note(o, t + 1.4, 4.5, 'sine', 82.4, 82, 0.2); burst(o, t + 1.6, 3.5, F('lowpass', 900), 0.12); },
+     step(o, t, { surface = 'hard', run = false }) { const k = run ? 1.5 : 1, r = 0.85 + Math.random() * 0.3; if (surface === 'carpet') burst(o, t, 0.09, F('lowpass', 300 * r), 0.32 * k); else if (surface === 'wet') { burst(o, t, 0.07, F('lowpass', 900 * r), 0.22 * k); burst(o, t + 0.02, 0.16, F('bandpass', 3600 * r, 0.9), 0.1 * k); } else if (surface === 'dirt') burst(o, t, 0.13, F('bandpass', 700 * r, 0.8), 0.22 * k); else { burst(o, t, 0.04, F('bandpass', 1700 * r, 1), 0.22 * k); note(o, t, 0.07, 'sine', 130 * r, 70, 0.22 * k); } },
++    // A yard bell, struck fast
++    bell(o, t) { for (let i = 0; i < 26; i++) { const u = t + i * 0.105; note(o, u, 0.5, 'triangle', 1244, 1238, 0.13); note(o, u, 0.28, 'sine', 2978, 2970, 0.07); burst(o, u, 0.012, F('bandpass', 4200, 2), 0.18); } },
+     // A red wheel being wound: dry iron, up and then down, never twice the same.
+     squeal(o, t) { const r = 0.9 + Math.random() * 0.25; note(o, t, 0.42, 'sawtooth', 620 * r, 1180 * r, 0.05); note(o, t + 0.05, 0.36, 'triangle', 1890 * r, 2350 * r, 0.06); burst(o, t, 0.4, F('bandpass', 2600 * r, 6), 0.16); burst(o, t + 0.44, 0.03, F('bandpass', 900, 2), 0.3); },
+     drip(o, t) { note(o, t, 0.09, 'sine', 1500 + Math.random() * 700, 620, 0.12); },
+diff --git a/src/night/bridge.ts b/src/night/bridge.ts
+index 9f5169a..5d4f806 100644
+--- a/src/night/bridge.ts
++++ b/src/night/bridge.ts
+@@ -17,7 +17,7 @@ export interface NightState {
+   clues: Record<string, { by: string | null; at: number }>; items: Record<string, string | null>; counts: Record<string, { by: string; n: number }>;
+   doors: Record<string, boolean>; safeDays?: number[]; propped?: boolean; grateTried?: boolean; ownerHere: boolean; ownerAt: number | null; ledger: null | 'held' | 'burned'; votes: Record<string, string>;
+   shown?: Record<string, boolean>; over: null | { won: boolean; ending: string; seat?: string; seconds: number; found?: string[] }; goal: string;
+-  tapeAt?: number | null; wound?: Record<string, number>; round?: any; caught?: number; last?: number; piano?: boolean;
++  tapeAt?: number | null; wound?: Record<string, number>; bells?: Record<string, number>; round?: any; caught?: number; last?: number; piano?: boolean;
+ }
+ export type NightAction = { type: string; [k: string]: any };
+ 
+diff --git a/src/night/client.ts b/src/night/client.ts
+index 1da9d88..2256a19 100644
+--- a/src/night/client.ts
++++ b/src/night/client.ts
+@@ -3,7 +3,7 @@
+ import type * as THREE from 'three';
+ import { NightBridge, NIGHT_USES, NIGHT_CLUE_LABEL, type NightEvent, type NightState, type NightUse } from './bridge';
+ import { documents, booksDoc, planCanvas, registerThirteen, createSound, type MotelSound } from '../areas/motel/area.js';
+-import { ownerAt, wallBy } from './rules.js';
++import { ownerAt, TORCH, wallBy } from './rules.js';
+ import { cast, revealCamera, REVEAL_SHOT } from '../areas/motel';
+ import type { How } from './voices.js';
+ import { TAPE } from './tape.js';
+@@ -38,7 +38,7 @@ export interface NightDeps {
+   seen(): void;
+ }
+ 
+-type Prompt = { key: string; text: string; use?: NightUse; door?: string; knock?: boolean; pat?: boolean; look?: string };
++type Prompt = { key: string; text: string; use?: NightUse; door?: string; knock?: boolean; pat?: boolean; look?: string; bells?: boolean };
+ 
+ // Words: server-resolved text wins (event.say / event.line / event.textLine); otherwise the id is looked up in Berry's
+ // canonical story.js (vendored once, never re-typed here). Unknown ids show nothing rather than invented copy.
+@@ -235,6 +235,7 @@ export function createNightClient(deps: NightDeps) {
+         case 'ledgerBurned': deps.toast('The ledger curls in Dolores\'s ashtray.', 'big'); break;
+         case 'ownerArrives': deps.headlights(true); deps.toast('HEADLIGHTS. THE OWNER IS HOME.', 'big'); play('ownerArrives'); break;
+         case 'wound': play('catch', { gain: 0.8 }); deps.toast(`The ${label(e.id)} is wound.${bridge.state?.wound?.[e.id === 'crankA' ? 'crankB' : 'crankA'] === 1 ? '' : ' One more.'}`, 'big'); break;
++        case 'bell': { const p = deps.pos(), [x, z] = e.id === 'west' ? M(16.9, 17.2) : M(43, 17.2), out = !!p && deps.areaAt(p.x, p.z)?.id === 'lot'; play('bell', { gain: out ? 0.35 + 0.65 / (1 + (Math.hypot(p!.x - x, p!.z - z) / 9) ** 2) : 0.12 }); deps.log(`${e.by === me ? 'You ring' : deps.name(e.by) + ' rings'} the ${e.id} bell.`); break; }
+         case 'caught': play('locked'); if (e.by === me) { deps.seen(); deps.toast('HIS TORCH FINDS YOU. You run, and lose him among the cars. ' + (e.fine ? 'A minute gone.' : ''), 'fail'); } else deps.toast(`${deps.name(e.by).toUpperCase()} WAS SEEN. ${e.fine ? 'A minute gone, and the' : 'The'} wheel runs back.`, 'fail'); break;
+         case 'ownerRuns': deps.toast('THE GATE. The torch goes out, and he runs for the front.', 'big'); break;
+         case 'vote': deps.log(`${e.by === me ? 'You say' : deps.name(e.by) + ' says'}: ${String(e.seat).toUpperCase()}.`); break;
+@@ -297,6 +298,7 @@ export function createNightClient(deps: NightDeps) {
+       if (u.id === 'car' && !st.doors?.gate) continue;
+       if (u.id === 'tape' && !st.power) { offer(d, { key: 'E', text: 'Answering machine (dead)', use: u }); continue; }
+       if (u.id === 'piano') { if (!st.piano) offer(d, { key: '1-7', text: 'Play a white key:  1 C   2 D   3 E   4 F   5 G   6 A   7 B', use: u }); else offer(d, { key: 'E', text: 'Read the pages inside the piano', use: u }); continue; }
++      if (u.id === 'cameras' && st.round) { const rest = (id: string) => Math.min(TORCH.bellRest, Math.ceil(TORCH.bellRest - (clockAt + performance.now() / 1000 - (st.bells?.[id] ?? -99)))), say = (n: number, id: string) => `${n} ${id}${rest(id) > 0 ? ` (rests ${rest(id)} s)` : ''}`; offer(d, { key: '1-2', text: `Ring a bell in the lot: ${say(1, 'east')}, ${say(2, 'west')}`, use: u, bells: true }); continue; }
+       if (u.id === 'hooks') { if (st.doors?.room11 && !st.doors?.wardrobe) offer(d, { key: '1-4', text: st.hooks?.length ? `Coat hooks: ${st.hooks.length} of 4 down` : 'Pull a coat hook, 1 to 4', use: u }); continue; }
+       const mine = st.holds?.[deps.myId()] === u.id;
+       const who = bridge.holderOf(u.id).find((q) => q !== deps.myId());
+@@ -319,6 +321,7 @@ export function createNightClient(deps: NightDeps) {
+ 
+   function use(pr: Prompt): void {
+     if (pr.look) { deps.toast(pr.look); return; }
++    if (pr.bells) { deps.toast('Keys 1 and 2 ring the bells. He goes to look, so mind which end your friend is at.'); return; }
+     if (pr.door) { if (pr.key === 'C' && HATCHES.has(pr.door) && bridge.state?.doors?.[pr.door]) return; bridge.act({ type: 'useDoor', id: pr.door }); return; }
+     if (pr.knock) { bridge.act({ type: 'knock' }); return; }
+     if (pr.pat) { bridge.act({ type: 'pat' }); return; }
+@@ -344,6 +347,7 @@ export function createNightClient(deps: NightDeps) {
+     if (code === 'Escape') { if (!doc.classList.contains('hidden')) { closeDoc(); return true; } if (!vote.classList.contains('hidden')) { vote.classList.add('hidden'); return true; } return false; }
+     if (revealT >= 0) return true; // everyone watches the reveal
+     if (/^[1-7]$/.test(key) && !repeat && prompt()?.use?.id === 'piano') { if (!bridge.state?.piano) bridge.act({ type: 'piano', n: Number(key) }); return true; }
++    if (/^[12]$/.test(key) && !repeat && prompt()?.bells) { bridge.act({ type: 'bell', id: key === '1' ? 'east' : 'west' }); return true; }
+     if (/^[1-4]$/.test(key) && !repeat) { const pr = prompt(); if (pr?.use?.id === 'switches' || pr?.use?.id === 'lid') { bridge.act({ type: 'switch', n: Number(key) }); return true; } if (pr?.use?.id === 'hooks') { bridge.act({ type: 'hook', n: Number(key) }); return true; } }
+     if (code !== 'KeyE') return false;
+     if (repeat) return true;
+@@ -391,7 +395,7 @@ export function createNightClient(deps: NightDeps) {
+     },
+     worldPatch(): Record<string, any> | null {
+       const st = bridge.state; if (!st) return null; const held = Object.values(st.holds || {}); if (st !== clockOf) { clockOf = st; clockAt = (st.last || 0) - performance.now() / 1000; }
+-      return { power: !!st.power, panelOpen: held.includes('lid') && !st.power, tapePlaying: st.tapeAt != null, safeOpen: !!st.ledger, drawerOpen: false, doorOpen: !!st.doors?.front, doors: { ...(st.doors || {}) }, holds: { ...(st.holds || {}) }, ownerHere: !!st.ownerHere, breaker: st.breaker, lidMine: st.holds?.[deps.myId()] === 'lid', feed: st.feed, hooks: st.hooks, safeDays: st.safeDays?.map(nth), rail: st.propped ? 'propped' : st.items?.rail ? 'taken' : 'hung', grateTry, knock: knockFx, lamp: lampFx, mark: st.items?.keyLow ? null : mark, pianoKey: keyFx, pianoOpen: !!st.piano, iced: 1 - Math.min(1, st.thaw || 0), round: st.round || null, nightNow: clockAt + performance.now() / 1000, behindWall: !!st.clues?.short && !st.doors?.wardrobe };
++      return { power: !!st.power, panelOpen: held.includes('lid') && !st.power, tapePlaying: st.tapeAt != null, safeOpen: !!st.ledger, drawerOpen: false, doorOpen: !!st.doors?.front, doors: { ...(st.doors || {}) }, holds: { ...(st.holds || {}) }, ownerHere: !!st.ownerHere, breaker: st.breaker, lidMine: st.holds?.[deps.myId()] === 'lid', feed: st.feed, bells: st.bells, hooks: st.hooks, safeDays: st.safeDays?.map(nth), rail: st.propped ? 'propped' : st.items?.rail ? 'taken' : 'hung', grateTry, knock: knockFx, lamp: lampFx, mark: st.items?.keyLow ? null : mark, pianoKey: keyFx, pianoOpen: !!st.piano, iced: 1 - Math.min(1, st.thaw || 0), round: st.round || null, nightNow: clockAt + performance.now() / 1000, behindWall: !!st.clues?.short && !st.doors?.wardrobe };
+     },
+     /** Per frame: ambience by area, and the reveal camera. Returns true while this client owns the camera. */
+     frame(dt: number, camera: THREE.PerspectiveCamera): boolean {
+diff --git a/src/night/rules.d.ts b/src/night/rules.d.ts
+index 9b2242f..335fe03 100644
+--- a/src/night/rules.d.ts
++++ b/src/night/rules.d.ts
+@@ -1,6 +1,8 @@
+ // Types for the vendored rules (anuj545/room13-faces @2331b50 src/rules/rules.js). Client uses SPOTS/TUNE only.
+ export const MINUTES: number;
+ export const SPOTS: Record<'lid' | 'switches' | 'thaw' | 'tape' | 'register' | 'keyrack' | 'dolores' | 'safe' | 'key11' | 'housekeeping' | 'voss' | 'wall' | 'plan' | 'walter' | 'piano' | 'hooks' | 'cameras' | 'rail' | 'grate' | 'crankA' | 'crankB' | 'car', { x: number; z: number; r: number }>;
++export const BELLS: { west: number; east: number };
++export const TORCH: { bellRest: number };
+ export const TUNE: { tapeSeconds: number; thawSeconds: number; knockEvery: number; hookHold: number; crankSeconds: number; ownerDelay: number };
+ export function createGame(players: string[], o?: { now?: number; seed?: number }): any;
+ export function act(s: any, me: string, a: any, o: { now: number; pos?: Record<string, { x: number; z: number }> }): { ok: boolean; why?: string; events: any[] };
+diff --git a/src/night/rules.js b/src/night/rules.js
+index 9f5fc74..f9c4b9f 100644
+--- a/src/night/rules.js
++++ b/src/night/rules.js
+@@ -60,8 +60,8 @@ export function createGame(players, { now = 0, seed = Math.floor(Math.random() *
+   const shuffle = (l) => { const a = [...l]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(r() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+   const breaker = shuffle(LOADS), draws = shuffle(AMPS), chart = LOADS.map((load, i) => ({ load, amps: draws[i] })), amps = (load) => chart.find((c) => c.load === load).amps;
+   const order = [1, 2, 3, 4].sort((a, b) => amps(breaker[a - 1]) - amps(breaker[b - 1]));
+-  return { breaker, safeDays: days, propped: false, piano: false, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, hooks: [], wound: { crankA: 0, crankB: 0 }, round: null, caught: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
+-    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, flat: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false, hatchIce: false, hatch12: false }, secret: { walk: rng(seed + 7777), seen: {}, safe: {}, mark: MARKS[Math.floor(rng(seed + 611953)() * MARKS.length)], markAt: {}, notes: lampNotes(seed), played: [], rings: [], code, books, chart, order, seed, tries: 0, knocks: hookOrder(seed, 0), knockAt: null, hookAt: null } };
++  return { breaker, safeDays: days, propped: false, piano: false, feed: 'corridor', players: [...players], t0: now, last: now, over: null, power: false, seq: [], thaw: 0, tapeAt: null, talking: {}, holds: {}, clues: {}, items: {}, hooks: [], wound: { crankA: 0, crankB: 0 }, round: null, bells: { west: -99, east: -99 }, caught: 0, ownerAt: null, ownerHere: false, ledger: null, votes: {}, lastProgress: now,
++    doors: { front: false, 'office-corridor': false, room11: false, room13: false, wardrobe: false, flat: false, laundry: false, hatch13: false, hatchLaundry: false, grate: false, gate: false, hatchIce: false, hatch12: false }, secret: { lure: null, walk: rng(seed + 7777), seen: {}, safe: {}, mark: MARKS[Math.floor(rng(seed + 611953)() * MARKS.length)], markAt: {}, notes: lampNotes(seed), played: [], rings: [], code, books, chart, order, seed, tries: 0, knocks: hookOrder(seed, 0), knockAt: null, hookAt: null } };
+ }
+ 
+ const holder = (s, id) => Object.keys(s.holds).filter((p) => s.holds[p] === id);
+@@ -74,12 +74,14 @@ const has = (s, c) => !!s.clues[c];
+ export const STOPS = [[18, 18], [26.6, 19.2], [34, 16.6], [41.8, 18], [41.8, 26.8], [34, 28.7], [26.9, 28], [22.6, 31.2]];
+ const LINKS = [[1, 7], [0, 2, 6], [1, 3], [2, 4], [3, 5], [4, 6], [5, 7, 1], [6, 0]], NEAR = { crankA: [1, 6], crankB: [3, 4] }, DOOR = [9.2, 12.8];
+ export const COVER = [[21.62, 23.36, 26.38, 26.64], [13.66, 22.14, 17.34, 26.86], [10.2, 15.25, 12.8, 16.75], [27.6, 23.45, 29, 24.15], [39.5, 23.45, 40.9, 24.15]];
+-export const TORCH = { speed: 1.4, range: 7.5, half: 0.42, close: 1.5, notice: 0.6, grace: 9, fine: 60 };
++// Two bells in the lot, rung from beside his screens. He goes to a bell before he goes to a wheel, and then the bell has to rest.
++export const BELLS = { west: 0, east: 3 };
++export const TORCH = { speed: 1.4, range: 7.5, half: 0.42, close: 1.5, notice: 0.6, grace: 9, fine: 60, bellRest: 30, bellStay: 5 };
+ const crosses = ([ax, az], [bx, bz], [x1, z1, x2, z2]) => { let a = 0, b = 1; for (const [p, d, lo, hi] of [[ax, bx - ax, x1, x2], [az, bz - az, z1, z2]]) { if (Math.abs(d) < 1e-9) { if (p < lo || p > hi) return false; continue; } const u = (lo - p) / d, v = (hi - p) / d; a = Math.max(a, Math.min(u, v)); b = Math.min(b, Math.max(u, v)); } return a < b; };
+ // Where he is and which way the torch points, at any moment. The server and every browser work it out from the same leg.
+ export function ownerAt(leg, now) {
+   const [ax, az] = leg.from, [bx, bz] = leg.to, t = Math.max(0, now - leg.at), u = leg.secs ? Math.min(1, t / leg.secs) : 1, base = Math.atan2(bx - ax, bz - az), wait = Math.max(0, t - leg.secs);
+-  return { x: ax + (bx - ax) * u, z: az + (bz - az) * u, a: wait ? (leg.look ?? base) + Math.sin(Math.max(0, wait - 1) * 1.8) : base, walking: u < 1, lit: u >= 1 };
++  return { x: ax + (bx - ax) * u, z: az + (bz - az) * u, a: wait ? (leg.look ?? base) + Math.sin(Math.max(0, wait - 1) * 1.8) : base, walking: u < 1, lit: u >= 1 && !leg.pass };
+ }
+ export function inTorch(o, p, low) { // p in motel coordinates
+   const dx = p[0] - o.x, dz = p[1] - o.z, d = Math.hypot(dx, dz); if (d > TORCH.range || p[1] < 14.05) return false;
+@@ -88,12 +90,14 @@ export function inTorch(o, p, low) { // p in motel coordinates
+ }
+ const steps = (from, goals) => { const seen = new Map([[from, 0]]), q = [from]; while (q.length) { const n = q.shift(); if (goals.includes(n)) return seen.get(n); for (const m of LINKS[n]) if (!seen.has(m)) { seen.set(m, seen.get(n) + 1); q.push(m); } } return 99; };
+ function walk(s, now) {
+-  const last = s.round, here = last ? last.stop : -1; let stop = 0;
++  const last = s.round, here = last ? last.stop : -1; let stop = 0; if (s.secret.lure === here) s.secret.lure = null; const lure = s.secret.lure;
+   if (last) { const noise = ['crankA', 'crankB'].find((id) => holder(s, id).length), ways = LINKS[here]; // a noise and he goes to it; otherwise anywhere but straight back
+-    if (noise) stop = NEAR[noise].includes(here) ? NEAR[noise].find((n) => n !== here) : [...ways].sort((a, b) => steps(a, NEAR[noise]) - steps(b, NEAR[noise]))[0];
++    if (lure !== null) stop = [...ways].sort((a, b) => steps(a, [lure]) - steps(b, [lure]))[0];
++    else if (noise) stop = NEAR[noise].includes(here) ? NEAR[noise].find((n) => n !== here) : [...ways].sort((a, b) => steps(a, NEAR[noise]) - steps(b, NEAR[noise]))[0];
+     else { const on = ways.filter((n) => n !== last.was); stop = on[Math.floor(s.secret.walk() * on.length)]; } }
+   const from = last ? last.to : DOOR, to = STOPS[stop], secs = +(Math.hypot(to[0] - from[0], to[1] - from[1]) / TORCH.speed).toFixed(2);
+   s.round = { n: (last?.n || 0) + 1, from, to, at: now, secs, wait: +(3.4 + s.secret.walk() * 1.6).toFixed(2), stop, was: here };
++  if (lure !== null) { if (stop === lure) s.round.wait = TORCH.bellStay; else { s.round.wait = 0; s.round.pass = true; } } // on his way to a bell he does not stop to look
+   const near = ['crankA', 'crankB'].find((id) => NEAR[id].includes(stop)); if (near) { const w = SPOTS[near]; s.round.look = +Math.atan2(4 - SHIFT_X - w.x - to[0], 7.4 - w.z - to[1]).toFixed(3); } // beside a wheel he looks at the wheel
+ }
+ 
+@@ -158,6 +162,12 @@ export function act(s, me, a, { now, pos = {} }) {
+       if (s.items.rail !== me) { s.grateTried = true; ev('grateDrops', { by: me, rail: s.items.rail || null }); return done(); }
+       delete s.items.rail; s.propped = true; ev('propped', { by: me }); open('grate'); if (!s.doors.gate) ev('line', { npc: 'voss', text: 'voss_rounds' }); return done();
+     }
++    // The last act, from his own chair: ring one of the two bells in the lot and he goes to look. It pulls him off a friend, or onto one.
++    case 'bell': {
++      if (!near('cameras')) return no('too far'); if (!(a.id in BELLS)) return no('no such bell'); if (!s.round) return no('nobody out there to hear it'); if (now - s.bells[a.id] < TORCH.bellRest) return no('still ringing itself out');
++      s.bells[a.id] = now; s.secret.lure = BELLS[a.id]; const r = s.round, over = now - r.at - r.secs; if (r.stop === s.secret.lure) { r.pass = false; r.wait = Math.max(r.wait, Math.max(0, over) + TORCH.bellStay); } else if (over < 0) { r.pass = true; r.wait = 0; } else r.wait = Math.min(r.wait, over + 0.8);
++      ev('bell', { id: a.id, by: me }); return done();
++    }
+     case 'useDoor': {
+       const d = a.id; if (d === 'room12') return no('a key has snapped off in this lock'); if (d === 'room10' || d === 'fire-exit') return no('locked'); if (!(d in s.doors)) return no('no such door'); if (s.doors[d]) return no('open');
+       if (d === 'hatchIce') { if (s.thaw < 1) return no('iced shut'); open(d); return done(); } // the same ice that has the key
+diff --git a/src/night/rules.test.mjs b/src/night/rules.test.mjs
+index 843b4ec..26b8018 100644
+--- a/src/night/rules.test.mjs
++++ b/src/night/rules.test.mjs
+@@ -1,6 +1,6 @@
+ // node src/rules/rules.test.mjs
+ import assert from 'node:assert/strict';
+-import { createGame, act, tick, leave, goal, nudge, npcBrief, publicState, SPOTS, TUNE, MINUTES, ownerAt, inTorch, STOPS, COVER, TORCH } from './rules.js';
++import { createGame, act, tick, leave, goal, nudge, npcBrief, publicState, SPOTS, TUNE, MINUTES, ownerAt, inTorch, STOPS, COVER, TORCH, BELLS } from './rules.js';
+ import * as story from './story.js';
+ let passed = 0; const test = (n, f) => { f(); passed++; console.log('ok  ' + n); };
+ const at = (id) => ({ x: SPOTS[id].x, z: SPOTS[id].z }), room = { room11: { x: 4 - 18, z: 7.4 - 9 }, decoy13: { x: 4 - 25, z: 7.4 - 7 } };
+@@ -95,6 +95,12 @@ test('one player cannot pass any two-person step', () => {
+   w = upTo(table(2), 'dolores'); w.go('p1', 'key11'); w.wait(60); assert.match(w.do('p1', { type: 'take', id: 'key11' }).why, /^frozen solid/);
+   });
+ test('guided from the screens, the wheels take a minute or three and he seldom sees anybody', () => { const took = []; let caught = 0; for (let seed = 1; seed <= 40; seed++) { const w = upTo(table(2, seed), 'flat'); w.wait(60 + seed * 3); const t = w.now; steps.out(w); took.push(w.now - t); caught += w.s.caught; } took.sort((a, b) => a - b); console.log('    seconds, quickest, middle, slowest:', took[0], took[20], took[39], 'caught', caught, 'times in 40 games'); assert.ok(caught <= 12); assert.ok(took[20] > 60 && took[20] < 240 && took[39] < 420); });
++test('a bell from his own screens fetches him, passes no friend by, and then has to rest', () => {
++  const w = upTo(table(2, 5), 'flat'), no = (p, a) => assert.equal(w.do(p, a).ok, false); no('p1', { type: 'bell', id: 'west' }); w.wait(60); assert.ok(w.s.round);
++  w.go('p2', 'grate'); no('p2', { type: 'bell', id: 'east' }); w.go('p2', 'cameras'); no('p2', { type: 'bell', id: 'north' });
++  for (const id of ['east', 'west']) { w.ok('p2', { type: 'bell', id }); no('p2', { type: 'bell', id }); let secs = 0, lit = 0; const to = STOPS[BELLS[id]]; while (secs < 60) { w.wait(0.25); secs += 0.25; const o = ownerAt(w.s.round, w.now); if (Math.hypot(o.x - to[0], o.z - to[1]) < 0.1) break; if (secs > 6 && o.lit) lit++; } assert.ok(secs < 45, `${id}: ${secs} s`); assert.equal(lit, 0, 'he does not stop on the way'); w.wait(1); assert.ok(ownerAt(w.s.round, w.now).lit, 'and then he looks about'); }
++  w.wait(31); w.ok('p2', { type: 'bell', id: 'west' });
++});
+ test('winding blind gets you caught, and it costs a minute and the wheel', () => { let caught = 0; for (let seed = 1; seed <= 20; seed++) { const w = upTo(table(2, seed), 'flat'); w.wait(40); w.go('p1', 'crankA'); const t0 = w.s.t0; for (let i = 0; i < 400 && !w.s.caught && w.s.wound.crankB < 1; i++) { const id = w.s.wound.crankA < 1 ? 'crankA' : 'crankB'; if (!w.s.holds.p1) { w.go('p1', id); w.ok('p1', { type: 'hold', id }); } w.wait(0.25); } if (w.s.caught) { caught++; assert.equal(w.s.t0, t0 - TORCH.fine); assert.ok(!w.s.holds.p1); assert.ok(w.s.wound.crankA === 0 || w.s.wound.crankA === 1); } } console.log('    caught in', caught, 'of 20'); assert.ok(caught >= 14); });
+ test('the torch: cover hides you only if you crouch, and only from the far side', () => { const o = { x: 26.9, z: 26.6, a: Math.PI, lit: true }, behind = [28.3, 22.9]; o.a = Math.atan2(behind[0] - o.x, behind[1] - o.z); assert.ok(inTorch(o, behind, false)); assert.ok(!inTorch(o, behind, true)); o.lit = false; assert.ok(!inTorch(o, behind, false)); o.lit = true; assert.ok(!inTorch(o, [22.4, 13.6], false)); });
+ test('his walk keeps out of the water and off the cars', () => { const w = upTo(table(2), 'safe'); for (let i = 0; i < 8000; i++) { w.wait(0.25); w.s.t0 = w.now - 60; const r = w.s.round; if (!r) continue; const o = ownerAt(r, w.now); assert.ok(!(o.x > 29.2 && o.x < 38.8 && o.z > 18.7 && o.z < 25.3), 'in the pool'); for (const [x1, z1, x2, z2] of COVER) assert.ok(!(o.x > x1 && o.x < x2 && o.z > z1 && o.z < z2), 'through cover at ' + o.x + ',' + o.z); } });
