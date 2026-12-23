@@ -1,0 +1,57 @@
+diff --git a/server/night-audit/adapter.mjs b/server/night-audit/adapter.mjs
+index 2b22955..da92d7e 100644
+--- a/server/night-audit/adapter.mjs
++++ b/server/night-audit/adapter.mjs
+@@ -5,7 +5,7 @@
+ //             { t: 'night_state', night }                                everyone; publicSnapshot(): no secret, no npcBrief
+ // Identity and position always come from the server's own seat (welcome/resume token + last 'move'), never the payload.
+ // Time is seconds, supplied by the caller.
+-import { createGame, act, tick, leave, rejoin, publicState, SPOTS, MINUTES } from './rules.js';
++import { createGame, act, tick, leave, rejoin, publicState, SPOTS, MINUTES, nudge } from './rules.js';
+ import { MOTEL_DOORS, DOOR_REACH, freshDoors } from '../motel-doors.mjs';
+ import * as story from './story.js';
+ 
+@@ -129,7 +129,15 @@ export function naAct(na, pid, raw, { now, pos }) {
+ }
+ 
+ /** everyone: { [pid]: { x, z } }, where each seat stands on the server. */
+-export function naTick(na, now, everyone = {}) { return route(na, tick(na.s, now, everyone).events); }
++export function naTick(na, now, everyone = {}) { const { events } = tick(na.s, now, everyone), hint = stuck(na, now); if (hint) events.push(hint); return route(na, events); }
++
++/** A team with no progress for four minutes gets a gentle hint, and a plain one at seven. Each once, until they move on. */
++function stuck(na, now) {
++  const n = nudge(na.s, now), id = n && na.s.lastProgress + n.strength; if (!n || na.hinted === id) return null;
++  na.hinted = id; const l = story.nudgeLine(na.s, now); if (!l) return null;
++  const spoken = l.who !== 'room' && !(l.who === 'dolores' && n.strength === 'plain'); // Dolores's plain ones talk about her, so they are only written on the screen
++  return { type: 'line', hint: n.strength, ...(spoken ? { npc: l.who } : {}), text: l.text };
++}
+ 
+ /** Hands off and conversation over once a seat walks out of range. */
+ export function naRange(na, pid, pos, now) {
+diff --git a/server/night-audit/adapter.test.mjs b/server/night-audit/adapter.test.mjs
+index 6ba0e12..821f318 100644
+--- a/server/night-audit/adapter.test.mjs
++++ b/server/night-audit/adapter.test.mjs
+@@ -91,3 +91,9 @@ test('role cards: story.js words, balanced for 2/3/4, no puzzle answer on a card
+   const a = dealRoles(['x', 'y']); a.x[0].text = 'changed'; assert.equal(dealRoles(['x', 'y']).x[0].text, story.cards.auditor);
+ });
+ console.log(`\n${passed} passed`);
++
++test('a stuck team gets one gentle hint, then one plain one, and moving on starts the wait again', () => {
++  const na = createNightAudit(['a', 'b'], { now: 0, seed: 3 }), heard = []; const run = (from, to) => { for (let t = from; t <= to; t++) for (const e of naTick(na, t).public) if (e.hint) heard.push([t, e.hint, e.npc || 'room', e.say]); };
++  run(1, 600); assert.deepEqual(heard.map((h) => h.slice(0, 3)), [[240, 'gentle', 'room'], [421, 'plain', 'room']]); assert.ok(heard.every((h) => h[3]));
++  heard.length = 0; na.s.power = true; na.s.lastProgress = 600; run(601, 1200); assert.deepEqual(heard.map((h) => h.slice(0, 3)), [[840, 'gentle', 'dolores'], [1021, 'plain', 'room']]);
++});
+diff --git a/src/night/client.ts b/src/night/client.ts
+index 0307ee6..525586a 100644
+--- a/src/night/client.ts
++++ b/src/night/client.ts
+@@ -182,7 +182,7 @@ export function createNightClient(deps: NightDeps) {
+         case 'line': {
+           const t = lineText(e); if (!t) break;
+           if (e.npc === 'voss' && revealT >= 0 && !vossLanded) { vossFirst = t; break; } // server's own first Voss line lands on the reveal beat
+-          if (e.npc) npcLine(e.npc, t, 5000); else { deps.subtitle('', t, 5000); deps.log(t); }
++          const ms = Math.max(5000, 2500 + t.length * 60); if (e.npc) npcLine(e.npc, t, ms); else { deps.subtitle('', t, ms); deps.log(t); }
+           break;
+         }
+         case 'knock': { const p = deps.pos(), here = p && deps.areaAt(p.x, p.z)?.id === e.room; if (e.by === me || here) play('knock', { times: 2, gap: 0.22, muffled: e.sounds === 'hollow' }); break; }

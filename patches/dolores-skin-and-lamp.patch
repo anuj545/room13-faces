@@ -11,3 +11,16 @@ index a58b9c5..240caa5 100644
      }
    });
    scene.add(root);
+diff --git a/src/world.ts b/src/world.ts
+index 76f2bb5..a63986a 100644
+--- a/src/world.ts
++++ b/src/world.ts
+@@ -1092,7 +1092,7 @@ export function buildWorld(scene: THREE.Scene): World {
+   neonLight.position.set(3.4, 2.0, RZ + 0.7);
+   root.add(neonLight);
+   const counterLight = new THREE.PointLight(0xffc888, 0, 7, 1.6);
+-  counterLight.position.set(4.15, 1.72, -2.2);
++  counterLight.position.set(3.75, 2.35, -1.75); // above and to one side: at head height a metre away it bleached Dolores's face
+   root.add(counterLight);
+ 
+   // dust motes
