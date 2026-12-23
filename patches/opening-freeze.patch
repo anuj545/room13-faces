@@ -1,16 +1,3 @@
-diff --git a/scripts/e2e-motel.mjs b/scripts/e2e-motel.mjs
-index dbf9d51..626c38b 100644
---- a/scripts/e2e-motel.mjs
-+++ b/scripts/e2e-motel.mjs
-@@ -101,7 +101,7 @@ try {
-   if (MODE === 'before') throw 'done';
- 
-   const st0 = await A.page.evaluate(() => window.__r13.state.doors);
--  ok(st0 && Object.keys(st0).length === 11 && Object.values(st0).every((v) => v === false), 'server state.doors: 11 motel doors, all closed at start', JSON.stringify(st0));
-+  ok(st0 && Object.keys(st0).length === 13 && Object.values(st0).every((v) => v === false), 'server state.doors: 13 motel doors, all closed at start', JSON.stringify(st0));
-   await place(A, -5.0, 3.2, WEST);
-   ok(await A.page.evaluate(() => window.__r13.interact) === 'door:office-corridor', 'prompt targets door:office-corridor');
-   ok((await A.page.textContent('#prompt-text')).includes('Open: Corridor door'), 'prompt label Open: Corridor door');
 diff --git a/scripts/perf-tour.mjs b/scripts/perf-tour.mjs
 index c595fb7..fdb012f 100644
 --- a/scripts/perf-tour.mjs
