@@ -1,0 +1,98 @@
+diff --git a/scripts/perf-tour.mjs b/scripts/perf-tour.mjs
+index 4a60481..fdb012f 100644
+--- a/scripts/perf-tour.mjs
++++ b/scripts/perf-tour.mjs
+@@ -14,12 +14,23 @@ try {
+   console.log(await p.evaluate(() => { const g = document.createElement('canvas').getContext('webgl2'), e = g.getExtension('WEBGL_debug_renderer_info'); return g.getParameter(e.UNMASKED_RENDERER_WEBGL); }));
+   await p.fill('#name-input', 'Perf'); await p.click('#btn-join, #btn-checkin, button:has-text("CHECK IN")'); await p.waitForSelector('#btn-start'); await p.waitForTimeout(2500); await p.waitForFunction(() => !window.__r13.smooth || (window.__r13.smooth.warmed && !window.__r13.smooth.warming), null, { timeout: 12000 }).catch(() => console.log('still warming'));
+   const code = await p.evaluate(() => (document.body.innerText.match(/ROOM CODE\s+([A-Z0-9]{4})/) || [])[1] || new URL(location.href).searchParams.get('room')), two = new WebSocket(`ws://127.0.0.1:${PORT}/ws`); // Night Audit starts with two
+-  await new Promise((r) => (two.onopen = r)); two.send(JSON.stringify({ t: 'join', room: code, name: 'Two' })); const beat = setInterval(() => two.send(JSON.stringify({ t: 'ping' })), 4000); await p.waitForFunction(() => document.querySelectorAll('#lobby-players .lobby-player').length === 2, null, { timeout: 8000 }); await p.waitForTimeout(Number(arg('settle', '0'))); // how long the friend has been in the lobby
+-  await p.evaluate(() => { window.__long = 0; let l = performance.now(); (function f() { requestAnimationFrame(f); const n = performance.now(); window.__long = Math.max(window.__long, n - l); l = n; })(); });
+-  await p.click('#btn-start'); await p.waitForFunction(() => window.__r13.phase === 'game', null, { timeout: 8000 }); await p.waitForTimeout(1500); await p.evaluate(() => document.getElementById('btn-notebook-close')?.click());
++  await new Promise((r) => (two.onopen = r)); two.send(JSON.stringify({ t: 'join', room: code, name: 'Two' })); const beat = setInterval(() => two.send(JSON.stringify({ t: 'ping' })), 4000); await p.waitForFunction(() => document.querySelectorAll('#lobby-players .lobby-player').length === 2, null, { timeout: 8000 }); await p.waitForTimeout(Number(arg('lobby', '2500'))); // nobody presses start the moment a friend walks in
++  await p.evaluate(() => { window.__long = 0; window.__late = []; let l = performance.now(); (function f() { requestAnimationFrame(f); const n = performance.now(); window.__long = Math.max(window.__long, n - l); l = n; })(); });
++  const cdp = process.argv.includes('--profile') && await p.context().newCDPSession(p); if (cdp) { await cdp.send('Profiler.enable'); await cdp.send('Profiler.setSamplingInterval', { interval: 500 }); }
++  const rec = async () => { if (!cdp) return; await cdp.send('Profiler.start'); await p.evaluate(() => { const r13mark = () => { const t = performance.now(); while (performance.now() - t < 6); return t; }; window.__fr = []; window.__mark = r13mark(); let on = (window.__frOn = {}); (function f(n) { if (window.__frOn !== on) return; window.__fr.push(performance.now()); requestAnimationFrame(f); })(); }); };
++  const told = async (what) => { if (!cdp) return; const { profile: f } = await cdp.send('Profiler.stop'), [fr, mark] = await p.evaluate(() => { window.__frOn = 0; return [window.__fr, window.__mark]; }), by = new Map(f.nodes.map((n) => [n.id, n])), up = new Map(); for (const n of f.nodes) for (const c of n.children || []) up.set(c, n.id);
++    let t = 0, zero = null; const at = f.samples.map((id, i) => { t += f.timeDeltas[i]; if (zero === null && by.get(id).callFrame.functionName === 'r13mark') zero = t; return t; });
++    const worst = fr.slice(1).map((e, i) => [e - fr[i], fr[i], e]).sort((a, b) => b[0] - a[0]).slice(0, 3); const nm = (q) => { const c = by.get(q).callFrame; return `${c.functionName || 'anon'}:${c.lineNumber + 1}`; };
++    for (const [ms, a, e] of worst) { const lo = zero + (a - mark) * 1000, hi = zero + (e - mark) * 1000, tot = new Map(), self = new Map(); f.samples.forEach((id, i) => { if (at[i] < lo || at[i] > hi) return; const d = f.timeDeltas[i], seen = new Set(); self.set(nm(id), (self.get(nm(id)) || 0) + d); for (let k = id; k; k = up.get(k)) { const q = nm(k); if (!seen.has(q)) { seen.add(q); tot.set(q, (tot.get(q) || 0) + d); } } });
++      const top = (m, n) => [...m].sort((x, y) => y[1] - x[1]).slice(0, n).map(([k, v]) => `${(v / 1000).toFixed(0)} ${k}`).join(', '); console.log(`${what}: ${ms.toFixed(0)} ms frame, ${((a - mark) / 1000).toFixed(2)} s in\n  self  ${top(self, 9)}\n  total ${top(tot, 24)}`); } };
++  await rec(); await p.click('#btn-start'); await p.waitForFunction(() => window.__r13.phase === 'game', null, { timeout: 8000 }); await p.waitForTimeout(1500); await p.evaluate(() => document.getElementById('btn-notebook-close')?.click());
+   console.log('start of game: longest frame', Math.round(await p.evaluate(() => window.__long)), 'ms');
++  if (process.argv.includes('--why')) console.log('   ', (await p.evaluate(() => window.__late)).map((x) => x.slice(0, 420)).join('\n    '));
++  await told('start');
+   for (const [name, x, z, y] of [['office', 0, 2.6, 0], ['desk', -4, -2, -1.4], ['corridor', -8, 3.2, 1.57], ['ice', -11, 5.6, 3.1], ['room 11', -13, -0.4, 1.57], ['false 13', -20.3, 0.9, 0], ['real 13', -19, -3, -1], ['room 12', -24.5, 6, 2], ['lot', -18, -10, 3.14], ['office again', 0, 2.6, 0]].filter(([n]) => !arg('places') || arg('places').split(',').includes(n))) {
++    if (name === 'lot') await rec();
+     const r = await p.evaluate(async ([x, z, y]) => { const raf = () => new Promise((r) => requestAnimationFrame(r)); const s0 = window.__sh; window.__late = []; window.__long = 0; window.__r13.teleport(x, z); window.__r13.setView(y, 0.05); const t0 = performance.now(); while (performance.now() - t0 < 900) await raf(); const first = window.__long; const c0 = window.__c, t = performance.now(); let n = 0; while (performance.now() - t < 1400) { await raf(); n++; } return { first, ms: (performance.now() - t) / n, calls: (window.__c - c0) / n, sh: window.__sh - s0 }; }, [x, z, y]);
++    if (name === 'lot') await told('lot');
+     console.log(name.padEnd(13), 'arrive', String(Math.round(r.first)).padStart(4), 'ms |', r.ms.toFixed(1).padStart(5), 'ms a frame |', String(Math.round(r.calls)).padStart(5), 'draws |', r.sh, 'new shaders'); if (r.sh && process.argv.includes('--why')) console.log('   ', (await p.evaluate(() => window.__late)).join('\n    ').slice(0, 900));
+   }
+   for (const [key, what] of [['f', 'punch'], ['g', 'kick'], [' ', 'jump']]) { // the first of each, in play
+diff --git a/src/areas/motel/dress.js b/src/areas/motel/dress.js
+index c9d398f..62ada86 100644
+--- a/src/areas/motel/dress.js
++++ b/src/areas/motel/dress.js
+@@ -167,6 +167,7 @@ export function dressMotel(scene, { office = true, forecourt = true, sky = true
+   const owner = car(-30, -9, Math.PI / 2, 0x0c0d10); colliders.pop(); owner.userData.dynamic = true; const lamps = [-0.62, 0.62].map((a) => { const d = new THREE.Mesh(new THREE.CircleGeometry(0.17, 20), glow(0xfff1d0, 14)); d.position.set(a, 0.72, 2.26); owner.add(d); return d; }); owner.visible = false; // no collider: nobody is out front when it comes
+   const beam = new THREE.SpotLight(0xfff5e0, 0, 46, 0.55, 0.4, 1.3); beam.castShadow = true; beam.shadow.mapSize.set(1024, 1024); beam.shadow.camera.near = 2.6; beam.shadow.bias = -0.002; beam.shadow.autoUpdate = false; g.add(beam, beam.target);
+   const drive = [[0, -30, -9.4, Math.PI / 2], [2.6, -3, -9.4, Math.PI / 2], [3.7, 3.4, -8.6, 0.62], [4.5, 5.0, -7.4, 0.08], [5.0, 5.05, -7.1, 0.05]]; let ownerT = -1;
++  owner.traverse((o) => { if (o.isMesh) o.userData.warm = true; }); beam.userData.warm = true; // drawn once in the lobby, headlights and all, so that the arrival does not stutter
+   function ownerStep(dt) {
+     if (ownerT < 0) return; ownerT += dt; owner.visible = true; let i = 0; while (i < drive.length - 2 && ownerT > drive[i + 1][0]) i++;
+     const a = drive[i], b = drive[i + 1], u = Math.min(1, Math.max(0, (ownerT - a[0]) / (b[0] - a[0]))), m = (k) => a[k] + (b[k] - a[k]) * u, h = m(3);
+diff --git a/src/main.ts b/src/main.ts
+index 3bb7fd0..c02451e 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -502,6 +502,7 @@ function standIns(): void {
+     if (typeof body !== 'number' || standing.has(body)) continue;
+     const { group } = createCharacter(PALETTES[0], body); group.visible = false;
+     try { const cut = limbsOf(group); for (const { geometry, material } of cut ? [...cut.arm, ...cut.leg] : []) group.add(new THREE.Mesh(geometry, material)); } catch { /* the plain arm and leg still work */ }
++    group.add(makeLabel(' ', 0)); // the name over a friend's head is drawn its own way
+     group.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.userData.warm = true; });
+     scene.add(group); standing.set(body, group);
+   }
+diff --git a/src/smooth.ts b/src/smooth.ts
+index f620461..f372700 100644
+--- a/src/smooth.ts
++++ b/src/smooth.ts
+@@ -7,9 +7,6 @@ import type { EffectComposer } from 'three/addons/postprocessing/EffectComposer.
+ /** Where the warm-up looks: host x, z of every place, seen before anybody walks there. */
+ const PLACES: [number, number][] = [[0, 2.6], [-4, -2], [3, -0.6], [-8, 3.2], [-16, 3.2], [-26, 3.2], [-11, 5.6], [-13, -0.4], [-20.3, 0.9], [-19, -3], [-24.5, 6], [-27, -1], [-18, -10], [-28, -14]];
+ 
+-/** A layer for drawing the newcomers alone, under every light, without the rest of the motel. */
+-const ONLY = 31;
+-
+ export function createSmoothness(renderer: THREE.WebGLRenderer, scene: THREE.Scene, composer: EffectComposer) {
+   // The scene is drawn into renderTarget2. The canvas's own antialias never applied, because the effects draw in between.
+   const samples = (window as any).__r13Samples ?? (renderer.getPixelRatio() >= 1.5 ? 2 : 4); composer.renderTarget2.samples = samples; // small pixels need less of it
+@@ -40,20 +37,20 @@ export function createSmoothness(renderer: THREE.WebGLRenderer, scene: THREE.Sce
+   function due(now: number): boolean { if (now - last < 10 && !(window as any).__r13NoCap) return false; if (last && !(window as any).__r13NoCap) { if (!document.hidden) pacer.frame(now - last); } last = now; return true; }
+ 
+   // People arrive after the warm-up. Build their shaders for both sets of lights when they load, not when somebody opens a door.
+-  const known = new WeakSet<object>(), eye = new THREE.PerspectiveCamera(95, 1.6, 0.05, 80); eye.layers.set(ONLY); let tick = 0;
++  const known = new WeakSet<object>(), eye = new THREE.PerspectiveCamera(95, 1.6, 0.05, 80); let tick = 0;
+   function peopleStep(): void {
+     if (++tick % 30 || left.length || !office.length) return;
+-    const fresh: THREE.Object3D[] = []; scene.traverse((o) => { const m = o as THREE.SkinnedMesh; if (!(m.isSkinnedMesh || (o as THREE.Sprite).isSprite || o.userData.warm)) return; const ready = known.has(m.geometry) && known.has(m.material as THREE.Material); if (!ready) fresh.push(o); });
+-    for (const o of fresh) { const m = o as THREE.SkinnedMesh; known.add(m.geometry); known.add(m.material as THREE.Material); } // a second guest in the same body needs nothing new
++    const fresh: THREE.Object3D[] = []; scene.traverse((o) => { const m = o as THREE.SkinnedMesh; if (!(m.isSkinnedMesh || (o as THREE.Sprite).isSprite || o.userData.warm)) return; const ready = m.geometry ? known.has(m.geometry) && known.has(m.material as THREE.Material) : known.has(o); if (!ready) fresh.push(o); });
++    for (const o of fresh) { const m = o as THREE.SkinnedMesh; if (!m.geometry) { known.add(o); continue; } known.add(m.geometry); known.add(m.material as THREE.Material); } // a second guest in the same body needs nothing new
+     if (!fresh.length) return; const was = officeOn, target = renderer.getRenderTarget(), hid = fresh.map((o) => [o.visible, o.frustumCulled] as const), closed: THREE.Object3D[] = [];
+     for (const o of fresh) if (o.userData.warm) for (let q = o.parent; q; q = q.parent) if (!q.visible) { closed.push(q); q.visible = true; }
+     renderer.setRenderTarget(tiny); // drawn, not only compiled: the graphics chip finishes its share on the first real draw
+-    const lamps: THREE.Object3D[] = []; scene.traverse((o) => { if ((o as THREE.Light).isLight) lamps.push(o); });
+-    for (const o of [...fresh, ...lamps]) o.layers.enable(ONLY);
+     for (const o of fresh) { o.visible = true; o.frustumCulled = false; }
+-    for (const on of [!was, was]) { for (const l of office) l.visible = on; if (on) for (const sh of shadows) sh.needsUpdate = true; renderer.render(scene, eye); }
+-    for (const o of [...fresh, ...lamps]) o.layers.disable(ONLY);
+-    for (const sh of shadows) sh.needsUpdate = true; // those shadow pictures held only the newcomers
++    // the whole scene, not the newcomers alone: drawn alone, their hair's shadow was still built at the start of the game, 35 ms of it
++    // lit twice: three.js builds a shadow's material for the lights of the frame before, so the second one is the one the game will ask for
++    for (const on of [false, true, true]) { for (const l of office) l.visible = on; if (on) for (const sh of shadows) sh.needsUpdate = true; for (const o of fresh) { const sh = (o as THREE.SpotLight).shadow; if (sh) sh.needsUpdate = true; } renderer.render(scene, eye); }
++    for (const l of office) l.visible = was;
++    for (const sh of shadows) sh.needsUpdate = true; // the newcomers do not stand here yet
+     fresh.forEach((o, i) => { [o.visible, o.frustumCulled] = hid[i]; }); for (const q of closed) q.visible = false; renderer.setRenderTarget(target); tiny.dispose();
+   }
+ 
