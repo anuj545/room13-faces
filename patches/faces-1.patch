@@ -1,0 +1,380 @@
+diff --git a/scripts/e2e-faces.mjs b/scripts/e2e-faces.mjs
+new file mode 100644
+index 0000000..38543b5
+--- /dev/null
++++ b/scripts/e2e-faces.mjs
+@@ -0,0 +1,31 @@
++// Players' faces: two pages, a real server, a voice-like tone for a microphone. Ben watches Ada.
++//   node scripts/e2e-faces.mjs [--shots <dir>]
++import { chromium } from 'playwright'; import { CHROME, startServer } from './e2e-helpers.mjs';
++const i = process.argv.indexOf('--shots'), shots = i > 0 ? process.argv[i + 1] : null, PORT = 8976, BASE = `http://127.0.0.1:${PORT}`, fails = [];
++const ok = (c, l, x = '') => { console.log((c ? 'PASS ' : 'FAIL ') + l + (x ? '  ' + x : '')); if (!c) fails.push(l); };
++const srv = await startServer(PORT, { ROOM13_MODE: 'night_audit', VOICE: 'off' }), b = await chromium.launch({ executablePath: CHROME, headless: false, args: ['--headless=new', '--use-angle=metal', '--enable-gpu', '--mute-audio', '--no-sandbox', '--autoplay-policy=no-user-gesture-required', '--disable-features=WebRtcHideLocalIpsWithMdns', '--disable-renderer-backgrounding', '--disable-background-timer-throttling', '--disable-backgrounding-occluded-windows'] }), errs = [];
++async function join(name, code) {
++  const page = await (await b.newContext({ viewport: { width: 1100, height: 760 } })).newPage(); page.on('pageerror', (e) => errs.push(`${name} ${e.message}`));
++  // Syllables: a low buzz that comes and goes four times a second.
++  await page.addInitScript(() => { navigator.mediaDevices.getUserMedia = async () => { const c = new AudioContext(), o = c.createOscillator(), g = c.createGain(), l = c.createOscillator(), lg = c.createGain(), d = c.createMediaStreamDestination(); await c.resume(); o.type = 'sawtooth'; o.frequency.value = 150; g.gain.value = 0.2; l.frequency.value = 4; lg.gain.value = 0.2; l.connect(lg).connect(g.gain); o.connect(g).connect(d); o.start(); l.start(); return d.stream; }; });
++  await page.goto(code ? `${BASE}/?room=${code}` : BASE, { waitUntil: 'domcontentloaded' }); await page.fill('#name-input', name); await page.click('#btn-enter');
++  await page.waitForFunction(() => /^[A-Z0-9]{4}$/.test(document.querySelector('#lobby-code').textContent.trim())); return { name, page, code: (await page.textContent('#lobby-code')).trim() };
++}
++const wait = (ms) => new Promise((r) => setTimeout(r, ms));
++/** Every frame for ms: the widest each shape got, and how often the jaw changed direction. */
++const watch = (p, ms) => p.page.evaluate((ms) => new Promise((done) => { const t0 = performance.now(), max = {}; let turned = 0, last = 0, dir = 0, beats = 0; const f = () => { const q = window.__r13.faces[0]; for (const [k, v] of Object.entries(q.shapes)) max[k] = Math.max(max[k] ?? 0, v); turned = Math.max(turned, q.turned); const j = q.shapes.AK_25_JawOpen ?? 0, d = Math.sign(Math.round((j - last) * 200)); if (d && d !== dir) { dir = d; beats++; } last = j; performance.now() - t0 > ms ? done({ max, turned, beats }) : requestAnimationFrame(f); }; f(); }), ms);
++try {
++  const A = await join('Ada'), B = await join('Ben', A.code); await A.page.waitForFunction(() => document.querySelectorAll('#lobby-players .lobby-player').length === 2); await A.page.click('#btn-start');
++  for (const p of [A, B]) { await p.page.waitForFunction(() => window.__r13?.phase === 'game', null, { timeout: 30000 }); await p.page.waitForSelector('#notebook:not(.hidden)'); await p.page.keyboard.press('Tab'); }
++  await B.page.waitForFunction(() => 'AK_25_JawOpen' in (window.__r13.faces[0]?.shapes ?? {}), null, { timeout: 20000 }); ok(true, 'Ada has a face that can move');
++  // Ada looks north, Ben stands north-east of her: she has to turn her head to see him.
++  await A.page.evaluate(() => { window.__r13.teleport(0, 1); window.__r13.setView(0, 0); }); await B.page.evaluate(() => { window.__r13.teleport(0.75, -0.35); window.__r13.setView(2.63, 0.02); }); await wait(1500);
++  await B.page.bringToFront(); const quiet = await watch(B, 7500); ok((quiet.max.AK_25_JawOpen ?? 0) < 0.03, 'her mouth stays shut while she says nothing', String(quiet.max.AK_25_JawOpen)); ok(quiet.max.AK_09_EyeBlinkLeft > 0.6 && quiet.max.AK_10_EyeBlinkRight > 0.6, 'she blinks', String(quiet.max.AK_09_EyeBlinkLeft)); ok(quiet.turned > 0.9, 'she turns to Ben beside her', String(quiet.turned));
++  if (shots) await B.page.screenshot({ path: `${shots}/quiet.png` });
++  await A.page.bringToFront(); await A.page.evaluate(() => document.activeElement?.blur?.()); await A.page.keyboard.down('KeyV'); await B.page.waitForFunction(() => window.__r13.voiceLinks[0]?.hears, null, { timeout: 15000 }); await B.page.bringToFront();
++  const talk = await watch(B, 3000); ok(talk.max.AK_25_JawOpen > 0.1, 'her mouth opens with her voice', String(talk.max.AK_25_JawOpen)); ok(talk.beats >= 8, 'and keeps time with it', `${talk.beats} turns in 3 s`);
++  if (shots) for (let n = 0; n < 3; n++) { await B.page.screenshot({ path: `${shots}/talk-${n}.png` }); }
++  await A.page.bringToFront(); await A.page.keyboard.up('KeyV'); await B.page.bringToFront(); await wait(900); const after = await watch(B, 800); ok(after.max.AK_25_JawOpen < 0.03, 'and shuts when she stops', String(after.max.AK_25_JawOpen));
++  ok(!errs.length, 'no page errors', errs.join(' | '));
++} catch (e) { ok(false, 'ran to the end', e.message.split('\n')[0]); }
++await b.close(); await srv.stop(); console.log(fails.length ? `${fails.length} FAILED` : 'ALL PASS'); process.exit(fails.length ? 1 : 0);
+diff --git a/scripts/e2e-guests.mjs b/scripts/e2e-guests.mjs
+index 4b2345f..9c7c0b3 100644
+--- a/scripts/e2e-guests.mjs
++++ b/scripts/e2e-guests.mjs
+@@ -3,7 +3,7 @@ import { chromium } from 'playwright';
+ import { spawn } from 'node:child_process';
+ import path from 'node:path';
+ import fs from 'node:fs';
+-import { GUESTS } from '../src/guests/guests.js';
++import { GUESTS, bodyUrl } from '../src/guests/guests.js';
+ import { CHROME } from './e2e-helpers.mjs';
+ 
+ const arg = (k, d) => { const i = process.argv.indexOf('--' + k); return i > 0 ? process.argv[i + 1] : d; };
+@@ -77,7 +77,7 @@ try {
+   const reqA = await A.page.evaluate(() => window.__r13 ? performance.getEntriesByType('resource').map((r) => r.name).filter((u) => /rocketbox-v\d+\.glb/.test(u)) : []);
+   const urls = A.requests.concat(reqA);
+   const bodiesLoaded = [...new Set(urls.map((u) => Number((u.match(/rocketbox-v(\d+)\.glb/) || [])[1])))];
+-  ok(urls.length > 0 && urls.every((u) => /[?&]v=3(?:&|$)/.test(u)), 'bodies load through the versioned bodyUrl', JSON.stringify(urls.slice(0, 3)));
++  ok(urls.length > 0 && urls.every((u) => GUESTS.some((g) => u.endsWith(bodyUrl(g.body)))), 'bodies load through the versioned bodyUrl', JSON.stringify(urls.slice(0, 3)));
+   ok(bodiesLoaded.includes(simoneBody) && bodiesLoaded.includes(kaiBody) && bodiesLoaded.length <= 4, 'only bodies in the room load, not all eight', JSON.stringify(bodiesLoaded));
+   await A.page.waitForSelector('#notebook:not(.hidden)', { timeout: 3000 }).catch(() => {});
+   await A.page.keyboard.press('Tab'); await frames(A, 25); await A.page.keyboard.press('KeyT'); await frames(A, 40); // third person, to see the guest
+diff --git a/src/character-glb.ts b/src/character-glb.ts
+index 3d4660b..9bccf4c 100644
+--- a/src/character-glb.ts
++++ b/src/character-glb.ts
+@@ -3,6 +3,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+ import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+ import { loadMoves, addMoves, type Moves } from './areas/motel/moves.js';
+ import { GUESTS, bodyUrl } from './guests/guests.js';
++import { createFace, dropStill, type Face } from './face.js';
+ 
+ /**
+  * Realistic rigged humans for ROOM 13, drop-in replacement for ./character.ts.
+@@ -30,7 +31,9 @@ export interface Character {
+   readonly body: number; // Rocketbox body index (0..7), chosen from the lobby guest picker
+   /** True once the Rocketbox body has Berry's crouch pose (moves.glb); until then the caller squashes the group. */
+   readonly hasCrouch: boolean;
+-  update(dt: number, speed: number, opts?: { sprint?: boolean; talking?: boolean; crouch?: boolean }): void;
++  update(dt: number, speed: number, opts?: { sprint?: boolean; talking?: boolean; crouch?: boolean; mouth?: number; look?: THREE.Vector3 | null }): void;
++  /** Null until the body has arrived. */
++  readonly face: Face | null;
+ }
+ 
+ type ClipName = 'idle' | 'walk' | 'run' | 'talk' | 'crouch' | 'crouchWalk';
+@@ -124,6 +127,7 @@ function makeInPlace(clip: THREE.AnimationClip, root: THREE.Object3D): number {
+ 
+ function prepare(gltf: { scene: THREE.Object3D; animations: THREE.AnimationClip[] }, index: number): Template {
+   const scene = gltf.scene;
++  dropStill(scene);
+   scene.updateMatrixWorld(true);
+   const clips: Partial<Record<ClipName, THREE.AnimationClip>> = {};
+   const authored: Partial<Record<ClipName, number>> = {};
+@@ -247,6 +251,7 @@ export function createCharacter(p: Palette, body?: number): Character {
+   let mixer: THREE.AnimationMixer | null = null;
+   let actions: Partial<Record<ClipName, THREE.AnimationAction>> = {};
+   let current: ClipName | null = null;
++  let face: Face | null = null;
+   let tpl: Template | undefined;
+   // Procedural sway used only when a model ships without clips.
+   let swayRoot: THREE.Object3D | null = null;
+@@ -256,6 +261,7 @@ export function createCharacter(p: Palette, body?: number): Character {
+     group,
+     body: index,
+     height: TARGET_HEIGHT[index],
++    get face() { return face; },
+     get hasCrouch() { return !!(actions.crouch && actions.crouchWalk); },
+     update(dt, speed, opts) {
+       if (!tpl) return;
+@@ -281,6 +287,8 @@ export function createCharacter(p: Palette, body?: number): Character {
+         else if (want === 'run') next.timeScale = THREE.MathUtils.clamp(s / tpl.runSpeed, 0.7, 1.5);
+         else next.timeScale = 1;
+         mixer.update(dt);
++        // Standing still they look at people; on the move they look where they are going.
++        face?.update(dt, { mouth: opts?.mouth, look: s < IDLE_BELOW && !opts?.crouch ? opts?.look : null });
+       } else if (swayRoot) {
+         swayT += dt * (1.5 + s * 2.2);
+         swayRoot.rotation.z = Math.sin(swayT) * 0.02 * Math.min(1 + s, 3);
+@@ -310,6 +318,7 @@ export function createCharacter(p: Palette, body?: number): Character {
+       proxy = null;
+     }
+     group.add(holder);
++    face = createFace(holder); // before the first clip: the resting pose says which way each bone faces
+     const names = Object.keys(tpl.clips) as ClipName[];
+     if (names.length) {
+       mixer = new THREE.AnimationMixer(model);
+diff --git a/src/face.d.ts b/src/face.d.ts
+new file mode 100644
+index 0000000..c4796a8
+--- /dev/null
++++ b/src/face.d.ts
+@@ -0,0 +1,7 @@
++import type * as THREE from 'three';
++export function dropStill(scene: THREE.Object3D): number;
++export function opening(loud: number): number;
++export interface Face { gaze: { readonly weight: number; off(target: THREE.Vector3): number }; lips: { level(): number }; update(dt: number, o?: { mouth?: number; look?: THREE.Vector3 | null }): void }
++export function createFace(root: THREE.Object3D): Face;
++export interface Near { id: string; x: number; z: number; loud: number; low?: boolean }
++export function looksAt<T extends Near>(me: { x: number; z: number }, people: T[]): T | null;
+diff --git a/src/face.js b/src/face.js
+new file mode 100644
+index 0000000..de689dd
+--- /dev/null
++++ b/src/face.js
+@@ -0,0 +1,36 @@
++// A player's face: they blink, their lips follow their own voice, and they turn to whoever is talking.
++//   dropStill(scene);                          // once for each file, before it is first drawn
++//   const face = createFace(root);             // root faces +Z; before the first clip has played
++//   face.update(dt, { mouth: 0..1, look });    // every frame after mixer.update; look is a point in the world, or null
++import { createLipSync } from './lipsync.js';
++import { createGaze } from './gaze.js';
++
++/** Clothes carry every shape the head has, and none of them moves the clothes. Take those off: a shape costs something to draw even when it does nothing. */
++export function dropStill(scene) {
++  let kept = 0;
++  scene.traverse((o) => {
++    const shapes = o.isMesh && o.geometry.morphAttributes?.position; if (!shapes) return;
++    if (shapes.some((a) => { for (let i = 0; i < a.count; i++) if (Math.abs(a.getX(i)) + Math.abs(a.getY(i)) + Math.abs(a.getZ(i)) > 1e-6) return true; return false; })) { kept++; return; }
++    o.geometry.morphAttributes = {}; o.morphTargetInfluences = undefined; o.morphTargetDictionary = undefined;
++  });
++  return kept;
++}
++
++/** How loud a voice is, 0 to 1, to how far a mouth opens. Speech sits low on that scale, so quiet talkers still move. */
++export const opening = (loud) => (loud > 0.008 ? Math.min(1, Math.sqrt(loud) * 1.7) : 0);
++
++export function createFace(root) {
++  const lips = createLipSync(root, null), gaze = createGaze(root);
++  return {
++    gaze, lips,
++    update(dt, { mouth = 0, look = null } = {}) { gaze.update(dt, look); if (mouth > 0) lips.drive(mouth, mouth * 0.45); else lips.stopDrive(); lips.update(dt); },
++  };
++}
++
++// Who somebody looks at. people: [{ id, x, z, loud }], everybody but them. Whoever is talking within 7 m, the loudest first; or a friend right beside them.
++const HEARS = 7, BESIDE = 2.2;
++export function looksAt(me, people) {
++  let best = null, score = 0;
++  for (const p of people) { const d = Math.hypot(p.x - me.x, p.z - me.z); if (d < 0.35) continue; const s = p.loud > 0 && d < HEARS ? 10 + p.loud : d < BESIDE ? 1 - d / BESIDE + 0.01 : 0; if (s > score) { best = p; score = s; } }
++  return best;
++}
+diff --git a/src/face.test.mjs b/src/face.test.mjs
+new file mode 100644
+index 0000000..81fd6c4
+--- /dev/null
++++ b/src/face.test.mjs
+@@ -0,0 +1,8 @@
++import assert from 'node:assert/strict'; import * as THREE from 'three'; import { dropStill, looksAt, opening } from './face.js';
++const mesh = (d) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0], 3)); g.morphAttributes.position = [new THREE.Float32BufferAttribute([0, 0, 0, 0, d, 0], 3)]; g.morphTargetsRelative = true; const m = new THREE.Mesh(g); m.updateMorphTargets(); return m; };
++{ const g = new THREE.Group(), head = mesh(0.01), coat = mesh(0); g.add(head, coat); assert.equal(dropStill(g), 1); assert.ok(head.morphTargetInfluences); assert.equal(coat.morphTargetInfluences, undefined); assert.deepEqual(coat.geometry.morphAttributes, {}); }
++assert.equal(opening(0), 0); assert.equal(opening(0.004), 0); assert.ok(opening(0.05) > 0.3 && opening(0.05) < 0.5); assert.equal(opening(1), 1);
++const me = { x: 0, z: 0 }, p = (id, x, loud = 0) => ({ id, x, z: 0, loud });
++assert.equal(looksAt(me, []), null); assert.equal(looksAt(me, [p('far', 5)]), null, 'a quiet friend across the room is not stared at');
++assert.equal(looksAt(me, [p('beside', 1.5), p('talks', 6, 0.3)]).id, 'talks'); assert.equal(looksAt(me, [p('beside', 1.5), p('off', 9, 0.9)]).id, 'beside'); assert.equal(looksAt(me, [p('a', 3, 0.2), p('b', 5, 0.6)]).id, 'b');
++console.log('face: ok');
+diff --git a/src/guests/guests.js b/src/guests/guests.js
+index e4e4c9b..99d631f 100644
+--- a/src/guests/guests.js
++++ b/src/guests/guests.js
+@@ -1,7 +1,7 @@
+ // Who you can be. `body` is the number in /models/rocketbox-v<body>.glb. The order is the order in the lobby.
+ // Eight guests for four seats, so the last person in still has a choice. No imports, so the server can use this file too.
+ // Use this for every load. The number goes up when the bodies change, so nobody keeps an old one from their browser's cache.
+-export const bodyUrl = (body) => `/models/rocketbox-v${body}.glb?v=3`;
++export const bodyUrl = (body) => `/models/rocketbox-v${body}.glb?v=4`;
+ export const GUESTS = [
+   { body: 2, id: 'marcus', name: 'Marcus', line: 'Driving through the night to surprise somebody. Not like this.', height: 1.8 },
+   { body: 0, id: 'claire', name: 'Claire', line: 'You notice when something has been moved.', height: 1.7 },
+diff --git a/src/guests/picker.js b/src/guests/picker.js
+index 4f24754..68f5fca 100644
+--- a/src/guests/picker.js
++++ b/src/guests/picker.js
+@@ -7,6 +7,7 @@
+ import * as THREE from 'three';
+ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+ import { GUESTS, bodyUrl } from './guests.js';
++import { createFace, dropStill } from '../face.js';
+ 
+ const CSS = `
+ .gp{box-sizing:border-box;width:300px;flex:none;color:#f2e9d8;font:14px/1.45 Inter,system-ui,sans-serif;background:rgba(12,9,8,.86);border:1px solid rgba(255,179,92,.28);border-radius:6px;padding:18px 18px 16px;text-align:center;user-select:none}
+@@ -47,10 +48,10 @@ export function createGuestPicker({ onPick = () => {}, portraits = '/guests/', l
+   const floor = new THREE.Mesh(new THREE.PlaneGeometry(1.7, 1.7), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(pool), transparent: true, depthWrite: false })); floor.rotation.x = -Math.PI / 2; scene.add(floor);
+   const loaded = new Map(); let figure = null, wanted = null, spin = 0.35, drag = null, raf = 0, last = 0; const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+   const load = (g) => { if (!loaded.has(g.body)) loaded.set(g.body, loader.loadAsync(bodyUrl(g.body)).then((gl) => {
+-    const o = gl.scene, holder = new THREE.Group(), mixer = new THREE.AnimationMixer(o), idle = gl.animations.find((a) => /idle/i.test(a.name)), mats = new Set();
++    const o = gl.scene; dropStill(o); const holder = new THREE.Group(), face = createFace(o), mixer = new THREE.AnimationMixer(o), idle = gl.animations.find((a) => /idle/i.test(a.name)), mats = new Set();
+     if (idle) { mixer.clipAction(idle).play(); mixer.setTime(0); } o.updateMatrixWorld(true); const box = new THREE.Box3(), b = new THREE.Box3();
+     o.traverse((m) => { if (!m.isMesh) return; m.frustumCulled = false; if (m.isSkinnedMesh) { m.computeBoundingBox(); box.union(b.copy(m.boundingBox).applyMatrix4(m.matrixWorld)); } for (const t of [].concat(m.material)) {  mats.add(t); } });
+-    const k = g.height / Math.max(box.max.y - box.min.y, 0.001); holder.add(o); holder.scale.setScalar(k); holder.position.set(-k * (box.min.x + box.max.x) / 2, -k * box.min.y, -k * (box.min.z + box.max.z) / 2); return { holder, mixer, mats };
++    const k = g.height / Math.max(box.max.y - box.min.y, 0.001); holder.add(o); holder.scale.setScalar(k); holder.position.set(-k * (box.min.x + box.max.x) / 2, -k * box.min.y, -k * (box.min.z + box.max.z) / 2); return { holder, mixer, mats, face };
+   })); return loaded.get(g.body); };
+   const dim = (v) => { for (const t of figure.mats) t.color.setScalar(v ? 0.22 : 1); };
+   function show(g) { if (wanted === g.body) return; wanted = g.body; load(g).then((f) => { if (dead || wanted !== g.body) return; turn.clear(); turn.add(f.holder); figure = f; dim(!!owner(g)); }).catch((e) => { loaded.delete(g.body); if (wanted === g.body) wanted = null; console.warn('[guests] no figure for', g.id, e); }); }
+@@ -58,7 +59,7 @@ export function createGuestPicker({ onPick = () => {}, portraits = '/guests/', l
+   function frame(now) {
+     raf = requestAnimationFrame(frame); const dt = Math.min(0.05, (now - last) / 1000 || 0); last = now; const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; // hidden with the lobby
+     const c = renderer.domElement, r = renderer.getPixelRatio(); if (c.width !== Math.floor(w * r) || c.height !== Math.floor(h * r)) { renderer.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); }
+-    if (drag === null && !still) spin += dt * 0.35; turn.rotation.y = spin; figure?.mixer.update(dt); renderer.render(scene, cam);
++    if (drag === null && !still) spin += dt * 0.35; turn.rotation.y = spin; figure?.mixer.update(dt); figure?.face.update(dt); renderer.render(scene, cam);
+   }
+   raf = requestAnimationFrame(frame);
+ 
+diff --git a/src/main.ts b/src/main.ts
+index 5334c35..45280bb 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -16,6 +16,7 @@ import { cast as motelCast, VOSS_CLOSE_UP, furniture as motelFurniture } from '.
+ import type { Character, Palette } from './character-glb';
+ import { Net } from './net';
+ import { Voice } from './voice';
++import { looksAt, opening } from './face.js';
+ import { Sound } from './audio';
+ import { createNightClient, endingLines } from './night/client';
+ import { createGuestPicker } from './guests/picker.js';
+@@ -1524,7 +1525,7 @@ function updateLocal(dt: number): void {
+     if (lc.y <= 0) { lc.y = 0; lc.vy = 0; }
+   }
+   lc.speed = speed;
+-  lc.char.update(dt, speed, { sprint: speed > 3.2, talking: pttOn, crouch: crouched });
++  lc.char.update(dt, speed, { sprint: speed > 3.2, talking: pttOn, crouch: crouched, ...faceOf(myId) });
+   lc.char.group.position.set(lc.x, lc.y, lc.z);
+   lc.char.group.rotation.y = lc.rotY;
+   applyAttack(myId, lc.char, dt);
+@@ -1539,19 +1540,29 @@ function updateLocal(dt: number): void {
+   sound.tick(dt, speed);
+ }
+ 
++/** Where each player's head turns, and how far their mouth opens: their own voice, as it is heard here. */
++const lookPoint = new THREE.Vector3();
++function faceOf(id: string): { mouth: number; look: THREE.Vector3 | null } {
++  const here = (i: string) => (i === myId ? { x: localChar!.x, z: localChar!.z, low: crouched } : remotes.get(i)!);
++  const loud = (i: string) => (i === myId ? (pttOn ? voice.relay.level() : 0) : voice.loud(i));
++  const people = [...(localChar ? [myId] : []), ...remotes.keys()].filter((i) => i !== id).map((i) => ({ id: i, x: here(i).x, z: here(i).z, low: here(i).low, loud: opening(loud(i)) }));
++  const at = looksAt(here(id), people);
++  return { mouth: opening(loud(id)), look: at ? lookPoint.set(at.x, at.low ? 1 : 1.6, at.z) : null };
++}
++
+ function updateRemotes(dt: number): void {
+-  for (const [, r] of remotes) {
++  for (const [id, r] of remotes) {
+     const k = 1 - Math.exp(-dt * 13);
+     r.x += (r.tx - r.x) * k;
+     r.z += (r.tz - r.z) * k;
+     r.y += (r.ty - r.y) * k;
+     r.rotY = lerpAngle(r.rotY, r.trotY, k);
+-    r.char.update(dt, r.tspeed, { sprint: r.tspeed > 3.2, talking: r.talking, crouch: !!r.low });
++    r.char.update(dt, r.tspeed, { sprint: r.tspeed > 3.2, talking: r.talking, crouch: !!r.low, ...faceOf(id) });
+     { const k = Math.min(1, Math.max(0.3, Math.hypot(camera.position.x - r.x, camera.position.z - r.z) / 3.4)); r.label.scale.set(0.86 * k, 0.215 * k, 1); } // a friend at your elbow does not hide the room behind their name
+     r.char.group.scale.y += ((r.low && !r.char.hasCrouch ? 0.55 : 1) - r.char.group.scale.y) * (1 - Math.exp(-dt * 14));
+     r.char.group.position.set(r.x, r.y, r.z);
+     r.char.group.rotation.y = r.rotY;
+-    for (const [id, rr] of remotes) if (rr === r) applyAttack(id, r.char, dt);
++    applyAttack(id, r.char, dt);
+   }
+ }
+ 
+@@ -1857,6 +1868,7 @@ requestAnimationFrame(frame);
+   get dolores() { return doloresRig ? doloresRig.debug() : null; },
+   get vossFace() { const out: Record<string, number> = {}; motelCast.voss?.root.traverse((o: any) => { if (o.morphTargetDictionary) for (const [k, i] of Object.entries(o.morphTargetDictionary) as [string, number][]) if (o.morphTargetInfluences[i] > 0.01) out[k] = o.morphTargetInfluences[i]; }); return { morphs: out, speaking: !!sound.mouth('voss'), off: motelCast.voss ? motelCast.voss.gaze.off(camera.position) : null }; },
+   get remotes() { return [...remotes.entries()].map(([id, r]) => ({ id, x: r.x, z: r.z })); },
++  get faces() { return [...remotes.entries()].map(([id, r]) => { const shapes: Record<string, number> = {}; r.char.group.traverse((o: any) => { if (o.morphTargetDictionary) for (const [k, i] of Object.entries(o.morphTargetDictionary) as [string, number][]) shapes[k] = Math.max(shapes[k] ?? 0, o.morphTargetInfluences[i]); }); return { id, shapes, turned: r.char.face?.gaze.weight ?? 0 }; }); },
+   get voiceLinks() { return [...voice.peers.keys()].map((id) => ({ id, link: voice.link(id), hears: voice.hears(id), frames: voice.relay.frames, level: voice.relay.level() })); },
+   get voice() { return { ready: voice.micReady, err: voice.micError, peers: [...voice.peers.entries()].map(([id, p]) => ({ id, state: p.pc.connectionState, hasStream: !!p.stream })) }; },
+   get interact() { return currentInteract; },
+diff --git a/src/voice.ts b/src/voice.ts
+index f235419..c5533a6 100644
+--- a/src/voice.ts
++++ b/src/voice.ts
+@@ -42,6 +42,12 @@ export class Voice {
+     const r = this.peers.get(id)?.pc.getReceivers()[0]; return (r?.getSynchronizationSources?.()[0]?.audioLevel ?? 0) > 0.01;
+   }
+ 
++  /** How loud this player is right now, 0 to 1, whichever way their voice comes. */
++  loud(id: string): number {
++    const s = this.peers.get(id)?.pc.getReceivers()[0]?.getSynchronizationSources?.()[0];
++    return Math.max(this.relay.loud(id), s?.audioLevel ?? 0);
++  }
++
+   async initLocal(): Promise<boolean> {
+     try {
+       if (!navigator.mediaDevices?.getUserMedia) throw new Error('No microphone API');
+diff --git a/src/voiceRelay.ts b/src/voiceRelay.ts
+index e373c89..64dc7db 100644
+--- a/src/voiceRelay.ts
++++ b/src/voiceRelay.ts
+@@ -16,6 +16,8 @@ export class VoiceRelay {
+   /** The last time a frame with sound in it came from each player. */
+   heard = new Map<string, number>();
+   frames = 0;
++  /** How loud each frame is, and when it is played, so a mouth can keep time with the voice. */
++  private louds = new Map<string, { at: number; v: number }[]>();
+   constructor(private send: (frame: string) => void) {}
+ 
+   private context(): AudioContext { this.ctx ||= new AudioContext({ latencyHint: 'interactive' }); return this.ctx; }
+@@ -39,13 +41,16 @@ export class VoiceRelay {
+     const ctx = this.context(); this.wake(); let line = this.lines.get(from);
+     if (!line) { const gain = ctx.createGain(); gain.connect(ctx.destination); line = { gain, next: 0 }; this.lines.set(from, line); }
+     let raw: string; try { raw = atob(frame); } catch { return; }
+-    const buf = ctx.createBuffer(1, raw.length, RATE), d = buf.getChannelData(0); let loud = 0;
+-    for (let i = 0; i < raw.length; i++) { const y = raw.charCodeAt(i) / 127.5 - 1; d[i] = Math.sign(y) * (Math.pow(256, Math.abs(y)) - 1) / 255; loud = Math.max(loud, Math.abs(d[i])); }
++    const buf = ctx.createBuffer(1, raw.length, RATE), d = buf.getChannelData(0); let loud = 0, sum = 0;
++    for (let i = 0; i < raw.length; i++) { const y = raw.charCodeAt(i) / 127.5 - 1; d[i] = Math.sign(y) * (Math.pow(256, Math.abs(y)) - 1) / 255; loud = Math.max(loud, Math.abs(d[i])); sum += d[i] * d[i]; }
+     this.frames++; if (loud > 0.02) this.heard.set(from, performance.now());
+     if (line.next > ctx.currentTime + 0.7) return; // too far behind: skip rather than drift
+     if (line.next < ctx.currentTime + 0.02) line.next = ctx.currentTime + 0.12;
+-    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(line.gain); s.start(line.next); line.next += buf.duration;
++    const s = ctx.createBufferSource(); s.buffer = buf; s.connect(line.gain); s.start(line.next);
++    const q = this.louds.get(from) ?? []; q.push({ at: line.next, v: Math.sqrt(sum / d.length) }); while (q.length > 40) q.shift(); this.louds.set(from, q); line.next += buf.duration;
+   }
++  /** How loud this player is in the frame being played now, 0 to 1. */
++  loud(id: string): number { const t = this.ctx?.currentTime ?? 0; return this.louds.get(id)?.find((f) => t >= f.at && t < f.at + FRAME / RATE)?.v ?? 0; }
+   gain(id: string, v: number): void { const l = this.lines.get(id); if (l && this.ctx) l.gain.gain.setTargetAtTime(v, this.ctx.currentTime, 0.05); }
+-  drop(id: string): void { this.lines.get(id)?.gain.disconnect(); this.lines.delete(id); this.heard.delete(id); }
++  drop(id: string): void { this.lines.get(id)?.gain.disconnect(); this.lines.delete(id); this.heard.delete(id); this.louds.delete(id); }
+ }
+diff --git a/tools/finish_guest.py b/tools/finish_guest.py
+index abf13dd..519a7c7 100644
+--- a/tools/finish_guest.py
++++ b/tools/finish_guest.py
+@@ -1,7 +1,7 @@
+ import struct,json,sys
+ S=sys.argv[1]
+ for src,body in {1:0,3:1,0:2,2:3,5:4,7:5,4:6,6:7}.items():
+-    d=open(f'{S}/people/out/{src}.b.glb','rb').read(); L=struct.unpack('<I',d[12:16])[0]; j=json.loads(d[20:20+L]); rest=d[20+L:]
++    d=open(f'{S}/people/outf/{src}.b.glb','rb').read(); L=struct.unpack('<I',d[12:16])[0]; j=json.loads(d[20:20+L]); rest=d[20+L:]
+     for a in j['animations']:
+         for w in ('idle','walk','run','talk'):
+             if '_'+w in a['name']: a['name']=w; break
+diff --git a/tools/rocketbox_to_glb.py b/tools/rocketbox_to_glb.py
+index 1468358..bacc574 100644
+--- a/tools/rocketbox_to_glb.py
++++ b/tools/rocketbox_to_glb.py
+@@ -73,6 +73,10 @@ KEEP_PREFIX = ('AA_VI_',)
+ KEEP = {'AK_01_BrowDownLeft','AK_02_BrowDownRight','AK_03_BrowInnerUp','AK_09_EyeBlinkLeft','AK_10_EyeBlinkRight',
+         'AK_21_EyeWideLeft','AK_22_EyeWideRight','AK_25_JawOpen','AK_27_MouthClose','AK_32_MouthFunnel','AK_38_MouthPucker',
+         'AK_44_MouthSmileLeft','AK_45_MouthSmileRight','AK_30_MouthFrownLeft','AK_31_MouthFrownRight','AK_19_EyeSquintLeft','AK_20_EyeSquintRight'}
++# FACE=light: a player's face, seen across a room. Blink, three mouth shapes, a smile, the brows: eight, against 32 for somebody you sit and talk to.
++if os.environ.get('FACE') == 'light':
++    KEEP_PREFIX = ()
++    KEEP = {'AK_03_BrowInnerUp', 'AK_09_EyeBlinkLeft', 'AK_10_EyeBlinkRight', 'AK_25_JawOpen', 'AK_44_MouthSmileLeft', 'AK_45_MouthSmileRight', 'AA_VI_11_E', 'AA_VI_14_U'}
+ for o in bpy.data.objects:
+     if o.type == 'MESH' and o.data.shape_keys:
+         kb = o.data.shape_keys.key_blocks

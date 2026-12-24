@@ -73,6 +73,10 @@ KEEP_PREFIX = ('AA_VI_',)
 KEEP = {'AK_01_BrowDownLeft','AK_02_BrowDownRight','AK_03_BrowInnerUp','AK_09_EyeBlinkLeft','AK_10_EyeBlinkRight',
         'AK_21_EyeWideLeft','AK_22_EyeWideRight','AK_25_JawOpen','AK_27_MouthClose','AK_32_MouthFunnel','AK_38_MouthPucker',
         'AK_44_MouthSmileLeft','AK_45_MouthSmileRight','AK_30_MouthFrownLeft','AK_31_MouthFrownRight','AK_19_EyeSquintLeft','AK_20_EyeSquintRight'}
+# FACE=light: a player's face, seen across a room. Blink, three mouth shapes, a smile, the brows: eight, against 32 for somebody you sit and talk to.
+if os.environ.get('FACE') == 'light':
+    KEEP_PREFIX = ()
+    KEEP = {'AK_03_BrowInnerUp', 'AK_09_EyeBlinkLeft', 'AK_10_EyeBlinkRight', 'AK_25_JawOpen', 'AK_44_MouthSmileLeft', 'AK_45_MouthSmileRight', 'AA_VI_11_E', 'AA_VI_14_U'}
 for o in bpy.data.objects:
     if o.type == 'MESH' and o.data.shape_keys:
         kb = o.data.shape_keys.key_blocks

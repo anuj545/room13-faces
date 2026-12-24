@@ -1,7 +1,7 @@
 import struct,json,sys
 S=sys.argv[1]
 for src,body in {1:0,3:1,0:2,2:3,5:4,7:5,4:6,6:7}.items():
-    d=open(f'{S}/people/out/{src}.b.glb','rb').read(); L=struct.unpack('<I',d[12:16])[0]; j=json.loads(d[20:20+L]); rest=d[20+L:]
+    d=open(f'{S}/people/outf/{src}.b.glb','rb').read(); L=struct.unpack('<I',d[12:16])[0]; j=json.loads(d[20:20+L]); rest=d[20+L:]
     for a in j['animations']:
         for w in ('idle','walk','run','talk'):
             if '_'+w in a['name']: a['name']=w; break
