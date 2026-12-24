@@ -1,0 +1,143 @@
+diff --git a/scripts/e2e-comeback.mjs b/scripts/e2e-comeback.mjs
+new file mode 100644
+index 0000000..f30f17a
+--- /dev/null
++++ b/scripts/e2e-comeback.mjs
+@@ -0,0 +1,21 @@
++// Dropping out of a round and coming back by the link and the same name: a closed tab, another computer, and long after the three minutes.
++//   node scripts/e2e-comeback.mjs [folder for pictures]
++import { chromium } from 'playwright'; import { CHROME, startServer } from './e2e-helpers.mjs';
++const OUT = process.argv[2], PORT = 8977, U = `http://localhost:${PORT}`, wait = (ms) => new Promise((r) => setTimeout(r, ms)); let bad = 0;
++const ok = (n, y, m = '') => { console.log(y ? 'PASS' : 'FAIL', n, m); if (!y) bad++; };
++const srv = await startServer(PORT, { ROOM13_MODE: 'night_audit', VOICE: 'off', NPC_MODEL: 'off', RESUME_GRACE_MS: '2500' }), b = await chromium.launch({ executablePath: CHROME, headless: false, args: ['--headless=new', '--use-angle=metal', '--enable-gpu', '--mute-audio', '--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--disable-renderer-backgrounding', '--disable-background-timer-throttling'] });
++const page = async () => { const p = await (await b.newContext({ viewport: { width: 1000, height: 640 } })).newPage(); p.on('pageerror', (e) => ok('no page error', false, e.message)); return p; };
++const enter = async (p, url, name) => { await p.goto(url); await p.waitForSelector('#name-input'); await p.fill('#name-input', name); await p.click('#btn-enter'); }, inGame = (p) => p.waitForFunction(() => window.__r13?.phase === 'game', null, { timeout: 15000 }).then(() => true, () => false);
++const sees = (p, n) => p.waitForFunction((n) => window.__r13.remotes.length === n && window.__r13.players.filter((q) => q.online !== false).length === n + 1, n, { timeout: 8000 }).then(() => true, () => false), heard = (p) => p.waitForFunction(() => ['direct', 'server'].includes(window.__r13.voiceLinks[0]?.link), null, { timeout: 15000 }).then(() => true, () => false);
++try {
++  const A = await page(); await enter(A, U, 'Ada'); await A.waitForFunction(() => /^[A-Z0-9]{4}$/.test(document.querySelector('#lobby-code').textContent.trim())); const code = (await A.textContent('#lobby-code')).trim(), L = `${U}/?room=${code}`;
++  let B = await page(); await enter(B, L, 'Ben'); await A.waitForFunction(() => document.querySelectorAll('#lobby-players .lobby-player').length === 2); await A.click('#btn-start'); ok('both in the round', await inGame(A) && await inGame(B));
++  const body = await B.evaluate(() => window.__r13.bodies.me), card = await B.evaluate(() => window.__r13.cards[0]?.title); await B.evaluate(() => window.__r13.teleport(2, 2)); await wait(500);
++  const X = await page(); await enter(X, L, 'Ben'); await X.waitForFunction(() => /same name as before/.test(document.querySelector('#title-error').textContent), null, { timeout: 8000 }); ok('nobody can take the seat of a player who is there', true); await X.context().close();
++  await B.context().close(); await wait(600); B = await page(); await enter(B, L, 'ben'); ok('closed the tab, same link and name: back in the round', await inGame(B)); ok('same person, same card, same place', await B.evaluate(([b, c]) => window.__r13.bodies.me === b && window.__r13.cards[0]?.title === c && Math.hypot(window.__r13.pos.x - 2, window.__r13.pos.z - 2) < 0.3, [body, card])); ok('they see each other', await sees(A, 1) && await sees(B, 1)); ok('and can talk', await heard(A) && await heard(B));
++  await B.context().close(); await A.waitForFunction(() => window.__r13.players.length === 1, null, { timeout: 8000 }); ok('the held time runs out', true);
++  const S = await page(); await enter(S, L, 'Sam'); await S.waitForFunction(() => /same name as before/.test(document.querySelector('#title-error').textContent), null, { timeout: 8000 }); ok('a stranger is told the round is under way', await S.evaluate(() => window.__r13.phase === 'title')); OUT && await S.screenshot({ path: `${OUT}/stranger.png` });
++  B = await page(); await enter(B, L, 'Ben'); ok('long after that: back in all the same', await inGame(B)); ok('they see each other again', await sees(A, 1) && await sees(B, 1)); ok('and can talk again', await heard(A) && await heard(B)); ok('the rules count two players', await A.evaluate(() => window.__r13.night.state.players.length === 2)); OUT && await B.screenshot({ path: `${OUT}/back.png` });
++  await B.reload(); ok('and a refresh after that still works', await inGame(B) && await sees(A, 1));
++} catch (e) { ok('ran to the end', false, e.message.split('\n')[0]); }
++await b.close(); await srv.stop(); console.log(bad ? `${bad} FAILED` : 'ALL PASS'); process.exit(bad ? 1 : 0);
+diff --git a/server/server.mjs b/server/server.mjs
+index a82ef39..e8dea50 100644
+--- a/server/server.mjs
++++ b/server/server.mjs
+@@ -84,7 +84,7 @@ function hashToken(tok) { return crypto.createHash('sha256').update(String(tok))
+ function findSeat(room, token) {
+   if (typeof token !== 'string' || token.length < 32 || token.length > 128) return null;
+   const h = hashToken(token);
+-  for (const p of room.players.values()) {
++  for (const p of [...room.players.values(), ...(room.away?.values() || [])]) {
+     if (p.tokenHash && p.tokenHash.length === h.length && crypto.timingSafeEqual(p.tokenHash, h)) return p;
+   }
+   return null;
+@@ -106,6 +106,11 @@ function removePlayer(room, player) {
+   if (room.players.size === 0) { rooms.delete(room.code); return; }
+   broadcastRoom(room);
+ }
++// Somebody who dropped out of a round that is still going: by token, or by the name they checked in with.
++function awaySeat(room, name) {
++  const same = (p) => !p.online && p.name.toLowerCase() === name.toLowerCase();
++  return [...room.players.values()].find(same) || [...(room.away?.values() || [])].find(same) || null;
++}
+ 
+ function makeCode() {
+   const alpha = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
+@@ -492,6 +497,29 @@ wss.on('connection', (ws) => {
+   ws.isAlive = true;
+   ws.on('pong', () => { ws.isAlive = true; });
+   const conn = { room: null, player: null };
++  const takeSeat = (room, p, { token, freshPage }) => {
++    // Same seat from a new socket (network blip, page reload, second tab): newest socket wins.
++    const old = p.ws;
++    if (old && old !== ws) { old.superseded = true; try { old.close(4001, 'superseded'); } catch {} }
++    if (room.away?.delete(p.id)) room.players.set(p.id, p);
++    if (p.graceTimer) { clearTimeout(p.graceTimer); p.graceTimer = null; }
++    const wasOffline = !p.online;
++    p.ws = ws; p.online = true; p.disconnectedAt = 0;
++    if (room.na && room.phase === 'playing') {
++      // A taking-over page is not holding E or mid-conversation: hands off, same as a drop. Seat, items and docs stay.
++      if (old && old !== ws) naDeliver(room, NA.naDisconnect(room.na, p.id, naNow(room)));
++      NA.naRejoin(room.na, p.id);
++    }
++    conn.room = room; conn.player = p;
++    ws.pid = p.id; ws.roomCode = room.code;
++    // Tell the others first so a reloaded page's fresh WebRTC offer meets a reset peer, not a stale one.
++    for (const o of room.players.values()) if (o !== p) send(o.ws, { t: 'peer_resumed', id: p.id, freshPage });
++    send(ws, welcomeMsg(room, p, { resumed: true, ...(token ? { token } : {}) }));
++    if (room.phase === 'ended' && room.endMsg) send(ws, room.endMsg);
++    broadcastRoom(room);
++    if (wasOffline) event(room, { kind: 'presence', id: p.id, name: p.name, online: true });
++    console.log(`[room13] resume ${room.code} ${p.id} (${room.phase})`);
++  };
+ 
+   ws.on('message', (raw) => {
+    (async () => {
+@@ -509,7 +537,9 @@ wss.on('connection', (ws) => {
+       else if (code && m.create !== false) { room = newRoom(code, mode, free); fresh = true; }
+       else { room = newRoom(makeCode(), mode, free); fresh = true; }
+       if (room.phase !== 'lobby') {
+-        send(ws, { t: 'error', text: 'That round is already underway. Ask for a new room code, or start your own.' });
++        const back = room.phase === 'playing' ? awaySeat(room, name) : null;
++        if (back) { const token = newSessionToken(); back.tokenHash = hashToken(token); takeSeat(room, back, { token, freshPage: true }); return; }
++        send(ws, { t: 'error', text: room.phase === 'playing' ? 'That round is already underway. If you were in it, check in with the same name as before.' : 'That round is already underway. Ask for a new room code, or start your own.' });
+         return;
+       }
+       if (room.players.size >= 4) { send(ws, { t: 'error', text: 'Room is full (4 players).' }); return; }
+@@ -542,26 +572,7 @@ wss.on('connection', (ws) => {
+           text: room ? 'Your seat in this room expired or is no longer valid.' : 'That room has closed — everyone left or the server restarted.' });
+         return;
+       }
+-      // Same seat from a new socket (network blip, page reload, second tab): newest socket wins.
+-      const old = p.ws;
+-      if (old && old !== ws) { old.superseded = true; try { old.close(4001, 'superseded'); } catch {} }
+-      if (p.graceTimer) { clearTimeout(p.graceTimer); p.graceTimer = null; }
+-      const wasOffline = !p.online;
+-      p.ws = ws; p.online = true; p.disconnectedAt = 0;
+-      if (room.na && room.phase === 'playing') {
+-        // A taking-over page is not holding E or mid-conversation: hands off, same as a drop. Seat, items and docs stay.
+-        if (old && old !== ws) naDeliver(room, NA.naDisconnect(room.na, p.id, naNow(room)));
+-        NA.naRejoin(room.na, p.id);
+-      }
+-      conn.room = room; conn.player = p;
+-      ws.pid = p.id; ws.roomCode = room.code;
+-      // Tell the others first so a reloaded page's fresh WebRTC offer meets a reset peer, not a stale one.
+-      for (const o of room.players.values()) if (o !== p) send(o.ws, { t: 'peer_resumed', id: p.id, freshPage: !!m.freshPage });
+-      send(ws, welcomeMsg(room, p, { resumed: true }));
+-      if (room.phase === 'ended' && room.endMsg) send(ws, room.endMsg);
+-      broadcastRoom(room);
+-      if (wasOffline) event(room, { kind: 'presence', id: p.id, name: p.name, online: true });
+-      console.log(`[room13] resume ${room.code} ${p.id} (${room.phase})`);
++      takeSeat(room, p, { freshPage: !!m.freshPage });
+       return;
+     }
+ 
+@@ -782,6 +793,8 @@ wss.on('connection', (ws) => {
+       if (player.online) return;
+       console.log(`[room13] seat expired ${room.code} ${player.id}`);
+       removePlayer(room, player);
++      // What they carried has gone to a friend. The seat itself stays open to them for as long as the round runs.
++      if (room.phase === 'playing') (room.away ||= new Map()).set(player.id, player);
+     }, RESUME_GRACE_MS);
+     broadcastRoom(room);
+     event(room, { kind: 'presence', id: player.id, name: player.name, online: false, graceSec: Math.round(RESUME_GRACE_MS / 1000) });
+diff --git a/src/main.ts b/src/main.ts
+index 45280bb..f8cc450 100644
+--- a/src/main.ts
++++ b/src/main.ts
+@@ -782,7 +782,7 @@ function handleEvent(e: any): void {
+     case 'presence': {
+       if (e.id === myId) break;
+       if (e.online) { setLog(`${e.name} reconnected.`, true); showToast(`${e.name} IS BACK`, ''); }
+-      else { setLog(`${e.name} lost connection — seat held ${fmtSec(e.graceSec || resumeGraceSec)}.`, true); showToast(`${e.name} LOST CONNECTION — HOLDING THEIR SEAT`, 'fail'); }
++      else { setLog(`${e.name} lost connection. The same link and the same name bring them back.`, true); showToast(`${e.name} LOST CONNECTION — HOLDING THEIR SEAT`, 'fail'); }
+       if (phase === 'game') renderRoster(); else if (phase === 'lobby') renderLobby();
+       break;
+     }
